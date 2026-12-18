@@ -1,25 +1,24 @@
-import { AxiosError, type AxiosResponse } from 'axios';
 import { describe, expect, it } from 'vitest';
 import type { BoardCard, PipelineBoard } from '../api/types';
 import {
-  applyMove,
-  boardParams,
+  benchmarkFor,
   boardSummary,
   cardsByStage,
   daysInStage,
-  describeMoveError,
+  filterJobs,
   filterStageCards,
-  firstInterviewStage,
   formatDaysInStage,
-  inactiveCards,
+  inactiveByStage,
   interviewRound,
+  leftProcessText,
   markScorecardDefined,
   needsScorecard,
   overviewParams,
   parsePipelineView,
   parseStageQuery,
-  replaceCard,
   sortStageCards,
+  stageGuide,
+  stageRule,
   stageParams,
   stageStats,
   writeStageQuery,
@@ -60,35 +59,22 @@ const board: PipelineBoard = {
   inactiveCount: 1,
 };
 
-function axiosError(status: number, data: object = {}) {
-  return new AxiosError('failed', String(status), undefined, undefined, { status, data } as AxiosResponse);
-}
-
 describe('pipeline board rules', () => {
-  it('puts each active card in its stage and keeps rejected ones apart', () => {
+  it('puts each active card in its stage, and each rejected one in the stage where it stopped', () => {
     const columns = cardsByStage(board);
     expect(columns.get('applied')?.map((c) => c.applicationId)).toEqual(['a', 'b']);
     expect(columns.get('screen')?.map((c) => c.applicationId)).toEqual(['c']);
     expect(columns.get('tech')).toEqual([]);
-    expect(inactiveCards(board).map((c) => c.applicationId)).toEqual(['x']);
+
+    const left = inactiveByStage(board);
+    expect(left.get('screen')?.map((c) => c.applicationId)).toEqual(['x']);
+    expect(left.get('applied')).toEqual([]);
   });
 
-  it('moves a card and recounts both columns, leaving the original board alone', () => {
-    const moved = applyMove(board, 'a', 'tech');
-    expect(moved.stages.map((s) => s.count)).toEqual([1, 1, 1, 0]);
-    expect(cardsByStage(moved).get('tech')?.map((c) => c.applicationId)).toEqual(['a']);
-    expect(board.cards[0].stageId).toBe('applied');
-  });
-
-  it('marks a moved card as having just entered its new stage', () => {
-    const moved = applyMove(board, 'a', 'tech', '2026-12-17T10:00:00Z');
-    expect(moved.cards.find((c) => c.applicationId === 'a')?.stageEnteredAt).toBe('2026-12-17T10:00:00Z');
-  });
-
-  it('takes the server copy of a card after a move', () => {
-    const next = replaceCard(board, card('a', 'hired', { version: 3, reviewStatus: 'ADVANCED_BY_RECRUITER' }));
-    expect(next.cards.find((c) => c.applicationId === 'a')).toMatchObject({ version: 3, stageId: 'hired' });
-    expect(next.stages.find((s) => s.id === 'hired')?.count).toBe(1);
+  it('says how many left the process, and how', () => {
+    expect(leftProcessText([{ reviewStatus: 'REJECTED' }, { reviewStatus: 'REJECTED' }])).toBe('2 rejected');
+    expect(leftProcessText([{ reviewStatus: 'REJECTED' }, { reviewStatus: 'WITHDRAWN' }])).toBe('1 rejected · 1 withdrawn');
+    expect(leftProcessText([])).toBeNull();
   });
 
   it('knows which interview round still needs a scorecard, until one is saved', () => {
@@ -96,31 +82,22 @@ describe('pipeline board rules', () => {
     expect(markScorecardDefined(board, 'tech').stages.filter(needsScorecard)).toEqual([]);
   });
 
-  it('sums the header numbers from the columns', () => {
-    expect(boardSummary(applyMove(board, 'a', 'tech'))).toEqual({
-      active: 3,
-      needReview: 0,
-      interviewing: 1,
-      onboarded: 0,
-    });
+  it('sums the header numbers from the stages, leaving out who left the process', () => {
+    expect(boardSummary(board)).toEqual({ active: 3, needReview: 0, interviewing: 0, onboarded: 0 });
   });
 
-  it('reads a missing scorecard from the error code and its details', () => {
-    const err = axiosError(422, {
-      code: 'SCORECARD_REQUIRED',
-      message: 'Technical needs an interview scorecard',
-      details: { stageId: 'tech', stageName: 'Technical' },
-    });
-    expect(describeMoveError(err)).toEqual({ kind: 'scorecard', stageId: 'tech', stageName: 'Technical' });
-  });
-
-  it('reads a stale board and other failures', () => {
-    expect(describeMoveError(axiosError(409, { code: 'CONCURRENT_UPDATE' })).kind).toBe('stale');
-    expect(describeMoveError(axiosError(422, { code: 'BUSINESS_RULE', message: "Can't move that one." }))).toEqual({
-      kind: 'error',
-      message: "Can't move that one.",
-    });
-    expect(describeMoveError(new AxiosError('offline')).kind).toBe('error');
+  it('says how candidates leave each stage, by the server’s rules', () => {
+    const thresholds = { auto: 80, manual: 50, fromPipeline: true };
+    expect(stageGuide({ type: 'SCREENING' }, { thresholds, benchmark: null })).toBe(
+      'A score of 80 or more moves on to interview automatically. 50–79 waits here for a decision in Applicants. Below 50 is rejected here.',
+    );
+    expect(stageGuide({ type: 'SCREENING' }, { thresholds: { ...thresholds, fromPipeline: false }, benchmark: null })).toBeNull();
+    expect(stageGuide({ type: 'INTERVIEW' }, { thresholds, benchmark: 60 })).toBe(
+      'Passing this round takes an interview score of 60 / 100 or more.',
+    );
+    expect(stageGuide({ type: 'INTERVIEW' }, { thresholds, benchmark: null })).toBeNull();
+    expect(stageGuide({ type: 'POST_APPLICATION' }, { thresholds, benchmark: null })).toMatch(/move to screening/);
+    expect(stageGuide({ type: 'ONBOARD' }, { thresholds, benchmark: null })).toBeNull();
   });
 });
 
@@ -138,7 +115,6 @@ describe('stage overview and stage list', () => {
     expect(interviewRound(rounds[2], rounds)).toBe(1);
     expect(interviewRound(rounds[4], rounds)).toBe(2);
     expect(interviewRound(rounds[0], rounds)).toBeNull();
-    expect(firstInterviewStage(rounds)?.id).toBe('tech');
   });
 
   it('sums a stage: how many, how many need review, the average score', () => {
@@ -189,11 +165,14 @@ describe('stage overview and stage list', () => {
   it('keeps the view, the stage and the list query in the address', () => {
     const base = new URLSearchParams('jobId=j1&tab=pipeline&applicant=x');
     expect(parsePipelineView(base)).toEqual({ kind: 'overview' });
-    expect(parsePipelineView(boardParams(base))).toEqual({ kind: 'board' });
+    // An old Kanban link opens the overview, and the next step drops its leftover.
+    const legacy = new URLSearchParams('jobId=j1&tab=pipeline&view=board');
+    expect(parsePipelineView(legacy)).toEqual({ kind: 'overview' });
+    expect(stageParams(legacy, 'tech').toString()).toBe('jobId=j1&tab=pipeline&stage=tech');
 
-    const inStage = stageParams(boardParams(base), 'tech');
+    const inStage = stageParams(base, 'tech');
     expect(parsePipelineView(inStage)).toEqual({ kind: 'stage', stageId: 'tech' });
-    // A stage opens clean: no board view, no open panel; the job and tab stay.
+    // A stage opens clean: no open panel; the job and tab stay.
     expect(inStage.toString()).toBe('jobId=j1&tab=pipeline&stage=tech');
 
     const queried = writeStageQuery(inStage, { q: 'nim', review: ['MANUAL_REVIEW', 'AUTO_ADVANCED'], sort: 'days' });
@@ -206,5 +185,54 @@ describe('stage overview and stage list', () => {
       sort: 'score',
     });
     expect(overviewParams(queried).toString()).toBe('jobId=j1&tab=pipeline');
+  });
+});
+
+describe('what a stage asks, from the job’s pipeline', () => {
+  const thresholds = { auto: 80, manual: 50, fromPipeline: true };
+  const saved = [
+    { id: 'tech', position: 2, benchmark: 60 },
+    { id: 'team', position: 3, benchmark: null },
+  ];
+
+  it('finds a round’s benchmark by its id, or by its place when the id is unknown', () => {
+    expect(benchmarkFor({ id: 'tech', position: 2, type: 'INTERVIEW' }, saved)).toBe(60);
+    expect(benchmarkFor({ id: 'other', position: 2, type: 'INTERVIEW' }, saved)).toBe(60);
+    expect(benchmarkFor({ id: 'team', position: 3, type: 'INTERVIEW' }, saved)).toBeNull();
+    expect(benchmarkFor({ id: 'tech', position: 2, type: 'INTERVIEW' }, null)).toBeNull();
+    expect(benchmarkFor({ id: 'tech', position: 2, type: 'SCREENING' }, saved)).toBeNull();
+  });
+
+  it('says the screening thresholds on the screening stage and the benchmark on a round', () => {
+    expect(stageRule({ type: 'SCREENING' }, { thresholds, benchmark: null })).toEqual({
+      text: 'Auto-advance ≥ 80 · Manual review ≥ 50',
+      lines: ['Auto-advance ≥ 80', 'Manual review ≥ 50'],
+      spoken: 'auto-advance at 80, manual review at 50',
+    });
+    expect(stageRule({ type: 'INTERVIEW' }, { thresholds, benchmark: 60 })).toEqual({
+      text: 'Benchmark 60 / 100',
+      lines: ['Benchmark 60 / 100'],
+      spoken: 'benchmark 60 out of 100',
+    });
+    // Nothing known, nothing said; the first and last stages ask nothing.
+    expect(stageRule({ type: 'INTERVIEW' }, { thresholds, benchmark: null })).toBeNull();
+    expect(stageRule({ type: 'SCREENING' }, { thresholds: { ...thresholds, fromPipeline: false }, benchmark: null })).toBeNull();
+    expect(stageRule({ type: 'POST_APPLICATION' }, { thresholds, benchmark: null })).toBeNull();
+    expect(stageRule({ type: 'ONBOARD' }, { thresholds, benchmark: null })).toBeNull();
+  });
+});
+
+describe('searching jobs', () => {
+  const jobs = [
+    { title: 'Backend Engineer', department: 'Engineering', location: 'Colombo' },
+    { title: 'Product Designer', department: 'Design', location: 'Kandy' },
+  ];
+
+  it('matches the title, department or location, ignoring case and spaces', () => {
+    expect(filterJobs(jobs, '  ')).toEqual(jobs);
+    expect(filterJobs(jobs, 'backend').map((j) => j.title)).toEqual(['Backend Engineer']);
+    expect(filterJobs(jobs, 'DESIGN').map((j) => j.title)).toEqual(['Product Designer']);
+    expect(filterJobs(jobs, ' kandy ').map((j) => j.title)).toEqual(['Product Designer']);
+    expect(filterJobs(jobs, 'nurse')).toEqual([]);
   });
 });

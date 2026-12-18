@@ -1,9 +1,9 @@
 import { api } from './client';
-import type { BoardCard, PipelineBoard, Scorecard, ScorecardCriterionRequest } from './types';
+import type { PipelineBoard, Scorecard, ScorecardCriterionRequest } from './types';
 
 /**
- * A vacancy's live pipeline board, moving candidates across it, and the
- * interview scorecards a move into an interview round needs.
+ * A vacancy's live pipeline board, and the scorecards of its interview rounds.
+ * The board only shows where candidates are: the server moves them.
  *
  * <p>Tenant scope is never sent: the backend derives it from the access token.
  * A vacancy the caller may not see answers 404.</p>
@@ -14,20 +14,6 @@ export const pipelineBoardApi = {
     const { data } = await api.get<PipelineBoard>(`/jobs/${encodeURIComponent(jobId)}/board`, {
       params: options.includeInactive ? { includeInactive: true } : undefined,
       signal,
-    });
-    return data;
-  },
-
-  /**
-   * Moves an applicant to another stage. `version` is the one on the board: if
-   * someone else changed the application since, the server refuses with 409.
-   * A move into an interview round with no scorecard is refused with 422
-   * `SCORECARD_REQUIRED`.
-   */
-  async move(applicationId: string, stageId: string, version: number): Promise<BoardCard> {
-    const { data } = await api.patch<BoardCard>(`/applications/${encodeURIComponent(applicationId)}/stage`, {
-      stageId,
-      version,
     });
     return data;
   },

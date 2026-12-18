@@ -2,28 +2,33 @@ import {
   ArrowLeftOutlined,
   ExportOutlined,
   FormOutlined,
+  InfoCircleOutlined,
   LeftOutlined,
   RightOutlined,
   SearchOutlined,
   StopOutlined,
 } from '@ant-design/icons';
-import { Breadcrumb, Grid, Input, Select, Skeleton } from 'antd';
-import { useEffect, useState } from 'react';
+import { Breadcrumb, Grid, Input, Select } from 'antd';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { BoardCard, BoardColumn, PipelineBoard, ReviewStatus } from '../../api/types';
 import { REVIEW_STATUS, vacancyApplicantsPath } from '../../dashboard/applicants';
 import {
-  INACTIVE_STAGE,
+  benchmarkFor,
+  isInactive,
+  leftProcessText,
   overviewParams,
   STAGE_SORTS,
+  stageGuide,
   stageParams,
+  stageRule,
   type StageQuery,
   type StageSort,
 } from '../../dashboard/pipelineBoard';
+import type { JobPipelineInfo } from '../../dashboard/useJobPipeline';
 import { EmptyState } from '../dashboard/EmptyState';
 import { Button } from '../ui/Button';
-import { MoveMenu } from './MoveMenu';
-import { StageCandidateList, StageCandidatesTable, type CandidateActionProps } from './StageCandidates';
+import { StageCandidateList, StageCandidatesTable } from './StageCandidates';
 import { ScorecardChip, StageIconTile, StageTypeBadge } from './stageVisuals';
 
 /** How long typing pauses before the list filters. */
@@ -113,19 +118,58 @@ function StageFilters({
   );
 }
 
+/** One group of a stage's candidates: a table on a wide screen, cards below that. */
+function CandidateGroup({
+  cards,
+  wide,
+  board,
+  now,
+  query,
+  onQueryChange,
+  empty,
+  onOpen,
+  label,
+}: Readonly<{
+  cards: BoardCard[];
+  wide: boolean;
+  board: PipelineBoard;
+  now: number;
+  query: StageQuery;
+  onQueryChange: (query: StageQuery) => void;
+  empty: ReactNode;
+  onOpen: (card: BoardCard) => void;
+  label: string;
+}>) {
+  return wide ? (
+    <StageCandidatesTable
+      cards={cards}
+      thresholds={board.thresholds}
+      now={now}
+      sort={query.sort}
+      onSortChange={(sort) => onQueryChange({ ...query, sort })}
+      empty={empty}
+      onOpen={onOpen}
+      label={label}
+    />
+  ) : (
+    <StageCandidateList cards={cards} thresholds={board.thresholds} now={now} empty={empty} onOpen={onOpen} label={label} />
+  );
+}
+
 /**
  * One stage, opened from the overview: who is in it, how they compare, and
- * what can be done with them.
+ * who stopped here.
  *
  * <p>A breadcrumb and "All stages" lead back to the overview (so does the
  * browser's Back: opening a stage is a step of its own), and the arrows step
  * to the stages either side. The search, status filter and sort live in the
  * address, so a reload or a shared link shows the same list.</p>
  *
- * <p>Someone who may move candidates gets "Move to" on each row, and ticks
- * rows to move several at once; a manual-review applicant also gets "Send to
- * interview" — the same decision as in the applicant panel. An interview round
- * can have its scorecard defined from its header.</p>
+ * <p>Read-only: the server moves candidates, and the header says by which
+ * rule. The candidates still in the stage come first; those rejected or
+ * withdrawn here follow in a section of their own. View opens an application,
+ * where a manual-review decision is taken. An interview round can have its
+ * scorecard defined from its header.</p>
  */
 export function StageDetails({
   board,
@@ -134,55 +178,57 @@ export function StageDetails({
   jobTitle,
   cards,
   shown,
-  loading,
   query,
   onQueryChange,
   now,
   canDefineScorecard,
   canOpenApplicants,
-  onMoveMany,
+  pipeline,
   onDefineScorecard,
-  actions,
+  onOpen,
 }: Readonly<{
   board: PipelineBoard;
-  /** A stage id, or {@link INACTIVE_STAGE} for the rejected and withdrawn list. */
   stageId: string;
   jobId: string;
   /** Named in the breadcrumb on the Pipeline page; the vacancy's own page names it already. */
   jobTitle?: string;
-  /** Everyone in the stage. */
+  /** Everyone in the stage, rejected and withdrawn included. */
   cards: BoardCard[];
   /** The same, searched, filtered and sorted. */
   shown: BoardCard[];
-  /** The rejected and withdrawn list is still on its way. */
-  loading: boolean;
   query: StageQuery;
   onQueryChange: (query: StageQuery) => void;
   now: number;
   canDefineScorecard: boolean;
   canOpenApplicants: boolean;
-  onMoveMany: (cards: BoardCard[], toStageId: string) => void;
+  /** The job's saved pipeline, for a round's benchmark; null while it loads or when it can't be read. */
+  pipeline: JobPipelineInfo | null;
   onDefineScorecard: (stage: BoardColumn) => void;
-  actions: CandidateActionProps;
+  onOpen: (card: BoardCard) => void;
 }>) {
   const [params] = useSearchParams();
   const screens = Grid.useBreakpoint();
-  const [selected, setSelected] = useState<string[]>([]);
 
-  const inactive = stageId === INACTIVE_STAGE;
-  const stage = inactive ? null : (board.stages.find((s) => s.id === stageId) ?? null);
-  const index = stage ? board.stages.indexOf(stage) : -1;
+  const stage = board.stages.find((s) => s.id === stageId) ?? null;
+  if (!stage) return null;
+  const index = board.stages.indexOf(stage);
   const previous = index > 0 ? board.stages[index - 1] : null;
-  const next = index >= 0 && index < board.stages.length - 1 ? board.stages[index + 1] : null;
+  const next = index < board.stages.length - 1 ? board.stages[index + 1] : null;
   const overview = `?${overviewParams(params).toString()}`;
-  const name = stage?.name ?? 'Rejected & withdrawn';
+  const benchmark = benchmarkFor(stage, pipeline?.stages ?? null);
+  const thresholds = board.thresholds ?? null;
+  const rule = stageRule(stage, { thresholds, benchmark });
+  const guide = stageGuide(stage, { thresholds, benchmark });
 
-  // Ticked rows that are still here (a move or a reload takes them away).
-  const picked = selected.filter((id) => shown.some((card) => card.applicationId === id));
+  const active = cards.filter((card) => !isInactive(card));
+  const left = cards.filter(isInactive);
+  const leftText = leftProcessText(left);
+  const shownActive = shown.filter((card) => !isInactive(card));
+  const shownLeft = shown.filter(isInactive);
   const filtered = query.q.trim() !== '' || query.review.length > 0;
   const statuses = [...new Set(cards.map((card) => card.reviewStatus))];
-  // The table (and ticking rows) needs a wide screen; below that the list is cards.
-  const selectable = actions.canMove && !inactive && !!screens.xl;
+  const wide = !!screens.xl;
+  const clear = () => onQueryChange({ q: '', review: [], sort: query.sort });
 
   const empty = filtered ? (
     <EmptyState
@@ -190,20 +236,18 @@ export function StageDetails({
       title="No candidates match these filters"
       description="Try another name, or clear the filters to see everyone in this stage."
       action={
-        <Button size="sm" onClick={() => onQueryChange({ q: '', review: [], sort: query.sort })}>
+        <Button size="sm" onClick={clear}>
           Clear filters
         </Button>
       }
     />
   ) : (
     <EmptyState
-      icon={inactive ? StopOutlined : FormOutlined}
-      title={inactive ? 'No rejected or withdrawn candidates' : 'No candidates in this stage'}
-      description={inactive ? 'Everyone who applied is still in the process.' : 'Candidates appear here as they move into this stage.'}
+      icon={FormOutlined}
+      title="No one is in this stage right now"
+      description="Candidates appear here as they reach this stage."
     />
   );
-
-  const listActions: CandidateActionProps = inactive ? { ...actions, canMove: false, canSend: false } : actions;
 
   return (
     <div className="flex flex-col gap-5">
@@ -212,7 +256,7 @@ export function StageDetails({
           items={[
             { title: <Link to={overview}>Pipeline</Link> },
             ...(jobTitle ? [{ title: <span className="text-slate-600">{jobTitle}</span> }] : []),
-            { title: <span aria-current="page">{name}</span> },
+            { title: <span aria-current="page">{stage.name}</span> },
           ]}
         />
         <span className="flex items-center gap-1">
@@ -247,27 +291,32 @@ export function StageDetails({
         </Link>
         <span aria-hidden className="hidden w-px self-stretch bg-slate-200 sm:block" />
         <div className="flex min-w-60 flex-1 items-start gap-3">
-          {stage ? (
-            <StageIconTile type={stage.type} size="lg" />
-          ) : (
-            <span aria-hidden className="inline-flex size-12 items-center justify-center rounded-xl bg-slate-100 text-[20px] text-slate-500">
-              <StopOutlined />
-            </span>
-          )}
+          <StageIconTile type={stage.type} size="lg" />
           <div className="min-w-0">
-            <h2 className="m-0 break-words text-title font-semibold text-slate-900">{name}</h2>
+            <h2 className="m-0 break-words text-title font-semibold text-slate-900">{stage.name}</h2>
             <div className="mt-1.5 flex flex-wrap items-center gap-2">
-              {stage && <StageTypeBadge stage={stage} stages={board.stages} />}
+              <StageTypeBadge stage={stage} stages={board.stages} />
               <span className="text-small text-slate-600">
-                {cards.length} {cards.length === 1 ? 'candidate' : 'candidates'}
+                {active.length} {active.length === 1 ? 'candidate' : 'candidates'}
+                {leftText && <span className="text-slate-500"> · {leftText}</span>}
               </span>
-              {stage && <ScorecardChip stage={stage} />}
-              {inactive && <span className="text-caption text-slate-500">Out of the process. They can't be moved.</span>}
+              {rule && (
+                <span className="rounded-pill bg-surface px-2 py-0.5 text-caption font-medium text-slate-700 ring-1 ring-slate-200">
+                  {rule.text}
+                </span>
+              )}
+              <ScorecardChip stage={stage} />
             </div>
+            {guide && (
+              <p className="m-0 mt-2 flex max-w-prose items-start gap-1.5 text-caption text-slate-600" data-testid="stage-guide">
+                <InfoCircleOutlined aria-hidden className="mt-0.5 text-slate-400" />
+                {guide}
+              </p>
+            )}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {stage?.type === 'INTERVIEW' && canDefineScorecard && (
+          {stage.type === 'INTERVIEW' && canDefineScorecard && (
             <Button
               size="sm"
               variant={stage.scorecardDefined === false ? 'primary' : 'secondary'}
@@ -291,70 +340,59 @@ export function StageDetails({
 
       <StageFilters query={query} onChange={onQueryChange} statuses={statuses} blind={board.blind} />
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p role="status" className="m-0 text-small text-slate-600">
-          {filtered ? `Showing ${shown.length} of ${cards.length} candidates` : `${cards.length} ${cards.length === 1 ? 'candidate' : 'candidates'}`}
-          {board.blind && <span className="ml-2 text-caption text-slate-500">Blind mode: names are hidden.</span>}
-        </p>
-        {filtered && (
-          <Button size="sm" variant="ghost" onClick={() => onQueryChange({ q: '', review: [], sort: query.sort })}>
-            Clear filters
-          </Button>
-        )}
-      </div>
-
-      {loading ? (
-        <div aria-busy="true" className="flex flex-col gap-3">
-          <span className="sr-only">Loading the candidates…</span>
-          {Array.from({ length: 3 }, (_, i) => (
-            <Skeleton key={i} active avatar={{ size: 'small' }} paragraph={{ rows: 1 }} title={false} />
-          ))}
+      {(filtered || board.blind) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p role="status" className="m-0 text-small text-slate-600">
+            {filtered && `Showing ${shown.length} of ${cards.length} candidates`}
+            {board.blind && <span className={filtered ? 'ml-2 text-caption text-slate-500' : 'text-caption text-slate-500'}>Blind mode: names are hidden.</span>}
+          </p>
+          {filtered && (
+            <Button size="sm" variant="ghost" onClick={clear}>
+              Clear filters
+            </Button>
+          )}
         </div>
-      ) : !screens.xl ? (
-        <StageCandidateList
-          cards={shown}
-          thresholds={board.thresholds}
-          now={now}
-          empty={empty}
-          actions={listActions}
-        />
-      ) : (
-        <StageCandidatesTable
-          cards={shown}
-          thresholds={board.thresholds}
-          now={now}
-          sort={query.sort}
-          onSortChange={(sort) => onQueryChange({ ...query, sort })}
-          selectable={selectable}
-          selected={picked}
-          onSelectedChange={setSelected}
-          empty={empty}
-          actions={listActions}
-        />
       )}
 
-      {selectable && picked.length > 0 && (
-        <div
-          role="region"
-          aria-label="Selected candidates"
-          className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-solid border-slate-200 bg-surface px-4 py-2.5 shadow-md"
-        >
-          <span className="text-small font-semibold text-slate-900">{picked.length} selected</span>
-          <MoveMenu
-            look="button"
-            stages={board.stages}
-            currentStageId={stage?.id}
-            ariaLabel="Move the selected candidates to another stage"
-            onSelect={(toStageId) => {
-              const chosen = shown.filter((card) => picked.includes(card.applicationId));
-              setSelected([]);
-              onMoveMany(chosen, toStageId);
-            }}
-          />
-          <Button size="sm" variant="ghost" onClick={() => setSelected([])}>
-            Clear selection
-          </Button>
-        </div>
+      <CandidateGroup
+        cards={shownActive}
+        wide={wide}
+        board={board}
+        now={now}
+        query={query}
+        onQueryChange={onQueryChange}
+        empty={empty}
+        onOpen={onOpen}
+        label={`Candidates in ${stage.name}`}
+      />
+
+      {left.length > 0 && (
+        <section aria-labelledby="stage-left-heading" className="flex flex-col gap-3" data-testid="stage-left">
+          <div className="flex items-start gap-2.5 border-0 border-t border-solid border-slate-200 pt-5">
+            <StopOutlined aria-hidden className="mt-0.5 text-[15px] text-slate-400" />
+            <div>
+              <h3 id="stage-left-heading" className="m-0 text-body font-semibold text-slate-800">
+                Rejected &amp; withdrawn at this stage ({left.length})
+              </h3>
+              <p className="m-0 mt-0.5 text-caption text-slate-500">They stopped here and are out of the process.</p>
+            </div>
+          </div>
+          {shownLeft.length > 0 ? (
+            <CandidateGroup
+              cards={shownLeft}
+              wide={wide}
+              board={board}
+              now={now}
+              query={query}
+              onQueryChange={onQueryChange}
+              empty={null}
+              onOpen={onOpen}
+              label={`Rejected and withdrawn at ${stage.name}`}
+            />
+          ) : (
+            <p className="m-0 text-small text-slate-500">None of them match these filters.</p>
+          )}
+        </section>
       )}
     </div>
   );

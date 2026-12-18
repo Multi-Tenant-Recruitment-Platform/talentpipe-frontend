@@ -1,21 +1,24 @@
 import axios from 'axios';
-import { apiErrorMessage } from '../api/client';
-import { apiErrorCode, apiErrorDetails } from '../api/errors';
 import type {
   ApplicantRow,
+  ApplicantThresholds,
+  ApplicantVacancy,
   BoardCard,
   BoardColumn,
   PipelineBoard,
   PipelineStageType,
   ReviewStatus,
-  ScorecardRequiredDetails,
 } from '../api/types';
 import { STAGE_LABEL } from './pipelineTemplate';
 
 /**
- * Rules for a vacancy's pipeline board: which cards sit in which column, what
- * a move does to the board before the server confirms it, and how a refused
- * move is read. Plain functions, so the components hold markup and state only.
+ * Rules for a vacancy's pipeline: which candidates sit in which stage, what
+ * each stage asks of them, and how one stage's list is searched and sorted.
+ * Plain functions, so the components hold markup and state only.
+ *
+ * <p>The pipeline only shows where candidates are. The server moves them: the
+ * screening score places them, and a manual-review decision is taken in
+ * Applicants.</p>
  */
 
 /** What each kind of stage is called on a column's tag. */
@@ -53,12 +56,88 @@ export function interviewRound(stage: Pick<BoardColumn, 'id' | 'type'>, stages: 
   return index < 0 ? null : index + 1;
 }
 
-/** The first interview round: where "Send to interview" puts a manual-review applicant. */
-export function firstInterviewStage(stages: BoardColumn[]): BoardColumn | null {
-  return [...stages].sort((a, b) => a.position - b.position).find((s) => s.type === 'INTERVIEW') ?? null;
+/** A saved stage of the job's pipeline, as far as the board needs it. */
+export type SavedStage = { id: string; position: number; benchmark: number | null };
+
+/**
+ * The interviewer score an interview round asks for, from the job's saved
+ * pipeline: matched by the stage's id, or by its place when ids are missing.
+ * Null for other stages, or when the saved pipeline isn't known.
+ */
+export function benchmarkFor(stage: Pick<BoardColumn, 'id' | 'position' | 'type'>, saved: readonly SavedStage[] | null): number | null {
+  if (stage.type !== 'INTERVIEW' || !saved) return null;
+  const match = saved.find((s) => s.id === stage.id) ?? saved.find((s) => s.position === stage.position);
+  return match?.benchmark ?? null;
 }
 
-/** Rejected and withdrawn applicants: off the board unless asked for, and never moved. */
+/** The template rule a stage card shows under its name: what it takes to pass the stage. */
+export interface StageRule {
+  /** Short, on one line: "Auto-advance ≥ 80 · Manual review ≥ 50". */
+  text: string;
+  /** The same, one fact per line, for a narrow card. */
+  lines: string[];
+  /** The same in words, for the card's accessible name. */
+  spoken: string;
+}
+
+/**
+ * What the job's pipeline says a stage asks of a candidate: the screening
+ * thresholds on the screening stage, the benchmark on an interview round.
+ * Nothing on the first and last stages, or when the rule isn't known.
+ */
+export function stageRule(
+  stage: Pick<BoardColumn, 'type'>,
+  { thresholds, benchmark }: Readonly<{ thresholds: ApplicantThresholds | null; benchmark: number | null }>,
+): StageRule | null {
+  if (stage.type === 'SCREENING' && thresholds?.fromPipeline) {
+    const lines = [`Auto-advance ≥ ${thresholds.auto}`, `Manual review ≥ ${thresholds.manual}`];
+    return {
+      text: lines.join(' · '),
+      lines,
+      spoken: `auto-advance at ${thresholds.auto}, manual review at ${thresholds.manual}`,
+    };
+  }
+  if (stage.type === 'INTERVIEW' && benchmark !== null) {
+    const text = `Benchmark ${benchmark} / 100`;
+    return { text, lines: [text], spoken: `benchmark ${benchmark} out of 100` };
+  }
+  return null;
+}
+
+/**
+ * How candidates leave a stage, in one sentence for the top of its list —
+ * the server's rules, since nobody moves them by hand on the pipeline. Null
+ * when there is nothing useful to say (the last stage, or a rule not known).
+ */
+export function stageGuide(
+  stage: Pick<BoardColumn, 'type'>,
+  { thresholds, benchmark }: Readonly<{ thresholds: ApplicantThresholds | null; benchmark: number | null }>,
+): string | null {
+  switch (stage.type) {
+    case 'POST_APPLICATION':
+      return 'New applications start here and move to screening once their CV is scored.';
+    case 'SCREENING':
+      if (!thresholds?.fromPipeline) return null;
+      return (
+        `A score of ${thresholds.auto} or more moves on to interview automatically. ` +
+        `${thresholds.manual}–${thresholds.auto - 1} waits here for a decision in Applicants. ` +
+        `Below ${thresholds.manual} is rejected here.`
+      );
+    case 'INTERVIEW':
+      return benchmark === null ? null : `Passing this round takes an interview score of ${benchmark} / 100 or more.`;
+    default:
+      return null;
+  }
+}
+
+/** Jobs whose title, department or location holds the search, ignoring case and extra spaces. */
+export function filterJobs<T extends Pick<ApplicantVacancy, 'title' | 'department' | 'location'>>(jobs: T[], query: string): T[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return jobs;
+  return jobs.filter((job) => [job.title, job.department, job.location].some((field) => (field ?? '').toLowerCase().includes(needle)));
+}
+
+/** Rejected and withdrawn applicants: out of the process, shown apart in the stage where they stopped. */
 export function isInactive(card: Pick<BoardCard, 'reviewStatus'>): boolean {
   return card.reviewStatus === 'REJECTED' || card.reviewStatus === 'WITHDRAWN';
 }
@@ -73,57 +152,30 @@ export function cardsByStage(board: PipelineBoard): Map<string, BoardCard[]> {
   return columns;
 }
 
-/** The rejected and withdrawn cards, when the board was loaded with them. */
-export function inactiveCards(board: PipelineBoard): BoardCard[] {
-  return board.cards.filter(isInactive);
-}
-
-/** The cards the Kanban board shows, in column order: what Previous and Next walk in the applicant panel. */
-export function kanbanCards(board: PipelineBoard, includeInactive: boolean): BoardCard[] {
-  const columns = cardsByStage(board);
-  return [
-    ...board.stages.flatMap((stage) => columns.get(stage.id) ?? []),
-    ...(includeInactive ? inactiveCards(board) : []),
-  ];
-}
-
-/** Counts each column from the cards it holds, after a card moved on the client. */
-function recount(board: PipelineBoard, cards: BoardCard[]): PipelineBoard {
-  const counts = new Map<string, number>();
-  for (const card of cards) {
-    if (!isInactive(card) && card.stageId) counts.set(card.stageId, (counts.get(card.stageId) ?? 0) + 1);
-  }
-  return {
-    ...board,
-    cards,
-    stages: board.stages.map((stage) => ({ ...stage, count: counts.get(stage.id) ?? 0 })),
-  };
-}
-
 /**
- * The board with one card on another stage — shown at once, before the server
- * answers. It entered that stage now, as far as the board can tell.
+ * The rejected and withdrawn cards of each stage: where each one stopped (the
+ * server keeps a candidate's stage when they leave the process).
  */
-export function applyMove(
-  board: PipelineBoard,
-  applicationId: string,
-  toStageId: string,
-  at: string = new Date().toISOString(),
-): PipelineBoard {
-  return recount(
-    board,
-    board.cards.map((card) =>
-      card.applicationId === applicationId ? { ...card, stageId: toStageId, stageEnteredAt: at } : card,
-    ),
-  );
+export function inactiveByStage(board: PipelineBoard): Map<string, BoardCard[]> {
+  const stages = new Map<string, BoardCard[]>(board.stages.map((stage) => [stage.id, []]));
+  for (const card of board.cards) {
+    if (isInactive(card) && card.stageId) stages.get(card.stageId)?.push(card);
+  }
+  return stages;
 }
 
-/** The board with one card as the server now has it (its new version and review status). */
-export function replaceCard(board: PipelineBoard, next: BoardCard): PipelineBoard {
-  return recount(
-    board,
-    board.cards.map((card) => (card.applicationId === next.applicationId ? next : card)),
-  );
+/** "2 rejected", "1 withdrawn", "2 rejected · 1 withdrawn" — or null when nobody left the process. */
+export function leftProcessText(cards: Pick<BoardCard, 'reviewStatus'>[]): string | null {
+  const rejected = cards.filter((card) => card.reviewStatus === 'REJECTED').length;
+  const withdrawn = cards.filter((card) => card.reviewStatus === 'WITHDRAWN').length;
+  const parts = [rejected ? `${rejected} rejected` : null, withdrawn ? `${withdrawn} withdrawn` : null].filter(Boolean);
+  return parts.length ? parts.join(' · ') : null;
+}
+
+/** Every active card in pipeline order: what Previous and Next walk in the applicant panel from the overview. */
+export function activeCards(board: PipelineBoard): BoardCard[] {
+  const columns = cardsByStage(board);
+  return board.stages.flatMap((stage) => columns.get(stage.id) ?? []);
 }
 
 /** The board once an interview round has a scorecard. */
@@ -254,20 +306,18 @@ export function sortStageCards(cards: BoardCard[], sort: StageSort, now: number)
 
 // ---- Which view is showing, in the address --------------------------------------------------------
 
-export const VIEW_PARAM = 'view';
+/** The old view switch (`?view=board`, from the removed Kanban board): ignored, and dropped on the next step. */
+const LEGACY_VIEW_PARAM = 'view';
 export const STAGE_PARAM = 'stage';
 export const QUERY_PARAM = 'q';
 export const REVIEW_PARAM = 'review';
 export const SORT_PARAM = 'sort';
-/** The stage id that stands for the rejected and withdrawn list. */
-export const INACTIVE_STAGE = 'inactive';
 
-export type PipelineView = { kind: 'overview' } | { kind: 'board' } | { kind: 'stage'; stageId: string };
+export type PipelineView = { kind: 'overview' } | { kind: 'stage'; stageId: string };
 
 export function parsePipelineView(params: URLSearchParams): PipelineView {
   const stageId = params.get(STAGE_PARAM);
-  if (stageId) return { kind: 'stage', stageId };
-  return params.get(VIEW_PARAM) === 'board' ? { kind: 'board' } : { kind: 'overview' };
+  return stageId ? { kind: 'stage', stageId } : { kind: 'overview' };
 }
 
 export function parseStageQuery(params: URLSearchParams): StageQuery {
@@ -293,18 +343,12 @@ export function writeStageQuery(params: URLSearchParams, query: StageQuery): URL
 /** Everything a view adds to the address, so switching views starts clean. Job and tab stay. */
 function withoutViewState(params: URLSearchParams): URLSearchParams {
   const next = new URLSearchParams(params);
-  for (const key of [VIEW_PARAM, STAGE_PARAM, QUERY_PARAM, REVIEW_PARAM, SORT_PARAM, 'applicant']) next.delete(key);
+  for (const key of [LEGACY_VIEW_PARAM, STAGE_PARAM, QUERY_PARAM, REVIEW_PARAM, SORT_PARAM, 'applicant']) next.delete(key);
   return next;
 }
 
 export function overviewParams(params: URLSearchParams): URLSearchParams {
   return withoutViewState(params);
-}
-
-export function boardParams(params: URLSearchParams): URLSearchParams {
-  const next = withoutViewState(params);
-  next.set(VIEW_PARAM, 'board');
-  return next;
 }
 
 export function stageParams(params: URLSearchParams, stageId: string): URLSearchParams {
@@ -326,30 +370,6 @@ export function toApplicantRow(card: BoardCard, stages: BoardColumn[]): Applican
     reviewStatus: card.reviewStatus,
     currentStage: stage ? { id: stage.id, name: stage.name, type: stage.type } : null,
   };
-}
-
-/** Why a move was refused, in the terms the board reacts to. */
-export type MoveFailure =
-  | { kind: 'scorecard'; stageId: string; stageName: string }
-  | { kind: 'stale'; message: string }
-  | { kind: 'error'; message: string };
-
-export function describeMoveError(err: unknown, fallbackStageName = 'This interview round'): MoveFailure {
-  if (apiErrorCode(err) === 'SCORECARD_REQUIRED') {
-    const details = apiErrorDetails<Partial<ScorecardRequiredDetails>>(err);
-    return {
-      kind: 'scorecard',
-      stageId: details?.stageId ?? '',
-      stageName: details?.stageName ?? fallbackStageName,
-    };
-  }
-  if (axios.isAxiosError(err) && !err.response) {
-    return { kind: 'error', message: "We couldn't reach the server, so the candidate wasn't moved. Try again." };
-  }
-  if (apiErrorCode(err) === 'CONCURRENT_UPDATE' || (axios.isAxiosError(err) && err.response?.status === 409)) {
-    return { kind: 'stale', message: 'Someone else updated this candidate. The latest board is showing.' };
-  }
-  return { kind: 'error', message: apiErrorMessage(err, "The candidate couldn't be moved. Try again.") };
 }
 
 /** Turns a failed board load into words a recruiter can act on; 404 means "not yours to see". */

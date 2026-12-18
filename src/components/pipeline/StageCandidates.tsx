@@ -1,20 +1,13 @@
-import { ArrowRightOutlined, ClockCircleOutlined, EyeOutlined } from '@ant-design/icons';
-import { Spin, Table, Tooltip } from 'antd';
+import { ClockCircleOutlined, EyeOutlined } from '@ant-design/icons';
+import { Table, Tooltip } from 'antd';
 import type { ColumnsType, SorterResult } from 'antd/es/table/interface';
 import type { HTMLAttributes, ReactNode } from 'react';
-import type { ApplicantThresholds, BoardCard, BoardColumn } from '../../api/types';
-import {
-  daysInStage,
-  formatDaysInStage,
-  isInactive,
-  STALE_DAYS,
-  type StageSort,
-} from '../../dashboard/pipelineBoard';
+import type { ApplicantThresholds, BoardCard } from '../../api/types';
+import { daysInStage, formatDaysInStage, STALE_DAYS, type StageSort } from '../../dashboard/pipelineBoard';
 import { formatDate, formatRelativeTime } from '../../utils/format';
 import { ReviewStatusTag, ScoreBadge } from '../applicants/ApplicantsTable';
 import { Avatar } from '../dashboard/Avatar';
 import { Button } from '../ui/Button';
-import { MoveMenu } from './MoveMenu';
 
 /** Above this many candidates, the table pages. */
 const PAGE_SIZE = 25;
@@ -73,73 +66,24 @@ export function DaysValue({ card, now }: Readonly<{ card: BoardCard; now: number
   );
 }
 
-/** What a row's actions need from the page. */
-export interface CandidateActionProps {
-  stages: BoardColumn[];
-  canMove: boolean;
-  canSend: boolean;
-  pending: ReadonlySet<string>;
-  onMove: (card: BoardCard, toStageId: string) => void;
-  onSend: (card: BoardCard) => void;
-  onOpen: (card: BoardCard) => void;
-}
-
 /**
- * A candidate's actions: "Send to interview" first for someone waiting on a
- * manual-review decision, then "Move to", then View.
+ * A row's one action: open the candidate's application. The pipeline only
+ * shows where people are; the server moves them, and a manual-review decision
+ * is taken in the application itself.
  */
-export function CandidateActions({
-  card,
-  stages,
-  canMove,
-  canSend,
-  pending,
-  onMove,
-  onSend,
-  onOpen,
-  showView = true,
-}: Readonly<CandidateActionProps & { card: BoardCard; showView?: boolean }>) {
-  const busy = pending.has(card.applicationId);
-  const movable = canMove && !isInactive(card) && !!card.stageId;
+function ViewApplication({ card, onOpen }: Readonly<{ card: BoardCard; onOpen: (card: BoardCard) => void }>) {
   return (
-    <span className="flex flex-wrap items-center justify-end gap-2">
-      {busy && <Spin size="small" aria-label="Moving" />}
-      {canSend && card.reviewStatus === 'MANUAL_REVIEW' && (
-        <Button
-          size="sm"
-          variant="primary"
-          disabled={busy}
-          aria-label={`Send ${card.candidateName} to interview`}
-          onClick={() => onSend(card)}
-        >
-          Send to interview
-          <ArrowRightOutlined aria-hidden className="text-[11px]" />
-        </Button>
-      )}
-      {movable && (
-        <MoveMenu
-          look="button"
-          stages={stages}
-          currentStageId={card.stageId}
-          disabled={busy}
-          ariaLabel={`Move ${card.candidateName} to another stage`}
-          onSelect={(stageId) => onMove(card, stageId)}
-        />
-      )}
-      {showView && (
-        <Tooltip title="View application">
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={<EyeOutlined aria-hidden />}
-            aria-label={`View ${card.candidateName}'s application`}
-            onClick={() => onOpen(card)}
-          >
-            {null}
-          </Button>
-        </Tooltip>
-      )}
-    </span>
+    <Tooltip title="View application">
+      <Button
+        size="sm"
+        variant="ghost"
+        icon={<EyeOutlined aria-hidden />}
+        aria-label={`View ${card.candidateName}'s application`}
+        onClick={() => onOpen(card)}
+      >
+        {null}
+      </Button>
+    </Tooltip>
   );
 }
 
@@ -202,10 +146,9 @@ const HEADER_SORT: Partial<Record<string, { sort: StageSort; order: 'ascend' | '
 
 /**
  * A stage's candidates on a wide screen: one row each, with the figures a
- * recruiter compares — AI score, semantic match, days in the stage — and the
- * actions at the row's end. Headers sort the same way as the Sort menu (one
- * order, kept in the address). Someone who may move candidates can tick rows
- * and move them together.
+ * recruiter compares — AI score, semantic match, days in the stage — and View
+ * at the row's end. Headers sort the same way as the Sort menu (one order,
+ * kept in the address).
  */
 export function StageCandidatesTable({
   cards,
@@ -213,22 +156,19 @@ export function StageCandidatesTable({
   now,
   sort,
   onSortChange,
-  selectable,
-  selected,
-  onSelectedChange,
   empty,
-  actions,
+  onOpen,
+  label,
 }: Readonly<{
   cards: BoardCard[];
   thresholds: ApplicantThresholds;
   now: number;
   sort: StageSort;
   onSortChange: (sort: StageSort) => void;
-  selectable: boolean;
-  selected: string[];
-  onSelectedChange: (ids: string[]) => void;
   empty: ReactNode;
-  actions: CandidateActionProps;
+  onOpen: (card: BoardCard) => void;
+  /** Names the table for a screen reader, when a stage shows two. */
+  label: string;
 }>) {
   const sortable = (key: string) => {
     const header = HEADER_SORT[key];
@@ -247,7 +187,7 @@ export function StageCandidatesTable({
       ...sortable('candidate'),
       // The review status sits under the name, so the figures and actions fit beside it.
       render: (_, card) => (
-        <CandidateIdentity card={card} onOpen={actions.onOpen} focusable={false}>
+        <CandidateIdentity card={card} onOpen={onOpen} focusable={false}>
           <ReviewStatusTag status={card.reviewStatus} />
         </CandidateIdentity>
       ),
@@ -274,32 +214,20 @@ export function StageCandidatesTable({
       key: 'actions',
       title: <span className="sr-only">Actions</span>,
       align: 'right',
-      render: (_, card) => <CandidateActions card={card} {...actions} />,
+      render: (_, card) => <ViewApplication card={card} onOpen={onOpen} />,
     },
   ];
 
   return (
     <Table<BoardCard>
       rowKey="applicationId"
+      aria-label={label}
       size="middle"
       columns={columns}
       dataSource={cards}
       scroll={{ x: 'max-content' }}
       locale={{ emptyText: empty }}
       onRow={() => ({ 'data-testid': 'stage-row' }) as HTMLAttributes<HTMLTableRowElement>}
-      rowSelection={
-        selectable
-          ? {
-              selectedRowKeys: selected,
-              onChange: (keys) => onSelectedChange(keys.map(String)),
-              getCheckboxProps: (card) =>
-                ({
-                  disabled: actions.pending.has(card.applicationId),
-                  'aria-label': `Select ${card.candidateName}`,
-                }) as object,
-            }
-          : undefined
-      }
       onChange={(_pagination, _filters, sorter) => {
         const one = (Array.isArray(sorter) ? sorter[0] : sorter) as SorterResult<BoardCard> | undefined;
         const header = one?.order ? HEADER_SORT[String(one.columnKey)] : undefined;
@@ -319,23 +247,25 @@ export function StageCandidatesTable({
   );
 }
 
-/** The same candidates where a table won't fit: one card each, the figures in a row, the actions below. The name opens the application. */
+/** The same candidates where a table won't fit: one card each, the figures in a row. The name opens the application. */
 export function StageCandidateList({
   cards,
   thresholds,
   now,
   empty,
-  actions,
+  onOpen,
+  label,
 }: Readonly<{
   cards: BoardCard[];
   thresholds: ApplicantThresholds;
   now: number;
   empty: ReactNode;
-  actions: CandidateActionProps;
+  onOpen: (card: BoardCard) => void;
+  label: string;
 }>) {
   if (cards.length === 0) return <>{empty}</>;
   return (
-    <ul className="m-0 flex list-none flex-col gap-3 p-0">
+    <ul aria-label={label} className="m-0 flex list-none flex-col gap-3 p-0">
       {cards.map((card) => (
         <li
           key={card.applicationId}
@@ -343,7 +273,7 @@ export function StageCandidateList({
           className="rounded-xl border border-solid border-slate-200 bg-surface p-4 shadow-xs"
         >
           <div className="flex items-start justify-between gap-3">
-            <CandidateIdentity card={card} onOpen={actions.onOpen} focusable>
+            <CandidateIdentity card={card} onOpen={onOpen} focusable>
               <ReviewStatusTag status={card.reviewStatus} />
             </CandidateIdentity>
           </div>
@@ -367,9 +297,8 @@ export function StageCandidateList({
               </dd>
             </div>
           </dl>
-          <div className="mt-3 flex items-center justify-between gap-2">
+          <div className="mt-3">
             <Applied card={card} />
-            <CandidateActions card={card} {...actions} showView={false} />
           </div>
         </li>
       ))}
