@@ -8,14 +8,12 @@ import {
   RightOutlined,
 } from '@ant-design/icons';
 import { Descriptions, Drawer, Grid, Progress, Skeleton, Steps, Tabs, Typography } from 'antd';
-import axios from 'axios';
 import { useState } from 'react';
-import { applicantsApi } from '../../api/applicants';
-import { apiErrorMessage } from '../../api/client';
 import type { ApplicantReview, ApplicantRow } from '../../api/types';
 import { useCan } from '../../auth/useCan';
 import { pipelineSteps, scorePlaceholder, scoreTone, type Tone } from '../../dashboard/applicants';
 import { useApplicantReview } from '../../dashboard/useApplicantReview';
+import { useSendToInterview } from '../../dashboard/useSendToInterview';
 import { slate, status as statusColor } from '../../theme/tokens';
 import { formatDate } from '../../utils/format';
 import { Avatar } from '../dashboard/Avatar';
@@ -23,12 +21,12 @@ import { EmptyState } from '../dashboard/EmptyState';
 import { ErrorState } from '../dashboard/ErrorState';
 import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
-import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { ApplicantCvPreview } from './ApplicantCvPreview';
 import { ApplicantCvSummary } from './ApplicantCvSummary';
 import { ApplicantEvaluation } from './ApplicantEvaluation';
 import { ApplicantHistory } from './ApplicantHistory';
 import { ReviewStatusTag } from './ApplicantsTable';
+import { SendToInterviewDialog } from './SendToInterviewDialog';
 
 const RING: Record<Tone, string> = {
   success: statusColor.success,
@@ -65,47 +63,30 @@ export function ApplicantReviewDrawer({
 }>) {
   const { state, retry, replace } = useApplicantReview(applicationId);
   const allow = useCan();
-  const [confirming, setConfirming] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState<string | null>(null);
   // Cleared when moving to another applicant, so a notice never sits on the wrong person.
   const [notice, setNotice] = useState<{ for: string; text: string } | null>(null);
+  const send = useSendToInterview({
+    onSent: (updated) => {
+      replace(updated);
+      setNotice({ for: updated.application.id, text: `${updated.candidate.name} was sent to the interview stage.` });
+      onChanged?.();
+    },
+    onStale: (target) => {
+      // Someone else decided first: show what is true now rather than retry blindly.
+      setNotice({
+        for: target.applicationId,
+        text: 'Someone else updated this applicant after you opened it. The latest version is now showing.',
+      });
+      retry();
+      onChanged?.();
+    },
+  });
 
   const review = state.status === 'ready' ? state.review : null;
   // Only a person deciding on a manual-review applicant sends them on: auto-advanced
   // applicants are at interview already, and rejected ones stay rejected.
   const canSend = !!review && review.application.reviewStatus === 'MANUAL_REVIEW' && allow('pipeline.manage');
 
-  async function sendToInterview() {
-    if (!review) return;
-    setSending(true);
-    setSendError(null);
-    try {
-      const updated = await applicantsApi.advanceToInterview(review.application.id, review.application.version);
-      replace(updated);
-      setConfirming(false);
-      setNotice({ for: updated.application.id, text: `${updated.candidate.name} was sent to the interview stage.` });
-      onChanged?.();
-    } catch (err: unknown) {
-      const status = axios.isAxiosError(err) ? err.response?.status : undefined;
-      if (status === 409) {
-        // Someone else decided first: show what is true now rather than retry blindly.
-        setConfirming(false);
-        setNotice({
-          for: review.application.id,
-          text: 'Someone else updated this applicant after you opened it. The latest version is now showing.',
-        });
-        retry();
-        onChanged?.();
-      } else if (status === 403) {
-        setSendError('Your role no longer allows moving applicants. Sign out and back in if you think this is wrong.');
-      } else {
-        setSendError(apiErrorMessage(err, "We couldn't send this applicant to interview. Try again in a moment."));
-      }
-    } finally {
-      setSending(false);
-    }
-  }
   const screens = Grid.useBreakpoint();
   const index = rows.findIndex((row) => row.applicationId === applicationId);
   const previous = index > 0 ? rows[index - 1] : null;
@@ -126,10 +107,13 @@ export function ApplicantReviewDrawer({
           {canSend && (
             <Button
               variant="primary"
-              onClick={() => {
-                setSendError(null);
-                setConfirming(true);
-              }}
+              onClick={() =>
+                send.ask({
+                  applicationId: review.application.id,
+                  version: review.application.version,
+                  name: review.candidate.name,
+                })
+              }
             >
               Send to interview
               <ArrowRightOutlined aria-hidden />
@@ -192,25 +176,7 @@ export function ApplicantReviewDrawer({
         ))}
       {state.status === 'ready' && <ReviewBody review={state.review} />}
 
-      {review && (
-        <ConfirmDialog
-          open={confirming}
-          title="Send to the interview stage?"
-          description={
-            <>
-              <strong>{review.candidate.name}</strong> moves out of manual review and on to interview. The
-              candidate will see their application as shortlisted.
-            </>
-          }
-          confirmLabel="Send to interview"
-          busyLabel="Sending…"
-          tone="primary"
-          busy={sending}
-          error={sendError}
-          onConfirm={() => void sendToInterview()}
-          onCancel={() => setConfirming(false)}
-        />
-      )}
+      <SendToInterviewDialog flow={send} />
     </Drawer>
   );
 }
