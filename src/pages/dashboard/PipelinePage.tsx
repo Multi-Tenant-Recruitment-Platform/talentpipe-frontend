@@ -1,5 +1,5 @@
-import { ApartmentOutlined } from '@ant-design/icons';
-import { Card, Select } from 'antd';
+import { ApartmentOutlined, CalendarOutlined, EnvironmentOutlined, TeamOutlined } from '@ant-design/icons';
+import { Card } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { applicantsApi } from '../../api/applicants';
@@ -8,9 +8,11 @@ import { useCan } from '../../auth/useCan';
 import { EmptyState } from '../../components/dashboard/EmptyState';
 import { ErrorState, RowsSkeleton } from '../../components/dashboard/ErrorState';
 import { PageHeader } from '../../components/dashboard/PageHeader';
+import { JobPicker } from '../../components/pipeline/JobPicker';
 import { PipelineBoard } from '../../components/pipeline/PipelineBoard';
 import { describeApplicantError } from '../../dashboard/applicantErrors';
 import { space } from '../../theme/tokens';
+import { formatDate } from '../../utils/format';
 
 /** The search parameter that names the job on the board, so a reload or a shared link keeps it. */
 export const JOB_PARAM = 'jobId';
@@ -46,9 +48,39 @@ function usePipelineJobs() {
   return { state, retry };
 }
 
-function optionLabel(job: ApplicantVacancy): string {
-  const people = job.counts.all === 1 ? '1 applicant' : `${job.counts.all} applicants`;
-  return `${job.title || 'Untitled vacancy'} · ${people}`;
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** The chosen job in one line under the page title: where it is, when it closes, who applied. */
+function JobFacts({ job, live }: Readonly<{ job: ApplicantVacancy; live: boolean }>) {
+  const facts = [
+    job.department || job.location
+      ? { icon: EnvironmentOutlined, text: [job.department, job.location].filter(Boolean).join(' · ') }
+      : null,
+    live && job.applicationDeadline
+      ? { icon: CalendarOutlined, text: `Closes ${formatDate(job.applicationDeadline)}` }
+      : !live
+        ? { icon: CalendarOutlined, text: 'Closed to new applications' }
+        : null,
+    {
+      icon: TeamOutlined,
+      text: plural(job.counts.all, 'applicant', 'applicants'),
+    },
+  ].filter((fact): fact is { icon: typeof TeamOutlined; text: string } => fact !== null);
+
+  return (
+    <ul className="m-0 flex list-none flex-wrap items-center gap-x-5 gap-y-1.5 p-0 text-small text-slate-300" data-testid="job-facts">
+      <li className="inline-flex items-center gap-1.5">
+        <span aria-hidden className={`inline-block size-2 rounded-pill ${live ? 'bg-success' : 'bg-slate-400'}`} />
+        <span className="font-medium text-white">{live ? 'Live' : 'Closed'}</span>
+      </li>
+      {facts.map(({ icon: Icon, text }) => (
+        <li key={text} className="inline-flex items-center gap-1.5">
+          <Icon aria-hidden className="text-[13px] text-slate-400" />
+          {text}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /**
@@ -87,26 +119,11 @@ export function PipelinePage() {
 
   const picker =
     state.status === 'ready' && jobs.length > 0 ? (
-      <label className="flex min-w-0 flex-col gap-1">
-        <span className="text-caption font-semibold uppercase tracking-caps text-slate-300">Job</span>
-        <Select
-          aria-label="Job"
-          className="w-80 max-w-full"
-          showSearch={{ optionFilterProp: 'label' }}
-          value={known ? jobId : undefined}
-          placeholder="Choose a job"
-          onChange={choose}
-          options={[
-            ...(state.live.length > 0
-              ? [{ label: 'Live', options: state.live.map((job) => ({ value: job.id, label: optionLabel(job) })) }]
-              : []),
-            ...(state.closed.length > 0
-              ? [{ label: 'Closed', options: state.closed.map((job) => ({ value: job.id, label: optionLabel(job) })) }]
-              : []),
-          ]}
-        />
-      </label>
+      <JobPicker live={state.live} closed={state.closed} value={known ? jobId : undefined} onChange={choose} />
     ) : null;
+
+  const chosen = jobs.find((job) => job.id === jobId);
+  const chosenLive = state.status === 'ready' && state.live.some((job) => job.id === jobId);
 
   let body;
   if (state.status === 'error') {
@@ -121,14 +138,18 @@ export function PipelinePage() {
       />
     );
   } else if (jobId) {
-    body = <PipelineBoard key={jobId} jobId={jobId} jobTitle={jobs.find((job) => job.id === jobId)?.title} />;
+    body = <PipelineBoard key={jobId} jobId={jobId} jobTitle={chosen?.title} />;
   } else {
     body = <RowsSkeleton rows={4} label="Loading your jobs…" />;
   }
 
   return (
     <>
-      <PageHeader title="Pipeline" subtitle="See where every candidate is, and move them to the next stage.">
+      <PageHeader
+        title="Pipeline"
+        subtitle="See where every candidate is in the job's hiring pipeline."
+        meta={chosen ? <JobFacts job={chosen} live={chosenLive} /> : undefined}
+      >
         {picker}
       </PageHeader>
       <Card styles={{ body: { padding: space[3] } }}>{body}</Card>
