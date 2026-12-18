@@ -913,6 +913,8 @@ export type ApiErrorCode =
   | 'PAYLOAD_TOO_LARGE'
   | 'UNSUPPORTED_MEDIA_TYPE'
   | 'BUSINESS_RULE'
+  /** A candidate can't move into an interview round with no scorecard yet; `details` names the round. */
+  | 'SCORECARD_REQUIRED'
   | 'RATE_LIMITED'
   | 'INTERNAL_ERROR';
 
@@ -1174,4 +1176,81 @@ export interface ApplicantReview {
   history: ApplicantHistoryEntry[];
   /** Null when they applied without a CV. */
   cv: { fileName: string; mimeType: string; sizeBytes: number } | null;
+}
+
+/* --- Pipeline board -------------------------------------------------------- *
+ * Mirrors of `com.talentpipe.application.dto.PipelineBoard` (GET
+ * /jobs/{jobId}/board, PATCH /applications/{id}/stage) and of the interview
+ * scorecard DTOs (GET/PUT /jobs/{jobId}/stages/{stageId}/scorecard).
+ */
+
+/** One stage of a vacancy's board. */
+export interface BoardColumn {
+  id: string;
+  name: string;
+  type: PipelineStageType;
+  position: number;
+  /** Active applicants on the stage. */
+  count: number;
+  /** Interview rounds only: whether a scorecard is defined. Null for other stages. */
+  scorecardDefined: boolean | null;
+}
+
+/** One applicant on the board. */
+export interface BoardCard {
+  applicationId: string;
+  /** The candidate's name, or "Applicant #n" in blind mode. */
+  candidateName: string;
+  score: number | null;
+  scoreStatus: ApplicantScoreStatus;
+  reviewStatus: ReviewStatus;
+  status: string;
+  appliedAt: string;
+  /** The stage the applicant is on; null only when the vacancy has no stages. */
+  stageId: string | null;
+  /** Sent back with a move, so a stale board can't overwrite a newer change. */
+  version: number;
+  /**
+   * How closely the CV matches the job description in meaning, 0–100, from the
+   * AI scorer. Absent or null until the server sends it: shown as "Not available".
+   */
+  semanticMatch?: number | null;
+  /** When the applicant entered the stage they are on now. Absent or null until the server sends it. */
+  stageEnteredAt?: string | null;
+}
+
+export interface PipelineBoard {
+  jobId: string;
+  blind: boolean;
+  thresholds: ApplicantThresholds;
+  lastChangedAt: string | null;
+  stages: BoardColumn[];
+  cards: BoardCard[];
+  /** Rejected and withdrawn applicants, whether or not they were returned. */
+  inactiveCount: number;
+}
+
+/** `details` of a `SCORECARD_REQUIRED` error. */
+export interface ScorecardRequiredDetails {
+  stageId: string;
+  stageName: string;
+}
+
+export interface ScorecardCriterion {
+  id: string;
+  position: number;
+  name: string;
+  guidance: string | null;
+}
+
+/** An interview round's scorecard; no criteria means none is defined yet. */
+export interface Scorecard {
+  stageId: string;
+  stageName: string;
+  criteria: ScorecardCriterion[];
+}
+
+export interface ScorecardCriterionRequest {
+  name: string;
+  guidance?: string;
 }
