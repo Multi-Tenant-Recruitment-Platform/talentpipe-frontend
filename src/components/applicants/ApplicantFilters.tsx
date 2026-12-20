@@ -11,6 +11,7 @@ export const SEARCH_DEBOUNCE_MS = 300;
 const SORT_OPTIONS: { value: ApplicantSort; label: string }[] = [
   { value: 'default', label: 'Best match first' },
   { value: 'score', label: 'Highest score' },
+  { value: 'semanticMatch', label: 'Semantic Match' },
   { value: 'appliedAt', label: 'Newest applications' },
   { value: 'name', label: 'Name' },
 ];

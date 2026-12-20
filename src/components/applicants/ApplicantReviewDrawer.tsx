@@ -29,6 +29,7 @@ import { ApplicantCvSummary } from './ApplicantCvSummary';
 import { ApplicantEvaluation } from './ApplicantEvaluation';
 import { ApplicantHistory } from './ApplicantHistory';
 import { ReviewStatusTag } from './ApplicantsTable';
+import { SemanticMatchSummary } from './SemanticMatch';
 
 const RING: Record<Tone, string> = {
   success: statusColor.success,
@@ -284,6 +285,7 @@ function ReviewBody({ review }: Readonly<{ review: ApplicantReview }>) {
           )}
           <span className="text-caption text-slate-500">AI score</span>
         </div>
+        <SemanticMatchSummary semanticMatch={score?.semanticMatch} overallScore={overall} />
       </header>
 
       <section aria-label="Recruitment stage" className="rounded-xl border border-slate-200 p-4">

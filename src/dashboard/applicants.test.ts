@@ -5,12 +5,14 @@ import {
   EMPTY_COUNTS,
   applicantPath,
   isDemoScore,
+  orderSentence,
   pipelineSteps,
   verdictSentence,
   newArrivals,
   parseApplicantQuery,
   scorePlaceholder,
   scoreTone,
+  semanticMatchOf,
   stageLabel,
   summaryChanged,
   thresholdsSentence,
@@ -35,6 +37,32 @@ describe('scorePlaceholder', () => {
     expect(scorePlaceholder({ scoreStatus: 'SCORING_FAILED', reviewStatus: 'MANUAL_REVIEW' })).toBe('Not scored');
     // A vacancy that does not screen: nothing is coming.
     expect(scorePlaceholder({ scoreStatus: 'PENDING', reviewStatus: 'MANUAL_REVIEW' })).toBe('No score');
+  });
+});
+
+describe('semanticMatchOf', () => {
+  it('is a whole percentage when there is a match, zero included', () => {
+    expect(semanticMatchOf(82, 75)).toEqual({ kind: 'match', percent: 82 });
+    expect(semanticMatchOf(81.6, 75)).toEqual({ kind: 'match', percent: 82 });
+    expect(semanticMatchOf(0, 75)).toEqual({ kind: 'match', percent: 0 });
+    expect(semanticMatchOf(82, null)).toEqual({ kind: 'match', percent: 82 });
+  });
+
+  it('is rubric only when scored without a match, whether the field is null or missing', () => {
+    expect(semanticMatchOf(null, 75)).toEqual({ kind: 'rubricOnly' });
+    expect(semanticMatchOf(undefined, 0)).toEqual({ kind: 'rubricOnly' });
+  });
+
+  it('is not scored when there is neither', () => {
+    expect(semanticMatchOf(null, null)).toEqual({ kind: 'notScored' });
+    expect(semanticMatchOf(undefined, undefined)).toEqual({ kind: 'notScored' });
+  });
+});
+
+describe('orderSentence', () => {
+  it('says the list follows Semantic Match only when it does', () => {
+    expect(orderSentence('semanticMatch')).toContain('Semantic Match');
+    expect(orderSentence('default')).toBe('Ranked by review status, then AI score.');
   });
 });
 
@@ -64,6 +92,10 @@ describe('URL state', () => {
       page: 2,
       size: DEFAULT_QUERY.size,
     });
+  });
+
+  it('accepts the Semantic Match order', () => {
+    expect(parseApplicantQuery(new URLSearchParams('sort=semanticMatch')).sort).toBe('semanticMatch');
   });
 
   it('falls back to the defaults for anything it does not know', () => {

@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { ApplicantBand, ApplicantQuery, ApplicantSort } from '../../api/applicants';
 import type { ApplicantRow, VacancyStatus } from '../../api/types';
 import {
+  orderSentence,
   parseApplicantQuery,
   thresholdsSentence,
   writeApplicantQuery,
@@ -13,6 +14,7 @@ import { useApplicants } from '../../dashboard/useApplicants';
 import { space } from '../../theme/tokens';
 import { EmptyState } from '../dashboard/EmptyState';
 import { ErrorState, RowsSkeleton } from '../dashboard/ErrorState';
+import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
 import { ApplicantFilters } from './ApplicantFilters';
 import { ApplicantStats } from './ApplicantStats';
@@ -53,7 +55,7 @@ export function ApplicantsSection({
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const query = useMemo(() => parseApplicantQuery(params), [params]);
-  const { state, counts, newCount, showNew, retry } = useApplicants(jobId, query);
+  const { state, counts, newCount, showNew, retry, sortFailed } = useApplicants(jobId, query);
 
   const update = useCallback(
     (change: Partial<ApplicantQuery>) => {
@@ -103,6 +105,14 @@ export function ApplicantsSection({
               title="We couldn't load the applicants"
               description={state.message}
               onRetry={retry}
+              action={
+                // A saved link can name an order this server cannot produce; the list itself is still there.
+                query.sort === 'default' ? undefined : (
+                  <Button variant="ghost" onClick={() => update({ sort: 'default' })}>
+                    Use the default order
+                  </Button>
+                )
+              }
             />
           )}
         </Card>
@@ -144,7 +154,7 @@ export function ApplicantsSection({
         <div>
           {heading}
           <Typography.Paragraph type="secondary" className="m-0 mt-1 text-small">
-            Ranked by review status, then AI score. {thresholdsSentence(page.thresholds)}
+            {orderSentence(state.sort)} {thresholdsSentence(page.thresholds)}
             {page.blindMode && ' Blind mode is on: names and emails are hidden.'}
           </Typography.Paragraph>
         </div>
@@ -173,6 +183,13 @@ export function ApplicantsSection({
                 </Button>
               )}
             </div>
+
+            {sortFailed && (
+              <Alert tone="warning">
+                We couldn’t sort the applicants that way, so the list is still in its previous order. Try again in a
+                moment or choose another order.
+              </Alert>
+            )}
 
             <ApplicantsTable
               rows={page.content}

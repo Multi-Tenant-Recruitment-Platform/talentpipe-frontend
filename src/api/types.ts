@@ -1041,6 +1041,11 @@ export interface ApplicantRow {
   appliedAt: string;
   /** 0–100; null until screened, or when screening failed. */
   score: number | null;
+  /**
+   * 0–100: how close the CV's meaning is to the vacancy's. Null until both have
+   * been embedded; absent from a server that does not compute it yet.
+   */
+  semanticMatch?: number | null;
   scoreStatus: ApplicantScoreStatus;
   reviewStatus: ReviewStatus;
   /** Null when the vacancy does not run on a pipeline. */
@@ -1154,6 +1159,8 @@ export interface ApplicantReview {
   score: {
     status: 'PENDING' | 'SCORED' | 'SCORING_FAILED';
     overallScore: number | null;
+    /** 0–100, as on {@link ApplicantRow}. Null or absent: scored on the rubric alone. */
+    semanticMatch?: number | null;
     outcome: ScreeningOutcome | null;
     autoThresholdUsed: number | null;
     manualThresholdUsed: number | null;

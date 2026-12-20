@@ -73,6 +73,31 @@ export function scorePlaceholder(row: Pick<ApplicantRow, 'scoreStatus' | 'review
   return 'No score';
 }
 
+/**
+ * What there is to say about an application's Semantic Match:
+ * a percentage; a score made without one, because the CV or the vacancy has
+ * not been embedded yet; or nothing, because it has not been scored.
+ */
+export type SemanticMatch = { kind: 'match'; percent: number } | { kind: 'rubricOnly' } | { kind: 'notScored' };
+
+export function semanticMatchOf(
+  semanticMatch: number | null | undefined,
+  overallScore: number | null | undefined,
+): SemanticMatch {
+  // A server that does not compute it yet leaves the field out: the same as having none.
+  if (typeof semanticMatch === 'number' && Number.isFinite(semanticMatch)) {
+    return { kind: 'match', percent: Math.min(100, Math.max(0, Math.round(semanticMatch))) };
+  }
+  return typeof overallScore === 'number' ? { kind: 'rubricOnly' } : { kind: 'notScored' };
+}
+
+/** The line above the list saying what its order is. */
+export function orderSentence(sort: ApplicantSort): string {
+  return sort === 'semanticMatch'
+    ? 'Ranked by Semantic Match, closest first.'
+    : 'Ranked by review status, then AI score.';
+}
+
 /** The stage cell: the pipeline stage, or — for a vacancy without one — where the review stands. */
 export function stageLabel(row: Pick<ApplicantRow, 'currentStage' | 'reviewStatus'>): string {
   if (row.currentStage) return row.currentStage.name;
@@ -104,7 +129,7 @@ export function thresholdsSentence(thresholds: ApplicantThresholds): string {
 export const PAGE_SIZE = 20;
 
 const BAND_IDS = new Set<string>(BANDS.map((band) => band.id));
-const SORTS = new Set<ApplicantSort>(['default', 'score', 'appliedAt', 'name']);
+const SORTS = new Set<ApplicantSort>(['default', 'score', 'semanticMatch', 'appliedAt', 'name']);
 
 export const DEFAULT_QUERY: ApplicantQuery = { band: 'all', q: '', sort: 'default', page: 0, size: PAGE_SIZE };
 
