@@ -12,11 +12,13 @@ export interface ApplicationFormValues {
   portfolioUrl: string;
   coverLetter: string;
   consent: boolean;
+  /** "Include my CV in the Talent Pool". Starts unticked: joining is the candidate's own choice. */
+  includeInTalentPool: boolean;
 }
 
 export type ApplicationField = keyof ApplicationFormValues;
 /** Fields edited through a text input or textarea. */
-export type ApplicationTextField = Exclude<ApplicationField, 'resume' | 'consent'>;
+export type ApplicationTextField = Exclude<ApplicationField, 'resume' | 'consent' | 'includeInTalentPool'>;
 export type ApplicationErrors = Partial<Record<ApplicationField, string>>;
 
 /** Order used to focus the first invalid field — the order they appear on the page. */
@@ -30,6 +32,7 @@ export const APPLICATION_FIELDS: ApplicationField[] = [
   'yearsOfExperience',
   'portfolioUrl',
   'coverLetter',
+  'includeInTalentPool',
   'consent',
 ];
 
@@ -42,12 +45,14 @@ export const MAX_URL = 500;
 export const MAX_COVER_LETTER = 2000;
 
 export const MAX_RESUME_BYTES = 5 * 1024 * 1024;
-/** Checked by extension: browsers report an empty or generic MIME type for .doc on some systems. */
-const RESUME_EXTENSIONS = ['.pdf', '.doc', '.docx'];
+/**
+ * What the server stores. Checked by extension: browsers report an empty MIME
+ * type for .docx on some systems.
+ */
+const RESUME_EXTENSIONS = ['.pdf', '.docx'];
 export const RESUME_ACCEPT = [
   ...RESUME_EXTENSIONS,
   'application/pdf',
-  'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 ].join(',');
 
@@ -70,6 +75,7 @@ export function initialApplicationValues(user: UserResponse | null): Application
     portfolioUrl: '',
     coverLetter: '',
     consent: false,
+    includeInTalentPool: false,
   };
 }
 
@@ -91,13 +97,14 @@ export function formatFileSize(bytes: number): string {
 export function validateResume(file: File | null): string | undefined {
   if (!file) return 'Upload your resume or CV.';
   const name = file.name.toLowerCase();
-  if (!RESUME_EXTENSIONS.some((ext) => name.endsWith(ext))) return 'Upload a PDF, DOC or DOCX file.';
+  if (!RESUME_EXTENSIONS.some((ext) => name.endsWith(ext))) return 'Upload a PDF or DOCX file.';
   if (file.size === 0) return 'This file is empty. Choose another one.';
   if (file.size > MAX_RESUME_BYTES) return `Keep your file under ${formatFileSize(MAX_RESUME_BYTES)}.`;
   return undefined;
 }
 
-export function validateApplication(values: ApplicationFormValues): ApplicationErrors {
+/** @param hasSavedCv the candidate's profile already holds a CV, so choosing a new one is optional */
+export function validateApplication(values: ApplicationFormValues, hasSavedCv = false): ApplicationErrors {
   const errors: ApplicationErrors = {};
   const fullName = values.fullName.trim();
   const email = values.email.trim();
@@ -116,7 +123,7 @@ export function validateApplication(values: ApplicationFormValues): ApplicationE
 
   if (values.location.trim().length > MAX_LOCATION) errors.location = `Keep your location under ${MAX_LOCATION} characters.`;
 
-  const resumeError = validateResume(values.resume);
+  const resumeError = !values.resume && hasSavedCv ? undefined : validateResume(values.resume);
   if (resumeError) errors.resume = resumeError;
 
   if (values.currentTitle.trim().length > MAX_TITLE) errors.currentTitle = `Keep your job title under ${MAX_TITLE} characters.`;
@@ -151,5 +158,6 @@ export function toApplicationRequest(values: ApplicationFormValues): JobApplicat
     portfolioUrl: optional(values.portfolioUrl),
     coverLetter: optional(values.coverLetter),
     consentGiven: true,
+    includeInTalentPool: values.includeInTalentPool,
   };
 }

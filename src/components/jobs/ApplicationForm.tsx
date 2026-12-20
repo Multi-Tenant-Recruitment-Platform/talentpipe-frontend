@@ -1,11 +1,12 @@
 import { ArrowRightOutlined, CloseOutlined, FileOutlined, UploadOutlined } from '@ant-design/icons';
 import { Checkbox, ConfigProvider, Input, Typography, type ThemeConfig } from 'antd';
-import { useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { submitApplication } from '../../api/applications';
-import { apiErrorMessage } from '../../api/client';
-import type { JobApplicationResponse, JobSummary } from '../../api/types';
+import { MOCK_APPLICATIONS, submitApplication, type SubmittedApplication } from '../../api/applications';
+import { candidatesApi } from '../../api/candidates';
+import type { JobSummary, MyCandidateProfileResponse } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
+import { describeApplyError, type ApplyFailure } from '../../jobs/applyErrors';
 import {
   APPLICATION_FIELDS,
   MAX_COVER_LETTER,
@@ -105,10 +106,11 @@ function Field({
 function ResumePicker({
   id,
   file,
+  required,
   invalid,
   describedBy,
   onChange,
-}: Readonly<{ id: string; file: File | null; invalid: boolean; describedBy?: string; onChange: (file: File | null) => void }>) {
+}: Readonly<{ id: string; file: File | null; required: boolean; invalid: boolean; describedBy?: string; onChange: (file: File | null) => void }>) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   // Inherits the surrounding fieldset's disabled state while submitting.
@@ -145,7 +147,7 @@ function ResumePicker({
         name="resume"
         type="file"
         accept={RESUME_ACCEPT}
-        aria-required="true"
+        aria-required={required}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
         onChange={(event) => choose(event.target.files?.[0] ?? null)}
@@ -254,14 +256,41 @@ export function ApplyHero({ job, titleAs: Title = 'h1' }: Readonly<{ job: JobSum
 export function ApplicationForm({
   job,
   onSubmitted,
-}: Readonly<{ job: JobSummary; onSubmitted: (application: JobApplicationResponse) => void }>) {
+}: Readonly<{ job: JobSummary; onSubmitted: (submitted: SubmittedApplication) => void }>) {
   const { user } = useAuth();
   const [values, setValues] = useState(() => initialApplicationValues(user));
   const [errors, setErrors] = useState<ApplicationErrors>({});
   const [attempted, setAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ApplyFailure | null>(null);
+  const [profile, setProfile] = useState<MyCandidateProfileResponse | null>(null);
+  // Read again after a failed attempt, which may have changed the CV on file.
+  const [profileReads, setProfileReads] = useState(0);
   const inFlight = useRef(false);
+  const errorRef = useRef<HTMLDivElement>(null);
+
+  const isCandidate = user?.role === 'CANDIDATE';
+  const savedCv = profile?.cv ?? null;
+
+  // Only to offer the CV already on file. Without it the form still works: it asks for one.
+  useEffect(() => {
+    if (!isCandidate || MOCK_APPLICATIONS) return undefined;
+    let cancelled = false;
+    candidatesApi.getMine().then(
+      (mine) => {
+        if (!cancelled) setProfile(mine);
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [isCandidate, profileReads]);
+
+  // The message sits above a long form; bring it to the candidate, who is at the button below.
+  useEffect(() => {
+    if (submitError) errorRef.current?.scrollIntoView?.({ block: 'center' });
+  }, [submitError]);
 
   const describedBy = (name: ApplicationField, hasHint = false) => {
     if (errors[name]) return `${fieldId(name)}-error`;
@@ -270,7 +299,7 @@ export function ApplicationForm({
 
   const update = (next: ApplicationFormValues) => {
     setValues(next);
-    if (attempted) setErrors(validateApplication(next));
+    if (attempted) setErrors(validateApplication(next, savedCv !== null));
   };
 
   const field = (name: ApplicationTextField, hasHint = false) => ({
@@ -289,7 +318,7 @@ export function ApplicationForm({
     const next = { ...values, resume };
     setValues(next);
     // A wrong file type or size is reported as soon as it is picked, not only on submit.
-    if (attempted) setErrors(validateApplication(next));
+    if (attempted) setErrors(validateApplication(next, savedCv !== null));
     else setErrors((current) => ({ ...current, resume: resume ? validateResume(resume) : undefined }));
   };
 
@@ -298,7 +327,7 @@ export function ApplicationForm({
     if (inFlight.current) return;
 
     setAttempted(true);
-    const found = validateApplication(values);
+    const found = validateApplication(values, savedCv !== null);
     setErrors(found);
     const firstInvalid = APPLICATION_FIELDS.find((name) => found[name]);
     if (firstInvalid) {
@@ -310,10 +339,11 @@ export function ApplicationForm({
     setSubmitting(true);
     setSubmitError(null);
     try {
-      // validateApplication guarantees a resume is present here.
-      onSubmitted(await submitApplication(job.id, toApplicationRequest(values), values.resume!));
+      // No new CV is only possible here when there is a saved one, which the server then uses.
+      onSubmitted(await submitApplication(job.id, toApplicationRequest(values), values.resume));
     } catch (err) {
-      setSubmitError(apiErrorMessage(err, 'We could not submit your application. Please check your connection and try again.'));
+      setSubmitError(describeApplyError(err));
+      setProfileReads((n) => n + 1);
       inFlight.current = false;
       setSubmitting(false);
     }
@@ -329,9 +359,19 @@ export function ApplicationForm({
       >
         <div className="p-6 sm:p-8">
           {submitError && (
-            <Alert tone="error" className="mb-6">
-              {submitError}
-            </Alert>
+            <div ref={errorRef} className="mb-6">
+              <Alert tone="error">
+                {submitError.message}
+                {submitError.link && (
+                  <>
+                    {' '}
+                    <Link to={submitError.link.to} className="font-semibold text-inherit underline">
+                      {submitError.link.label}
+                    </Link>
+                  </>
+                )}
+              </Alert>
+            </div>
           )}
 
         <fieldset disabled={submitting} className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0">
@@ -371,14 +411,19 @@ export function ApplicationForm({
               <Field
                 id="application-resume"
                 label="Resume / CV"
-                required
+                required={!savedCv}
                 error={errors.resume}
-                hint={`PDF, DOC or DOCX, up to ${formatFileSize(MAX_RESUME_BYTES)}.`}
+                hint={
+                  savedCv
+                    ? `We’ll send ${savedCv.fileName} from your profile. To send another, choose a PDF or DOCX up to ${formatFileSize(MAX_RESUME_BYTES)}; it will replace the one on your profile.`
+                    : `PDF or DOCX, up to ${formatFileSize(MAX_RESUME_BYTES)}.`
+                }
                 className="col-span-full"
               >
                 <ResumePicker
                   id={fieldId('resume')}
                   file={values.resume}
+                  required={!savedCv}
                   invalid={Boolean(errors.resume)}
                   describedBy={describedBy('resume', true)}
                   onChange={setResume}
@@ -440,6 +485,28 @@ export function ApplicationForm({
               </Field>
             </div>
           </fieldset>
+
+          <div className="rounded-xl border border-slate-200 bg-canvas p-4">
+            <Checkbox
+              id={fieldId('includeInTalentPool')}
+              name="includeInTalentPool"
+              checked={values.includeInTalentPool}
+              onChange={(event) => update({ ...values, includeInTalentPool: event.target.checked })}
+              disabled={submitting}
+              aria-describedby={`${fieldId('includeInTalentPool')}-hint`}
+            >
+              Include my CV in the Talent Pool
+            </Checkbox>
+            <Typography.Text
+              id={`${fieldId('includeInTalentPool')}-hint`}
+              type="secondary"
+              className="mt-1.5 block pl-7 text-caption"
+            >
+              {profile?.inTalentPool
+                ? 'You’re already in the Talent Pool. Leaving this unticked doesn’t remove you; you can leave from My profile.'
+                : 'Optional. It lets companies consider you for other roles, and doesn’t affect this application.'}
+            </Typography.Text>
+          </div>
 
           <div className="rounded-xl border border-slate-200 bg-canvas p-4">
             <Checkbox

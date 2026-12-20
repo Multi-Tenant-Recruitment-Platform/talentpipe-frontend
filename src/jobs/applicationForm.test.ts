@@ -26,12 +26,13 @@ const VALID: ApplicationFormValues = {
   portfolioUrl: '',
   coverLetter: '',
   consent: true,
+  includeInTalentPool: false,
 };
 
 describe('initialApplicationValues', () => {
   it('prefills name and email for a signed-in candidate', () => {
     const values = initialApplicationValues(makeUser({ role: 'CANDIDATE', firstName: 'Ada', lastName: 'Lovelace', email: 'ada@x.test' }));
-    expect(values).toMatchObject({ fullName: 'Ada Lovelace', email: 'ada@x.test', phone: '', resume: null, consent: false });
+    expect(values).toMatchObject({ fullName: 'Ada Lovelace', email: 'ada@x.test', phone: '', resume: null, consent: false, includeInTalentPool: false });
   });
 
   it('starts empty for visitors and company users', () => {
@@ -48,6 +49,11 @@ describe('validateApplication', () => {
   it('requires name, email, phone, a resume and consent, ignoring whitespace', () => {
     const errors = validateApplication({ ...VALID, fullName: '  ', email: '', phone: ' ', resume: null, consent: false });
     expect(Object.keys(errors).sort()).toEqual(['consent', 'email', 'fullName', 'phone', 'resume']);
+  });
+
+  it('does not ask for a resume when the profile already holds one, but still checks a chosen one', () => {
+    expect(validateApplication({ ...VALID, resume: null }, true)).toEqual({});
+    expect(validateApplication({ ...VALID, resume: makeFile('cv.png') }, true).resume).toBeTruthy();
   });
 
   it('leaves location, job title and experience optional', () => {
@@ -86,13 +92,14 @@ describe('validateApplication', () => {
 });
 
 describe('validateResume', () => {
-  it.each(['cv.pdf', 'CV.DOCX', 'resume.doc'])('accepts %j', (name) => {
+  it.each(['cv.pdf', 'CV.DOCX'])('accepts %j', (name) => {
     expect(validateResume(makeFile(name))).toBeUndefined();
   });
 
   it('rejects other file types', () => {
-    expect(validateResume(makeFile('cv.png'))).toMatch(/PDF, DOC or DOCX/);
-    expect(validateResume(makeFile('cv.pdf.exe'))).toMatch(/PDF, DOC or DOCX/);
+    for (const name of ['cv.png', 'cv.pdf.exe', 'resume.doc']) {
+      expect(validateResume(makeFile(name))).toMatch(/PDF or DOCX/);
+    }
   });
 
   it('rejects empty files and files over 5 MB', () => {
@@ -122,7 +129,12 @@ describe('toApplicationRequest', () => {
       portfolioUrl: null,
       coverLetter: null,
       consentGiven: true,
+      includeInTalentPool: false,
     });
+  });
+
+  it('sends the Talent Pool choice as ticked', () => {
+    expect(toApplicationRequest({ ...VALID, includeInTalentPool: true }).includeInTalentPool).toBe(true);
   });
 
   it('sends the optional career details when given', () => {
