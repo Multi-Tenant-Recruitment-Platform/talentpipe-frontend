@@ -1,27 +1,23 @@
 import {
-  ArrowRightOutlined,
-  BankOutlined,
-  CalendarOutlined,
-  CheckOutlined,
-  ClockCircleOutlined,
+  AuditOutlined,
+  CheckCircleOutlined,
   MailOutlined,
   SolutionOutlined,
-  StarOutlined,
   TeamOutlined,
   UserAddOutlined,
-  VideoCameraOutlined,
 } from '@ant-design/icons';
-import { Col, Flex, List, Row, Timeline, Typography } from 'antd';
+import { Col, Row, Typography } from 'antd';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { applicantsApi } from '../../api/applicants';
 import { jobsApi } from '../../api/jobs';
 import { teamApi } from '../../api/team';
+import type { ApplicantVacancy } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
 import { useCan } from '../../auth/useCan';
-import { Avatar } from '../../components/dashboard/Avatar';
-import { Badge } from '../../components/dashboard/Badge';
 import { Card } from '../../components/dashboard/Card';
-import { HiringFunnel } from '../../components/dashboard/HiringFunnel';
+import { EmptyState } from '../../components/dashboard/EmptyState';
+import { RowsSkeleton } from '../../components/dashboard/ErrorState';
 import { InviteMemberModal, type InviteFormValues } from '../../components/dashboard/InviteMemberModal';
 import { PageHeader } from '../../components/dashboard/PageHeader';
 import { StatCard } from '../../components/dashboard/StatCard';
@@ -29,37 +25,9 @@ import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { describeTeamError, type TeamErrorPlan } from '../../dashboard/teamErrors';
 import { useTeamSummary } from '../../dashboard/TeamSummaryContext';
-import {
-  activityFeed,
-  hiringFunnel,
-  overviewStats,
-  recruitmentHealth,
-  upcomingInterviews,
-  type ActivityItem,
-} from '../../data/mockDashboard';
-import type { IconComponent } from '../../components/ui/icon';
 
-/** The feed's event kinds arrive as data; which glyph draws each is a UI call. */
-const ACTIVITY_ICON: Record<ActivityItem['icon'], IconComponent> = {
-  'user-plus': UserAddOutlined,
-  briefcase: SolutionOutlined,
-  calendar: CalendarOutlined,
-  check: CheckOutlined,
-  envelope: MailOutlined,
-};
-
-function ActivityGlyph({ kind }: Readonly<{ kind: ActivityItem['icon'] }>) {
-  const Glyph = ACTIVITY_ICON[kind];
-  return <Glyph aria-hidden className="text-[16px]" />;
-}
-
-/** Each type already carries its own icon and word; colour would be a third
-    encoding of the same fact, in three hues the palette does not have. */
-const INTERVIEW_TYPE_BADGE: Record<string, { label: string }> = {
-  VIDEO: { label: 'Video' },
-  ONSITE: { label: 'On-site' },
-  PHONE: { label: 'Phone' },
-};
+/** How many vacancies the review card lists before pointing at the full page. */
+const REVIEW_ROWS = 5;
 
 function greeting(): string {
   const hour = new Date().getHours();
@@ -69,13 +37,14 @@ function greeting(): string {
 }
 
 /**
- * The workspace overview: headline KPIs, the hiring funnel, recruitment
- * health, upcoming interviews and the latest activity.
+ * The workspace overview: live roles, their applicants, and the ones waiting
+ * for a person to decide.
  *
  * <p>Every member lands here, so each section shows only to a member whose
- * role reaches what it is about. The funnel, the schedule and the feed are
- * company-wide; a member who works on a few vacancies gets their own vacancy
- * count and a pointer to them, not the whole company's hiring.</p>
+ * role reaches what it is about. A member who works on a few vacancies gets
+ * their own vacancy count and a pointer to them, not the whole company's
+ * hiring. Everything shown comes from the API: interviews, hires and activity
+ * have no endpoint yet, so they are not here.</p>
  */
 export function OverviewPage() {
   const { user } = useAuth();
@@ -93,12 +62,9 @@ export function OverviewPage() {
   const canSeeJobs = allow('jobs.view');
   const seesAllJobs = allow('jobs.viewAll');
   const canSeePipeline = allow('pipeline.view');
-  const canSeeInterviews = allow('interviews.viewAll');
   const canSeeTeam = allow('team.view');
-  // The feed mixes team events (invites, joins) with hiring ones (offers,
-  // hires), so it needs both.
-  const canSeeActivity = canSeeTeam && canSeePipeline;
-  const kpis = [canSeeJobs, canSeePipeline, canSeeInterviews, canSeeTeam].filter(Boolean).length;
+  const [vacancies, setVacancies] = useState<ApplicantVacancy[] | 'failed' | null>(null);
+  const kpis = [canSeeJobs, canSeePipeline, canSeePipeline, canSeeTeam].filter(Boolean).length;
   const kpiXs = kpis > 1 ? 12 : 24;
   const kpiXl = kpis > 0 ? 24 / kpis : 24;
 
@@ -116,6 +82,23 @@ export function OverviewPage() {
       live = false;
     };
   }, [canSeeJobs]);
+
+  useEffect(() => {
+    if (!canSeePipeline) {
+      return undefined;
+    }
+    const controller = new AbortController();
+    applicantsApi
+      .vacancies('published', controller.signal)
+      .then(setVacancies)
+      .catch(() => {
+        if (!controller.signal.aborted) setVacancies('failed');
+      });
+    return () => controller.abort();
+  }, [canSeePipeline]);
+
+  const total = (pick: (vacancy: ApplicantVacancy) => number) =>
+    Array.isArray(vacancies) ? vacancies.reduce((sum, vacancy) => sum + pick(vacancy), 0).toLocaleString() : '—';
 
   const today = new Date().toLocaleDateString('en-US', {
     weekday: 'long',
@@ -148,27 +131,6 @@ export function OverviewPage() {
       setInviteSubmitting(false);
     }
   }
-
-  const healthMetrics: { icon: IconComponent; label: string; value: string; hint: string }[] = [
-    {
-      icon: ClockCircleOutlined,
-      label: 'Avg. time-to-hire',
-      value: `${recruitmentHealth.avgTimeToHireDays} days`,
-      hint: '2 days faster than last quarter',
-    },
-    {
-      icon: CheckOutlined,
-      label: 'Offer acceptance',
-      value: `${recruitmentHealth.offerAcceptanceRate}%`,
-      hint: '11 of 13 offers accepted',
-    },
-    {
-      icon: StarOutlined,
-      label: 'Hired this month',
-      value: String(recruitmentHealth.hiredThisMonth),
-      hint: 'Across 3 departments',
-    },
-  ];
 
   return (
     <>
@@ -226,20 +188,18 @@ export function OverviewPage() {
         {canSeePipeline && (
           <Col xs={kpiXs} xl={kpiXl}>
             <StatCard
-              label="Candidates in pipeline"
-              value={overviewStats.candidatesInPipeline.toLocaleString()}
+              label="Applicants to live roles"
+              value={total((vacancy) => vacancy.counts.all)}
               icon={TeamOutlined}
-              delta={{ value: '+18%', direction: 'up', hint: 'vs last week' }}
             />
           </Col>
         )}
-        {canSeeInterviews && (
+        {canSeePipeline && (
           <Col xs={kpiXs} xl={kpiXl}>
             <StatCard
-              label="Interviews this week"
-              value={String(overviewStats.interviewsThisWeek)}
-              icon={CalendarOutlined}
-              delta={{ value: '+4', direction: 'up', hint: 'vs last week' }}
+              label="Waiting for your review"
+              value={total((vacancy) => vacancy.counts.manualReview)}
+              icon={AuditOutlined}
             />
           </Col>
         )}
@@ -257,13 +217,13 @@ export function OverviewPage() {
 
       {/* A member who sees only their own vacancies would otherwise get a
           near-empty page with no hint of where their work is. */}
-      {!canSeePipeline && !canSeeInterviews && !canSeeActivity && (
+      {!canSeePipeline && (
         <Row gutter={[24, 24]} className="mt-6">
           <Col xs={24}>
             <Card title="Your work here" subtitle="What your role covers in this workspace">
               <Typography.Paragraph className="mb-0">
                 Your role works on particular vacancies rather than the whole company&rsquo;s hiring, so
-                there&rsquo;s no company-wide funnel or schedule here.
+                there are no company-wide figures here.
                 {canSeeJobs && (
                   <>
                     {' '}
@@ -276,127 +236,21 @@ export function OverviewPage() {
         </Row>
       )}
 
-      {/* Funnel + health: every applicant's progress, so pipeline.view. */}
       {canSeePipeline && (
         <Row gutter={[24, 24]} className="mt-6">
-          <Col xs={24} lg={16}>
+          <Col xs={24}>
             <Card
-              title="Hiring funnel"
-              subtitle="All open jobs · last 90 days"
+              title="Applicants to review"
+              subtitle="Live roles with people waiting for a decision"
               action={
-                <Link to="/dashboard/pipeline" className="inline-flex items-center gap-1 font-semibold">
-                  View pipeline
-                  <ArrowRightOutlined aria-hidden className="text-[16px]" />
+                <Link to="/dashboard/applicants" className="font-semibold">
+                  All applicants
                 </Link>
               }
             >
-              <HiringFunnel stages={hiringFunnel} />
+              <ReviewList vacancies={vacancies} />
             </Card>
           </Col>
-
-          <Col xs={24} lg={8}>
-            <Card title="Recruitment health" subtitle="Key efficiency signals">
-              <Flex vertical gap={20}>
-                {healthMetrics.map((metric) => (
-                  <Flex align="center" gap={16} key={metric.label}>
-                    <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-600">
-                      <metric.icon aria-hidden className="text-[20px]" />
-                    </span>
-                    <div className="min-w-0">
-                      <Typography.Text type="secondary" className="block text-caption">
-                        {metric.label}
-                      </Typography.Text>
-                      <Typography.Text strong className="block text-title">
-                        {metric.value}
-                      </Typography.Text>
-                      <Typography.Text type="secondary" className="text-caption">
-                        {metric.hint}
-                      </Typography.Text>
-                    </div>
-                  </Flex>
-                ))}
-              </Flex>
-            </Card>
-          </Col>
-        </Row>
-      )}
-
-      {/* Interviews + activity */}
-      {(canSeeInterviews || canSeeActivity) && (
-        <Row gutter={[24, 24]} className="mt-6">
-          {canSeeInterviews && (
-            <Col xs={24} lg={canSeeActivity ? 16 : 24}>
-              {/* A List that sits flush inside a Card, with its own inner padding. */}
-              <Card title="Upcoming interviews" subtitle="Next on the schedule" bodyClassName="tp-flush-list p-0">
-                <List
-                  dataSource={upcomingInterviews}
-                  renderItem={(interview) => {
-                    const type = INTERVIEW_TYPE_BADGE[interview.type];
-                    return (
-                      <List.Item key={interview.id}>
-                        <Flex wrap align="center" gap={16} className="w-full">
-                          {/* The date/time column on an upcoming-interview row. */}
-                          <div className="w-24 shrink-0 border-l-2 border-primary-500 pl-3">
-                            <Typography.Text strong className="block">
-                              {interview.dayLabel}
-                            </Typography.Text>
-                            <Typography.Text type="secondary" className="text-caption">
-                              {interview.time}
-                            </Typography.Text>
-                          </div>
-                          <Avatar firstName={interview.candidateName} size="sm" />
-                          <div className="min-w-0 flex-1">
-                            <Typography.Text strong ellipsis className="block">
-                              {interview.candidateName}
-                            </Typography.Text>
-                            <Typography.Text type="secondary" ellipsis className="text-caption">
-                              {interview.jobTitle} · with {interview.interviewerName}
-                            </Typography.Text>
-                          </div>
-                          <Badge>
-                            {interview.type === 'VIDEO' && <VideoCameraOutlined aria-hidden className="text-[14px]" />}
-                            {interview.type === 'ONSITE' && <BankOutlined aria-hidden className="text-[14px]" />}
-                            {interview.type === 'PHONE' && <ClockCircleOutlined aria-hidden className="text-[14px]" />}
-                            {type.label}
-                          </Badge>
-                        </Flex>
-                      </List.Item>
-                    );
-                  }}
-                />
-              </Card>
-            </Col>
-          )}
-
-          {canSeeActivity && (
-            <Col xs={24} lg={canSeeInterviews ? 8 : 24}>
-              <Card title="Recent activity" subtitle="Latest workspace events">
-                {/* A Timeline rather than a list: these are events in order, and the
-                    connecting rail is what says so. */}
-                <Timeline
-                  items={activityFeed.map((item) => ({
-                    key: item.id,
-                    dot: (
-                      // Neutral by design: a feed of five hues turns a
-                      // chronology into a colour key nobody is given. The icon
-                      // already says what kind of event this was.
-                      <span className="flex size-7 items-center justify-center rounded-full bg-primary-50 text-primary-600">
-                        <ActivityGlyph kind={item.icon} />
-                      </span>
-                    ),
-                    children: (
-                      <>
-                        <Typography.Text className="block">{item.text}</Typography.Text>
-                        <Typography.Text type="secondary" className="text-caption">
-                          {item.time}
-                        </Typography.Text>
-                      </>
-                    ),
-                  }))}
-                />
-              </Card>
-            </Col>
-          )}
         </Row>
       )}
 
@@ -416,5 +270,42 @@ export function OverviewPage() {
         />
       )}
     </>
+  );
+}
+
+/** The live roles with applicants in manual review, the longest queue first. */
+function ReviewList({ vacancies }: Readonly<{ vacancies: ApplicantVacancy[] | 'failed' | null }>) {
+  if (vacancies === null) {
+    return <RowsSkeleton rows={3} label="Loading applicants…" />;
+  }
+  if (vacancies === 'failed') {
+    return <Alert tone="error">We couldn&rsquo;t load your applicants. Reload the page to try again.</Alert>;
+  }
+  const waiting = vacancies
+    .filter((vacancy) => vacancy.counts.manualReview > 0)
+    .sort((a, b) => b.counts.manualReview - a.counts.manualReview)
+    .slice(0, REVIEW_ROWS);
+  if (waiting.length === 0) {
+    return (
+      <EmptyState
+        icon={CheckCircleOutlined}
+        title="Nobody is waiting"
+        description="Applicants who need a person to decide appear here."
+      />
+    );
+  }
+  return (
+    <ul className="m-0 list-none divide-y divide-slate-100 p-0">
+      {waiting.map((vacancy) => (
+        <li key={vacancy.id} className="flex items-center justify-between gap-4 py-3">
+          <Link to={`/dashboard/applicants/${vacancy.id}?band=manual`} className="min-w-0 truncate font-semibold">
+            {vacancy.title}
+          </Link>
+          <span className="shrink-0 text-small tabular-nums text-slate-600">
+            {vacancy.counts.manualReview} to review
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

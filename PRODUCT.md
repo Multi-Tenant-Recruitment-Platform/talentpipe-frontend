@@ -46,11 +46,11 @@ board that stores candidate records. Funnel analytics, recruitment-health
 signals and candidate scoring are the mechanism meant to separate TalentPipe
 from a conventional ATS or a spreadsheet.
 
-**This is a committed product direction, not a shipped capability.** Nothing in
-the codebase implements scoring or real analytics yet; the overview and pipeline
-pages read from `src/data/mockDashboard.ts` fixtures. Future work may build
-toward this claim and may state it as intent, but must not present it as
-something the product demonstrably does until the capability exists.
+**AI scoring is shipped; analytics is a committed direction, not a capability.**
+Applicants are scored against each vacancy, but nothing implements funnel or
+recruitment-health analytics yet. Future work may build toward this claim and
+may state it as intent, but must not present it as something the product
+demonstrably does until the capability exists.
 
 ## Operating Context
 
@@ -79,10 +79,9 @@ in-memory access tokens plus `localStorage` refresh-token session restore,
 email verification, password reset, team listing and invitations (invite,
 resend, revoke), and the company profile record.
 
-**Present but fixture-backed** — `src/data/mockDashboard.ts`, marked
-`TODO(sprint2)`: overview statistics, hiring funnel, recruitment health,
-pipeline insights, job pipelines, upcoming interviews, activity feed, and plan
-usage. Any surface built on these is showing placeholder numbers.
+**No endpoint yet, so not shown:** hiring funnel, recruitment health, pipeline
+insights, upcoming interviews, activity feed, notifications, global search and
+seat limits. The pipeline page says it isn't available.
 
 **Not yet built:** candidate scoring and real analytics; moving candidates
 between stages (`pipeline.manage` is defined but unimplemented); `PATCH /tenant`

@@ -18,6 +18,14 @@ vi.mock('../../api/jobs', () => ({ jobsApi: { counts } }));
 const teamList = vi.fn(() => Promise.resolve([]));
 vi.mock('../../api/team', () => ({ teamApi: { list: teamList, invite: vi.fn() } }));
 
+const vacancies = vi.fn(() =>
+  Promise.resolve([
+    { id: 'v-1', title: 'Backend Engineer', counts: { all: 7, manualReview: 2 } },
+    { id: 'v-2', title: 'QA Engineer', counts: { all: 4, manualReview: 0 } },
+  ]),
+);
+vi.mock('../../api/applicants', () => ({ applicantsApi: { vacancies } }));
+
 const { OverviewPage } = await import('./OverviewPage');
 const { TeamSummaryProvider } = await import('../../dashboard/TeamSummaryContext');
 
@@ -41,45 +49,29 @@ function renderAs(name: DemoMemberName) {
 const SECTIONS = [
   'Active jobs',
   'Your active jobs',
-  'Candidates in pipeline',
-  'Interviews this week',
+  'Applicants to live roles',
+  'Waiting for your review',
   'Pending invites',
-  'Hiring funnel',
-  'Recruitment health',
-  'Upcoming interviews',
-  'Recent activity',
+  'Applicants to review',
   'Your work here',
 ] as const;
 
 const SHOWS: Record<DemoMemberName, (typeof SECTIONS)[number][]> = {
   Owner: [
     'Active jobs',
-    'Candidates in pipeline',
-    'Interviews this week',
+    'Applicants to live roles',
+    'Waiting for your review',
     'Pending invites',
-    'Hiring funnel',
-    'Recruitment health',
-    'Upcoming interviews',
-    'Recent activity',
+    'Applicants to review',
   ],
-  Recruiter: [
-    'Active jobs',
-    'Candidates in pipeline',
-    'Interviews this week',
-    'Hiring funnel',
-    'Recruitment health',
-    'Upcoming interviews',
-  ],
+  Recruiter: ['Active jobs', 'Applicants to live roles', 'Waiting for your review', 'Applicants to review'],
   Interviewer: ['Your active jobs', 'Your work here'],
   'Hiring Coordinator': [
     'Your active jobs',
-    'Candidates in pipeline',
-    'Interviews this week',
+    'Applicants to live roles',
+    'Waiting for your review',
     'Pending invites',
-    'Hiring funnel',
-    'Recruitment health',
-    'Upcoming interviews',
-    'Recent activity',
+    'Applicants to review',
   ],
   'Junior Recruiter': ['Your active jobs', 'Your work here'],
 };
@@ -97,6 +89,32 @@ describe('the overview', () => {
     renderAs('Interviewer');
     expect(await screen.findByText('3')).toBeInTheDocument();
     expect(counts).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds up the applicants of live roles, and links those waiting for a decision', async () => {
+    renderAs('Recruiter');
+
+    expect(await screen.findByText('11')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Backend Engineer' })).toHaveAttribute(
+      'href',
+      '/dashboard/applicants/v-1?band=manual',
+    );
+    expect(screen.getByText('2 to review')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'QA Engineer' })).not.toBeInTheDocument();
+  });
+
+  it('says so when the applicants cannot be loaded, instead of showing a figure', async () => {
+    vacancies.mockRejectedValueOnce(new Error('down'));
+    renderAs('Recruiter');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn.t load your applicants/);
+    expect(screen.getAllByText('—')).toHaveLength(2);
+  });
+
+  it('never asks for company-wide applicants without pipeline.view', async () => {
+    renderAs('Interviewer');
+    await waitFor(() => expect(counts).toHaveBeenCalled());
+    expect(vacancies).not.toHaveBeenCalled();
   });
 
   it('never asks for the team without team.view', async () => {
