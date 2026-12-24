@@ -11,6 +11,11 @@ export async function listMyApplications(): Promise<CandidateApplicationResponse
   return data;
 }
 
+/** Withdraws the candidate's own application; the hiring team is told. Final: the job can't be applied to again. */
+export async function withdrawApplication(applicationId: string): Promise<void> {
+  await api.delete(`/applications/${encodeURIComponent(applicationId)}`);
+}
+
 /** Follows the public job board: mock jobs can only be applied to in mock mode. */
 const USE_MOCK = import.meta.env.VITE_PUBLIC_JOBS_SOURCE === 'mock';
 
