@@ -16,7 +16,12 @@ import { BOARD_POLL_INTERVAL_MS } from '../../dashboard/usePipelineBoard';
 vi.mock('../../auth/AuthContext', () => authContextMock);
 const boardApi = vi.hoisted(() => ({ board: vi.fn(), move: vi.fn(), scorecard: vi.fn(), saveScorecard: vi.fn() }));
 vi.mock('../../api/pipelineBoard', () => ({ pipelineBoardApi: boardApi }));
-const applicants = vi.hoisted(() => ({ summary: vi.fn(), review: vi.fn(), advanceToInterview: vi.fn() }));
+const applicants = vi.hoisted(() => ({
+  summary: vi.fn(),
+  review: vi.fn(),
+  advanceToInterview: vi.fn(),
+  history: vi.fn(),
+}));
 vi.mock('../../api/applicants', () => ({ applicantsApi: applicants }));
 vi.mock('../../api/jobs', () => ({ jobsApi: { get: vi.fn().mockRejectedValue(new Error('not needed')), stages: vi.fn() } }));
 const { PipelineBoard } = await import('./PipelineBoard');
@@ -323,6 +328,32 @@ describe('pipeline board', () => {
 
     expect(await screen.findByRole('button', { name: 'Define Interview Scorecard' })).toBeVisible();
     expect(screen.getByText(/Kamal Fernando was not moved/)).toBeVisible();
+  });
+
+  it('opens a candidate’s stage history from a Kanban card', async () => {
+    const user = userEvent.setup();
+    applicants.history.mockResolvedValue([
+      {
+        type: 'SUBMITTED',
+        at: '2026-12-01T09:00:00Z',
+        fromStage: null,
+        toStage: 'Applied',
+        fromReviewStatus: null,
+        toReviewStatus: 'PENDING_SCREENING',
+        actorName: null,
+        reason: null,
+        score: null,
+        origin: 'SYSTEM',
+      },
+    ]);
+    await renderBoard();
+
+    await user.click(screen.getByRole('button', { name: 'View stage history for Nimal Perera' }));
+
+    const panel = await screen.findByRole('dialog');
+    expect(await within(panel).findByText('Applied')).toBeVisible();
+    expect(within(panel).getByText(/· System/)).toBeVisible();
+    expect(applicants.history).toHaveBeenCalledWith('a', expect.any(AbortSignal));
   });
 
   it('shows no move controls to someone who may not move candidates', async () => {

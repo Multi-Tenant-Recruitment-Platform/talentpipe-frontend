@@ -15,6 +15,7 @@ import { ReviewStatusTag, ScoreBadge } from '../applicants/ApplicantsTable';
 import { Avatar } from '../dashboard/Avatar';
 import { Button } from '../ui/Button';
 import { MoveMenu } from './MoveMenu';
+import { StageHistoryButton } from './StageHistoryButton';
 
 /** Above this many candidates, the table pages. */
 const PAGE_SIZE = 25;
@@ -190,6 +191,7 @@ export function StageCandidatesTable({
   onSortChange,
   empty,
   onOpen,
+  onHistory,
   controls,
   label,
 }: Readonly<{
@@ -200,6 +202,7 @@ export function StageCandidatesTable({
   onSortChange: (sort: StageSort) => void;
   empty: ReactNode;
   onOpen: (card: BoardCard) => void;
+  onHistory: (card: BoardCard) => void;
   controls: MoveControls;
   /** Names the table for a screen reader, when a stage shows two. */
   label: string;
@@ -250,6 +253,7 @@ export function StageCandidatesTable({
       align: 'right',
       render: (_, card) => (
         <span className="inline-flex items-center justify-end gap-2">
+          <StageHistoryButton card={card} onHistory={onHistory} />
           <MoveAction card={card} controls={controls} />
           <ViewApplication card={card} onOpen={onOpen} />
         </span>
@@ -293,6 +297,7 @@ export function StageCandidateList({
   now,
   empty,
   onOpen,
+  onHistory,
   controls,
   label,
 }: Readonly<{
@@ -301,6 +306,7 @@ export function StageCandidateList({
   now: number;
   empty: ReactNode;
   onOpen: (card: BoardCard) => void;
+  onHistory: (card: BoardCard) => void;
   controls: MoveControls;
   label: string;
 }>) {
@@ -340,7 +346,10 @@ export function StageCandidateList({
           </dl>
           <div className="mt-3 flex items-center justify-between gap-2">
             <Applied card={card} />
-            <MoveAction card={card} controls={controls} />
+            <span className="inline-flex items-center gap-2">
+              <StageHistoryButton card={card} onHistory={onHistory} />
+              <MoveAction card={card} controls={controls} />
+            </span>
           </div>
         </li>
       ))}

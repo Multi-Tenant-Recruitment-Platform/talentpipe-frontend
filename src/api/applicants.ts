@@ -1,5 +1,11 @@
 import { api } from './client';
-import type { ApplicantPage, ApplicantReview, ApplicantSummary, ApplicantVacancy } from './types';
+import type {
+  ApplicantHistoryEntry,
+  ApplicantPage,
+  ApplicantReview,
+  ApplicantSummary,
+  ApplicantVacancy,
+} from './types';
 
 /** Which applicants the list shows; `all` includes pending and withdrawn ones. */
 export type ApplicantBand = 'all' | 'auto' | 'manual' | 'rejected';
@@ -87,6 +93,29 @@ export const applicantsApi = {
       responseType: 'blob',
       signal,
     });
+    return data;
+  },
+
+  /** The application's stage history in time order, each line marked System, Automatic or Manual. */
+  async history(applicationId: string, signal?: AbortSignal): Promise<ApplicantHistoryEntry[]> {
+    const { data } = await api.get<ApplicantHistoryEntry[]>(
+      `/applications/${encodeURIComponent(applicationId)}/history`,
+      { signal },
+    );
+    return data;
+  },
+
+  /**
+   * Moves an applicant to another stage of their vacancy. `version` is the one
+   * on screen: if someone else changed the application since, the server
+   * refuses with 409. A move into an interview round with no scorecard answers
+   * 422 `SCORECARD_REQUIRED`.
+   */
+  async moveStage(applicationId: string, stageId: string, version: number): Promise<ApplicantReview> {
+    const { data } = await api.patch<ApplicantReview>(
+      `/applications/${encodeURIComponent(applicationId)}/stage`,
+      { stageId, version },
+    );
     return data;
   },
 };

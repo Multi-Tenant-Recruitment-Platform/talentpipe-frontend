@@ -32,6 +32,7 @@ export function KanbanView({
   showInactive,
   onShowInactiveChange,
   onMove,
+  onHistory,
   onOpen,
   onDragging,
 }: Readonly<{
@@ -42,6 +43,7 @@ export function KanbanView({
   showInactive: boolean;
   onShowInactiveChange: (value: boolean) => void;
   onMove: (card: BoardCard, toStageId: string) => void;
+  onHistory: (card: BoardCard) => void;
   onOpen: (card: BoardCard) => void;
   /** A card was picked up (true) or put down (false). */
   onDragging: (dragging: boolean) => void;
@@ -93,6 +95,7 @@ export function KanbanView({
       canMove={canMove}
       pending={pending.has(card.applicationId)}
       onMove={onMove}
+      onHistory={onHistory}
       onOpen={onOpen}
     />
   );

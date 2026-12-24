@@ -7,6 +7,7 @@ import { formatRelativeTime } from '../../utils/format';
 import { ReviewStatusTag, ScoreBadge } from '../applicants/ApplicantsTable';
 import { Avatar } from '../dashboard/Avatar';
 import { MoveMenu } from './MoveMenu';
+import { StageHistoryButton } from './StageHistoryButton';
 
 /** The face of a card: shared by the card in its column and the copy that follows the pointer. */
 function CardFace({
@@ -64,6 +65,7 @@ export function CandidateCard({
   canMove,
   pending,
   onMove,
+  onHistory,
   onOpen,
 }: Readonly<{
   card: BoardCard;
@@ -73,6 +75,7 @@ export function CandidateCard({
   /** The move is waiting for the server. */
   pending: boolean;
   onMove: (card: BoardCard, toStageId: string) => void;
+  onHistory: (card: BoardCard) => void;
   onOpen: (card: BoardCard) => void;
 }>) {
   const movable = canMove && !isInactive(card) && !!card.stageId;
@@ -111,8 +114,9 @@ export function CandidateCard({
         </div>
       </div>
 
-      {movable && (
-        <div className="mt-3 flex justify-end border-0 border-t border-solid border-slate-100 pt-2">
+      <div className="mt-3 flex items-center justify-between gap-2 border-0 border-t border-solid border-slate-100 pt-2">
+        <StageHistoryButton card={card} onHistory={onHistory} />
+        {movable && (
           <MoveMenu
             stages={stages}
             currentStageId={card.stageId}
@@ -120,8 +124,8 @@ export function CandidateCard({
             ariaLabel={`Move ${card.candidateName} to another stage`}
             onSelect={(stageId) => onMove(card, stageId)}
           />
-        </div>
-      )}
+        )}
+      </div>
 
       {pending && (
         <span className="absolute top-2 right-2">
