@@ -37,17 +37,6 @@ export interface FunnelStage {
   count: number;
 }
 
-export interface JobPipeline {
-  id: string;
-  title: string;
-  department: string;
-  location: string;
-  daysOpen: number;
-  status: 'OPEN' | 'ON_HOLD';
-  /** Candidates currently in each stage, ordered Applied → Hired. */
-  stageCounts: number[];
-}
-
 interface UpcomingInterview {
   id: string;
   candidateName: string;
@@ -85,69 +74,6 @@ export const recruitmentHealth = {
   offerAcceptanceRate: 86,
   hiredThisMonth: 5,
 };
-
-export const pipelineInsights = {
-  fastestStage: { label: 'Offer → Hired', days: 2 },
-  slowestStage: { label: 'Screening', days: 6 },
-  topSource: { label: 'LinkedIn', share: 42 },
-};
-
-export const jobPipelines: JobPipeline[] = [
-  {
-    id: 'job-1',
-    title: 'Senior Frontend Engineer',
-    department: 'Engineering',
-    location: 'Colombo · Hybrid',
-    daysOpen: 21,
-    status: 'OPEN',
-    stageCounts: [128, 46, 18, 4, 2],
-  },
-  {
-    id: 'job-2',
-    title: 'Backend Engineer (Java)',
-    department: 'Engineering',
-    location: 'Remote',
-    daysOpen: 14,
-    status: 'OPEN',
-    stageCounts: [96, 38, 15, 3, 1],
-  },
-  {
-    id: 'job-3',
-    title: 'Product Manager',
-    department: 'Product',
-    location: 'Colombo · On-site',
-    daysOpen: 32,
-    status: 'OPEN',
-    stageCounts: [84, 31, 12, 5, 3],
-  },
-  {
-    id: 'job-4',
-    title: 'UX Designer',
-    department: 'Design',
-    location: 'Remote',
-    daysOpen: 9,
-    status: 'OPEN',
-    stageCounts: [72, 24, 9, 2, 1],
-  },
-  {
-    id: 'job-5',
-    title: 'DevOps Engineer',
-    department: 'Engineering',
-    location: 'Colombo · Hybrid',
-    daysOpen: 26,
-    status: 'ON_HOLD',
-    stageCounts: [61, 19, 6, 2, 1],
-  },
-  {
-    id: 'job-6',
-    title: 'HR Generalist',
-    department: 'People',
-    location: 'Colombo · On-site',
-    daysOpen: 12,
-    status: 'OPEN',
-    stageCounts: [45, 14, 4, 2, 3],
-  },
-];
 
 export const teamMembers: TeamMember[] = [
   {

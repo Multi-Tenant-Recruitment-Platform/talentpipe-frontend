@@ -31,10 +31,13 @@ export const bannerActions =
 export function PageHeader({
   title,
   subtitle,
+  meta,
   children,
 }: Readonly<{
   title: string;
   subtitle?: string;
+  /** A line of facts under the subtitle, e.g. about the record the page is showing. */
+  meta?: ReactNode;
   children?: ReactNode;
 }>) {
   return (
@@ -46,6 +49,7 @@ export function PageHeader({
             {title}
           </Typography.Title>
           {subtitle && <Typography.Text className="mt-1.5 block max-w-2xl text-slate-300">{subtitle}</Typography.Text>}
+          {meta && <div className="mt-3">{meta}</div>}
         </div>
         {/* Space with an explicit centre alignment, not ad-hoc margins: every
             action lands on one baseline and inherits the same control height

@@ -79,3 +79,29 @@ export function ScoreBandBar({ auto, manual }: Readonly<{ auto: number; manual: 
     </figure>
   );
 }
+
+/**
+ * The same rule as a slim strip, for a small card: the three bands on the
+ * 0–100 scale with a mark at each threshold. Decoration only — the card says
+ * the thresholds in words, to the eye and to screen readers.
+ */
+export function ScoreBandStrip({ auto, manual }: Readonly<{ auto: number; manual: number }>) {
+  const bands = scoreBands(auto, manual).filter((band) => band.from <= band.to);
+  const at = (score: number) => `${((score - SCORE_MIN) / SPAN) * 100}%`;
+  return (
+    <span aria-hidden="true" className="relative flex h-1.5 overflow-hidden rounded-pill ring-1 ring-slate-200">
+      {bands.map((band) => (
+        <span
+          key={band.id}
+          className={`h-full ${TONE[band.id].fill}`}
+          style={{ width: `${((band.to - band.from + 1) / SPAN) * 100}%` }}
+        />
+      ))}
+      {[manual, auto]
+        .filter((score) => score > SCORE_MIN)
+        .map((score) => (
+          <span key={score} className="absolute inset-y-0 w-px bg-slate-500" style={{ left: at(score) }} />
+        ))}
+    </span>
+  );
+}
