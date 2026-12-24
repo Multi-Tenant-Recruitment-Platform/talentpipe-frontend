@@ -26,6 +26,7 @@ import { ApplicantCvSummary } from './ApplicantCvSummary';
 import { ApplicantEvaluation } from './ApplicantEvaluation';
 import { ApplicantHistory } from './ApplicantHistory';
 import { ReviewStatusTag } from './ApplicantsTable';
+import { ScorecardEditor } from '../scorecards/ScorecardEditor';
 import { SendToInterviewDialog } from './SendToInterviewDialog';
 
 const RING: Record<Tone, string> = {
@@ -65,6 +66,9 @@ export function ApplicantReviewDrawer({
   const allow = useCan();
   // Cleared when moving to another applicant, so a notice never sits on the wrong person.
   const [notice, setNotice] = useState<{ for: string; text: string } | null>(null);
+  // The interview round that refused this applicant for want of a scorecard, until it is defined.
+  const [blocked, setBlocked] = useState<{ for: string; stageId: string | null; message: string } | null>(null);
+  const [definingScorecard, setDefiningScorecard] = useState(false);
   const send = useSendToInterview({
     onSent: (updated) => {
       replace(updated);
@@ -80,6 +84,10 @@ export function ApplicantReviewDrawer({
       retry();
       onChanged?.();
     },
+    onScorecardRequired: (details, target, message) => {
+      setNotice(null);
+      setBlocked({ for: target.applicationId, stageId: details.stageId ?? null, message });
+    },
   });
 
   const review = state.status === 'ready' ? state.review : null;
@@ -93,6 +101,14 @@ export function ApplicantReviewDrawer({
   const next = index >= 0 && index < rows.length - 1 ? rows[index + 1] : null;
 
   const title = state.status === 'ready' ? state.review.candidate.name : 'Applicant';
+  const blockedHere = blocked && blocked.for === applicationId ? blocked : null;
+  const blockedRound =
+    blockedHere && review
+      ? (review.stages.find((stage) => stage.id === blockedHere.stageId) ??
+        review.stages.find((stage) => stage.type === 'INTERVIEW') ??
+        null)
+      : null;
+  const canDefineScorecard = allow('scorecards.manage') && !!blockedRound;
 
   return (
     <Drawer
@@ -152,6 +168,16 @@ export function ApplicantReviewDrawer({
           {notice.text}
         </Alert>
       )}
+      {blockedHere && (
+        <Alert tone="warning" className="mb-5" onDismiss={() => setBlocked(null)}>
+          <span className="block">{blockedHere.message}</span>
+          {canDefineScorecard && (
+            <Button size="sm" variant="secondary" className="mt-2" onClick={() => setDefiningScorecard(true)}>
+              Define scorecard for {blockedRound?.name}
+            </Button>
+          )}
+        </Alert>
+      )}
       {state.status === 'loading' && (
         <div className="flex flex-col gap-6">
           <Skeleton avatar active paragraph={{ rows: 2 }} />
@@ -177,6 +203,26 @@ export function ApplicantReviewDrawer({
       {state.status === 'ready' && <ReviewBody review={state.review} />}
 
       <SendToInterviewDialog flow={send} />
+
+      {definingScorecard && review && blockedRound && (
+        <ScorecardEditor
+          key={blockedRound.id}
+          open
+          jobId={review.application.vacancy.id}
+          stageId={blockedRound.id}
+          stageName={blockedRound.name}
+          onClose={() => setDefiningScorecard(false)}
+          onSaved={() => {
+            setDefiningScorecard(false);
+            setBlocked(null);
+            setNotice({
+              for: review.application.id,
+              text: `Scorecard saved for ${blockedRound.name}. You can now send ${review.candidate.name} to interview.`,
+            });
+            onChanged?.();
+          }}
+        />
+      )}
     </Drawer>
   );
 }
