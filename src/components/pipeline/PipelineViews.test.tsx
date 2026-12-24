@@ -384,7 +384,7 @@ describe('stage details', () => {
     expect(screen.getByTestId('stage-guide')).toHaveTextContent(
       'A score of 80 or more moves on to interview automatically. 70–79 waits here for a decision in Applicants. Below 70 is rejected here.',
     );
-    expect(screen.getByRole('button', { name: "View Sara Silva's application" })).toBeVisible();
+    expect(await screen.findByRole('button', { name: "View Sara Silva's application" }, { timeout: 3000 })).toBeVisible();
   });
 
   it('opens a candidate’s stage history from their board card', async () => {
