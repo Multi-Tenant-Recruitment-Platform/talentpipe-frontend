@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { AuthProvider } from './auth/AuthContext';
 import { LoginRedirect } from './components/auth/LoginRedirect';
 import { RegisterRedirect } from './components/auth/RegisterRedirect';
@@ -64,6 +64,19 @@ const ApplicantPanelRoute = lazy(() =>
 );
 const VacancyDetailPage = lazy(() => import('./pages/dashboard/VacancyDetailPage').then((m) => ({ default: m.VacancyDetailPage })));
 
+/**
+ * Only candidates can apply. Signed-out visitors sign in first, then come back
+ * here; a company user goes to the advert, which says why they cannot apply.
+ */
+function ApplyRoute() {
+  const { jobKey = '' } = useParams();
+  return (
+    <ProtectedRoute requires="applications.viewOwn" redirectTo={`/jobs/${encodeURIComponent(jobKey)}`}>
+      <ApplyPage />
+    </ProtectedRoute>
+  );
+}
+
 export default function App() {
   return (
     <AuthProvider>
@@ -74,7 +87,7 @@ export default function App() {
           <Route path="/" element={<JobsPage />} />
           <Route path="/jobs" element={<JobsRedirect />} />
           <Route path="/jobs/:jobKey" element={<JobDetailPage />} />
-          <Route path="/jobs/:jobKey/apply" element={<ApplyPage />} />
+          <Route path="/jobs/:jobKey/apply" element={<ApplyRoute />} />
           {/* Registration is a popup too; these open it at the matching form. */}
           <Route path="/register" element={<RegisterRedirect step="company" />} />
           <Route path="/register-candidate" element={<RegisterRedirect step="candidate" />} />

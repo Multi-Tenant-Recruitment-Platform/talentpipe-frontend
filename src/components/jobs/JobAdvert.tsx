@@ -19,6 +19,9 @@ import {
 import { useId, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { JobDetail, JobSummary } from '../../api/types';
+import { useAuth } from '../../auth/AuthContext';
+import { useOpenLogin } from '../../auth/loginIntent';
+import { can } from '../../auth/permissions';
 import { benefitLabel, sortBenefits } from '../../dashboard/companyProfile';
 import {
   employmentTypeLabel,
@@ -299,6 +302,53 @@ export function DeadlineFact({ date }: Readonly<{ date: string }>) {
   );
 }
 
+const applyButton =
+  'group flex h-12 flex-none items-center justify-center gap-2 rounded-pill bg-primary-600 px-6 font-semibold text-white no-underline shadow-primary transition-colors duration-(--tp-motion-base) hover:bg-primary-500 hover:text-white lg:w-full';
+const applyNote = 'm-0 flex-1 rounded-xl bg-sunken px-4 py-3 text-center font-semibold text-slate-600 lg:flex-none';
+
+/**
+ * "Apply Now" for whoever is reading. A signed-out visitor signs in over the
+ * advert, so closing the popup leaves them where they were; a company user is
+ * told why there is nothing to press.
+ */
+function ApplyAction({ job }: Readonly<{ job: JobSummary }>) {
+  const { user, initializing } = useAuth();
+  const openLogin = useOpenLogin();
+  const applyPath = jobApplyPath(job);
+
+  if (user && !can(user, 'applications.viewOwn')) {
+    return <p className={applyNote}>Only candidates can apply. You’re signed in with a company account.</p>;
+  }
+
+  const label = (
+    <>
+      Apply Now
+      <ArrowRightOutlined
+        aria-hidden
+        className="text-[14px] transition-transform duration-(--tp-motion-base) group-hover:translate-x-0.5"
+      />
+    </>
+  );
+  return (
+    <>
+      {/* While the session is still being restored the link is safe: the apply route waits for it. */}
+      {user || initializing ? (
+        <Link to={applyPath} className={applyButton}>
+          {label}
+        </Link>
+      ) : (
+        <button type="button" onClick={() => openLogin({ from: applyPath })} className={`${applyButton} cursor-pointer border-0`}>
+          {label}
+        </button>
+      )}
+      <p className="m-0 mt-4 hidden items-start gap-2 text-small leading-normal text-slate-500 lg:flex">
+        <FileTextOutlined aria-hidden className="mt-0.5 text-[14px]" />
+        Have your CV ready as a PDF or DOCX file.
+      </p>
+    </>
+  );
+}
+
 /**
  * The way to apply, kept in reach for the whole read: a card that stays in
  * view beside the advert on a wide screen, a bar pinned to the bottom of a
@@ -336,26 +386,9 @@ export function JobApplyCard({ job }: Readonly<{ job: JobSummary }>) {
         )}
         {/* Only an explicit "no" closes it: a backend that does not send the flag yet is not a closed vacancy. */}
         {closed ? (
-          <p className="m-0 flex-1 rounded-xl bg-sunken px-4 py-3 text-center font-semibold text-slate-600 lg:flex-none">
-            Applications are closed
-          </p>
+          <p className={applyNote}>Applications are closed</p>
         ) : (
-          <>
-            <Link
-              to={jobApplyPath(job)}
-              className="group flex h-12 flex-none items-center justify-center gap-2 rounded-pill bg-primary-600 px-6 font-semibold text-white no-underline shadow-primary transition-colors duration-(--tp-motion-base) hover:bg-primary-500 hover:text-white lg:w-full"
-            >
-              Apply Now
-              <ArrowRightOutlined
-                aria-hidden
-                className="text-[14px] transition-transform duration-(--tp-motion-base) group-hover:translate-x-0.5"
-              />
-            </Link>
-            <p className="m-0 mt-4 hidden items-start gap-2 text-small leading-normal text-slate-500 lg:flex">
-              <FileTextOutlined aria-hidden className="mt-0.5 text-[14px]" />
-              Have your CV ready as a PDF, DOC or DOCX file.
-            </p>
-          </>
+          <ApplyAction job={job} />
         )}
       </div>
     </aside>
