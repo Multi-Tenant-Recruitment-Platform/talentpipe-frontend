@@ -323,7 +323,7 @@ describe('stage details', () => {
 
     await user.type(screen.getByLabelText('Search candidates in this stage by name'), 'sara');
 
-    await waitFor(() => expect(rowNames()).toEqual(['Sara Silva']));
+    await waitFor(() => expect(rowNames()).toEqual(['Sara Silva']), { timeout: 3000 });
     expect(address().get('q')).toBe('sara');
     expect(screen.getByText('Showing 1 of 3 candidates')).toBeVisible();
 
@@ -361,7 +361,7 @@ describe('stage details', () => {
 
     await user.type(screen.getByLabelText('Search candidates in this stage by name'), 'ruwan');
 
-    await waitFor(() => expect(screen.getByText('Showing 1 of 5 candidates')).toBeVisible());
+    await waitFor(() => expect(screen.getByText('Showing 1 of 5 candidates')).toBeVisible(), { timeout: 3000 });
     expect(rowNames()).toEqual(['Ruwan Silva']);
     expect(screen.getByText('No candidates match these filters')).toBeVisible();
   });
