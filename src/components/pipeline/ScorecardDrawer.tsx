@@ -8,7 +8,9 @@ import type { Scorecard } from '../../api/types';
 import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
 
-export const MAX_CRITERIA = 10;
+/** The server's limits for a scorecard: up to 20 criteria, each scored out of 10. */
+export const MAX_CRITERIA = 20;
+export const MAX_SCORE = 10;
 const NAME_MAX = 80;
 const GUIDANCE_MAX = 300;
 
@@ -108,8 +110,8 @@ export function ScorecardDrawer({
     >
       <p className="m-0 mb-1 text-small font-semibold text-slate-900">{stageName}</p>
       <p className="m-0 mb-5 text-small text-slate-600">
-        List what interviewers rate each candidate on in this round, from 1 to 5. Candidates can move into the round
-        once it has at least one criterion.
+        List what interviewers rate each candidate on in this round. Each criterion is scored out of {MAX_SCORE}.
+        Candidates can move into the round once it has at least one criterion.
       </p>
 
       {error && (

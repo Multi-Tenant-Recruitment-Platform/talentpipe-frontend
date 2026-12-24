@@ -1241,13 +1241,20 @@ export interface ScorecardCriterion {
   position: number;
   name: string;
   guidance: string | null;
+  /** What the criterion is scored out of: always 10. */
+  maxScore: number;
 }
 
 /** An interview round's scorecard; no criteria means none is defined yet. */
 export interface Scorecard {
   stageId: string;
   stageName: string;
+  /** What every criterion is scored out of: always 10. */
+  maxScore: number;
+  /** Up to 20, in the order interviewers see them. */
   criteria: ScorecardCriterion[];
+  /** When it was last saved; null while none is defined. */
+  updatedAt: string | null;
 }
 
 export interface ScorecardCriterionRequest {
