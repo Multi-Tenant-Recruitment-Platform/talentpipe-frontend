@@ -1,8 +1,7 @@
 import { EnvironmentOutlined, FileTextOutlined, WalletOutlined } from '@ant-design/icons';
 import { useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
-import type { SubmittedApplication } from '../api/applications';
-import type { JobSummary } from '../api/types';
+import type { CandidateApplicationResponse, JobSummary } from '../api/types';
 import { ApplicationConfirmation } from '../components/jobs/ApplicationConfirmation';
 import { ApplicationForm, ApplyHero } from '../components/jobs/ApplicationForm';
 import { HeroBand } from '../components/jobs/HeroBand';
@@ -77,7 +76,7 @@ function RoleSummary({ job }: Readonly<{ job: JobSummary }>) {
 
 function ApplyView({ jobKey }: Readonly<{ jobKey: string }>) {
   const { state, retry } = usePublicJob(jobKey);
-  const [submitted, setSubmitted] = useState<SubmittedApplication | null>(null);
+  const [submitted, setSubmitted] = useState<CandidateApplicationResponse | null>(null);
 
   if (state.status === 'loading') return <Shell jobKey={jobKey}><JobLoading /></Shell>;
   if (state.status === 'error') {
@@ -98,7 +97,7 @@ function ApplyView({ jobKey }: Readonly<{ jobKey: string }>) {
   if (submitted) {
     return (
       <Shell jobKey={jobKey} hero={<ApplyHero job={job} titleAs="p" />}>
-        <ApplicationConfirmation job={job} submitted={submitted} />
+        <ApplicationConfirmation job={job} application={submitted} />
       </Shell>
     );
   }
