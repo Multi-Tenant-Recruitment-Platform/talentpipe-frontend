@@ -179,6 +179,107 @@ describe('ApplicantsSection', () => {
     expect(screen.getByText('Not scored')).toBeInTheDocument();
   });
 
+  it('shows the Semantic Match as a percentage, or a dash where there is none', async () => {
+    api.list.mockResolvedValue(
+      page([
+        row({ candidateName: 'With Match', semanticMatch: 82 }),
+        row({ candidateName: 'Rubric Only', semanticMatch: null }),
+        row({ candidateName: 'Not Scored', score: null, scoreStatus: 'PENDING', reviewStatus: 'PENDING_SCREENING' }),
+      ]),
+    );
+    renderSection();
+
+    const rows = await screen.findAllByTestId('applicant-row');
+    expect(screen.getByRole('columnheader', { name: 'Semantic Match' })).toBeInTheDocument();
+    expect(within(rows[0]).getByText('82%')).toBeInTheDocument();
+    for (const other of rows.slice(1)) {
+      expect(within(other).getByText('–')).toBeInTheDocument();
+      expect(within(other).getByText('No Semantic Match yet')).toBeInTheDocument();
+      expect(within(other).queryByText(/%/)).not.toBeInTheDocument();
+    }
+  });
+
+  it('sorts by Semantic Match, showing the server’s order and saying so', async () => {
+    const closest = row({ candidateName: 'Closest Match', score: 60, semanticMatch: 91 });
+    const second = row({ candidateName: 'Second Match', score: 95, semanticMatch: 70 });
+    api.list.mockImplementation((_job: string, query: { sort: string }) =>
+      Promise.resolve(page(query.sort === 'semanticMatch' ? [closest, second] : [second, closest])),
+    );
+    renderSection();
+    await screen.findAllByTestId('applicant-row');
+    expect(screen.getByText(/Ranked by review status, then AI score/)).toBeInTheDocument();
+
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Sort applicants' }));
+    fireEvent.click(await screen.findByTitle('Semantic Match'));
+
+    await waitFor(() => expect(screen.getByTestId('search')).toHaveTextContent('?sort=semanticMatch'));
+    await waitFor(() =>
+      expect(screen.getAllByTestId('applicant-row').map((r) => within(r).getAllByRole('cell')[1].textContent)).toEqual([
+        expect.stringContaining('Closest Match'),
+        expect.stringContaining('Second Match'),
+      ]),
+    );
+    expect(api.list).toHaveBeenLastCalledWith('v-1', expect.objectContaining({ sort: 'semanticMatch', page: 0 }), expect.anything());
+    expect(screen.getByText(/Ranked by Semantic Match, closest first/)).toBeInTheDocument();
+  });
+
+  it('says so when an order cannot be loaded, instead of passing the old one off as it', async () => {
+    api.list
+      .mockResolvedValueOnce(page(ranked))
+      .mockRejectedValueOnce(axiosError(400))
+      .mockResolvedValue(page(ranked));
+    renderSection();
+    await screen.findAllByTestId('applicant-row');
+
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Sort applicants' }));
+    fireEvent.click(await screen.findByTitle('Semantic Match'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/still in its previous order/);
+    expect(screen.getAllByTestId('applicant-row')).toHaveLength(3);
+    expect(screen.getByText(/Ranked by review status, then AI score/)).toBeInTheDocument();
+  });
+
+  it('goes back to the order on screen after a refused one, so the filters keep working', async () => {
+    const rejected = row({ candidateName: 'Ruwan Low', score: 40, reviewStatus: 'REJECTED' });
+    api.list.mockImplementation((_job: string, query: { sort: string; band: string }) =>
+      query.sort === 'semanticMatch'
+        ? Promise.reject(axiosError(400))
+        : Promise.resolve(page(query.band === 'rejected' ? [rejected] : ranked)),
+    );
+    renderSection('/dashboard/jobs/v-1?sort=score');
+    await screen.findAllByTestId('applicant-row');
+
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Sort applicants' }));
+    fireEvent.click(await screen.findByTitle('Semantic Match'));
+
+    // The address returns to the working order, that order reloads, and the warning outlives the reload.
+    expect(await screen.findByRole('alert')).toHaveTextContent(/still in its previous order/);
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(3));
+    await act(async () => {});
+    expect(screen.getByTestId('search')).toHaveTextContent('?sort=score');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('radio', { name: /^Rejected/ }));
+
+    await waitFor(() => expect(screen.getAllByTestId('applicant-row')).toHaveLength(1));
+    expect(api.list).toHaveBeenLastCalledWith(
+      'v-1',
+      expect.objectContaining({ sort: 'score', band: 'rejected' }),
+      expect.anything(),
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('offers the default order when the server cannot sort the way the address asks', async () => {
+    api.list.mockRejectedValueOnce(axiosError(400)).mockResolvedValue(page(ranked));
+    renderSection('/dashboard/jobs/v-1?sort=semanticMatch');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Use the default order' }));
+
+    expect(await screen.findAllByTestId('applicant-row')).toHaveLength(3);
+    expect(api.list).toHaveBeenLastCalledWith('v-1', expect.objectContaining({ sort: 'default' }), expect.anything());
+  });
+
   it('in blind mode, shows no email column and switches the search off', async () => {
     api.list.mockResolvedValue(
       page([row({ candidateName: 'Applicant #1', email: null })], { blindMode: true }),

@@ -4,8 +4,11 @@ import type { ApplicantPage, ApplicantReview, ApplicantSummary, ApplicantVacancy
 /** Which applicants the list shows; `all` includes pending and withdrawn ones. */
 export type ApplicantBand = 'all' | 'auto' | 'manual' | 'rejected';
 
-/** `default`: advanced, then manual review, then pending, then rejected — highest score first within each. */
-export type ApplicantSort = 'default' | 'score' | 'appliedAt' | 'name';
+/**
+ * `default`: advanced, then manual review, then pending, then rejected — highest score first within each.
+ * `semanticMatch`: closest Semantic Match first, applicants without one last (S8-FS2.1).
+ */
+export type ApplicantSort = 'default' | 'score' | 'semanticMatch' | 'appliedAt' | 'name';
 
 export interface ApplicantQuery {
   band: ApplicantBand;

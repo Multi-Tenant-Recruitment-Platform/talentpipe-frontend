@@ -171,6 +171,35 @@ describe('the applicant panel', () => {
     expect(within(panel).getByText('Must-have')).toBeInTheDocument();
   });
 
+  describe('the Semantic Match beside the score', () => {
+    const scored = review('a-1', 'Ashan Gunasekara').score!;
+    const open = async (score: ApplicantReview['score']) => {
+      applicants.review.mockResolvedValue(review('a-1', 'Ashan Gunasekara', { score }));
+      renderAt('/dashboard/applicants/v-1/a-1');
+      return within(await screen.findByRole('region', { name: 'Semantic Match' }));
+    };
+
+    it('shows the percentage and what it means', async () => {
+      const match = await open({ ...scored, semanticMatch: 82 });
+      expect(match.getByText('82%')).toBeInTheDocument();
+      expect(match.getByText(/How closely the CV’s meaning fits the vacancy/)).toBeInTheDocument();
+      expect(match.queryByText(/Rubric only/)).not.toBeInTheDocument();
+    });
+
+    it('says the score is rubric only when there is no match yet', async () => {
+      const match = await open({ ...scored, semanticMatch: null });
+      expect(match.getByText('Rubric only (vector pending)')).toBeInTheDocument();
+      expect(match.queryByText(/%/)).not.toBeInTheDocument();
+    });
+
+    it('claims neither when the application has not been scored', async () => {
+      const match = await open(null);
+      expect(match.getByText(/hasn’t been scored/)).toBeInTheDocument();
+      expect(match.queryByText(/Rubric only/)).not.toBeInTheDocument();
+      expect(match.queryByText(/%/)).not.toBeInTheDocument();
+    });
+  });
+
   it('lists the history, newest first, with who did what', async () => {
     renderAt('/dashboard/applicants/v-1/a-1');
     const panel = await screen.findByRole('dialog', {}, { timeout: 5000 });

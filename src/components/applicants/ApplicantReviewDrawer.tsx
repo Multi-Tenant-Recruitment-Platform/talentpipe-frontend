@@ -23,6 +23,7 @@ import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
 import { ApplicantCvPreview } from './ApplicantCvPreview';
 import { ApplicantCvSummary } from './ApplicantCvSummary';
+import { SemanticMatchSummary } from './SemanticMatch';
 import { ApplicantEvaluation } from './ApplicantEvaluation';
 import { ApplicantHistory } from './ApplicantHistory';
 import { ReviewStatusTag } from './ApplicantsTable';
@@ -207,7 +208,8 @@ function ReviewBody({ review }: Readonly<{ review: ApplicantReview }>) {
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-start gap-4">
         <Avatar firstName={candidate.name} size="lg" />
-        <div className="min-w-0 flex-1">
+        {/* The minimum width makes the scores wrap below on a phone instead of squeezing the name. */}
+        <div className="min-w-36 flex-1">
           <Typography.Title level={2} className="m-0 text-section text-slate-900">
             {candidate.name}
           </Typography.Title>
@@ -259,6 +261,7 @@ function ReviewBody({ review }: Readonly<{ review: ApplicantReview }>) {
           )}
           <span className="text-caption text-slate-500">AI score</span>
         </div>
+        <SemanticMatchSummary semanticMatch={score?.semanticMatch} overallScore={overall} />
       </header>
 
       <section aria-label="Recruitment stage" className="rounded-xl border border-slate-200 p-4">

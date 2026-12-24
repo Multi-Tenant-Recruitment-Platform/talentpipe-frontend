@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { applicantsApi, type ApplicantQuery } from '../api/applicants';
+import { applicantsApi, type ApplicantQuery, type ApplicantSort } from '../api/applicants';
 import type { ApplicantCounts, ApplicantPage } from '../api/types';
 import { describeApplicantError } from './applicantErrors';
 import { newArrivals, summaryChanged } from './applicants';
@@ -10,7 +10,8 @@ export const POLL_INTERVAL_MS = 15_000;
 export type ApplicantsState =
   | { status: 'loading' }
   | { status: 'error'; message: string; noAccess: boolean }
-  | { status: 'ready'; page: ApplicantPage };
+  /** `sort` is the order the page on screen was loaded in, which a failed change of order leaves as it was. */
+  | { status: 'ready'; page: ApplicantPage; sort: ApplicantSort };
 
 /**
  * A vacancy's applicants for one query, kept current while the page is open.
@@ -24,15 +25,19 @@ export type ApplicantsState =
  * with {@link showNew}.</p>
  *
  * <p>Only the first load shows a skeleton or an error; a failed background
- * check keeps what is already on screen and tries again on the next tick.</p>
+ * check keeps what is already on screen and tries again on the next tick. An
+ * order that fails to load also keeps the list: {@link sortToRestore} is the
+ * order to go back to, so later requests stop asking for the failed one, and
+ * {@link sortFailed} stays true until {@link clearSortFailure}.</p>
  */
 export function useApplicants(jobId: string, query: ApplicantQuery) {
   const [state, setState] = useState<ApplicantsState>({ status: 'loading' });
   const [counts, setCounts] = useState<ApplicantCounts | null>(null);
   const [newCount, setNewCount] = useState(0);
   const [reload, setReload] = useState(0);
+  const [failedSort, setFailedSort] = useState<ApplicantSort | null>(null);
   // What the list on screen was loaded at, to tell whether the server has moved on.
-  const shown = useRef<{ counts: ApplicantCounts; lastChangedAt: string | null } | null>(null);
+  const shown = useRef<{ counts: ApplicantCounts; lastChangedAt: string | null; sort: ApplicantSort } | null>(null);
   const busy = useRef(false);
 
   const { band, q, sort, direction, page, size } = query;
@@ -43,14 +48,17 @@ export function useApplicants(jobId: string, query: ApplicantQuery) {
     applicantsApi
       .list(jobId, { band, q, sort, direction, page, size }, controller.signal)
       .then((result) => {
-        shown.current = { counts: result.counts, lastChangedAt: result.lastChangedAt };
+        shown.current = { counts: result.counts, lastChangedAt: result.lastChangedAt, sort };
         setCounts(result.counts);
         setNewCount(0);
-        setState({ status: 'ready', page: result });
+        // Going back to the previous order succeeds too; only the failed one loading settles it.
+        setFailedSort((failed) => (failed === sort ? null : failed));
+        setState({ status: 'ready', page: result, sort });
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
         const plan = describeApplicantError(err);
+        if (shown.current && shown.current.sort !== sort) setFailedSort(sort);
         setState((current) =>
           // A failed reload keeps the list already on screen, unless the failure is final.
           current.status === 'ready' && !plan.noAccess
@@ -106,5 +114,13 @@ export function useApplicants(jobId: string, query: ApplicantQuery) {
     setReload((n) => n + 1);
   }, []);
 
-  return { state, counts, newCount, showNew, retry };
+  /** Once the person has moved on to another filter, search, page or order. */
+  const clearSortFailure = useCallback(() => setFailedSort(null), []);
+
+  /** The order asked for could not be loaded, so the list is still in the one before. */
+  const sortFailed = state.status === 'ready' && failedSort !== null && state.sort !== failedSort;
+  /** The order on screen, while the query still asks for the one that failed. */
+  const sortToRestore = sortFailed && failedSort === sort ? state.sort : null;
+
+  return { state, counts, newCount, showNew, retry, sortFailed, sortToRestore, clearSortFailure };
 }
