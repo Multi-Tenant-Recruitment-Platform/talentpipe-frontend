@@ -77,13 +77,14 @@ Interview → Offer → Hired**; a **job pipeline** is one open role's candidate
 **Shipped and API-backed:** registration (company and candidate), login with
 in-memory access tokens plus `localStorage` refresh-token session restore,
 email verification, password reset, team listing and invitations (invite,
-resend, revoke), and the company profile record.
+resend, revoke), the company profile record, and AI scoring of applicants against
+their vacancy.
 
 **No endpoint yet, so not shown:** hiring funnel, recruitment health, pipeline
 insights, upcoming interviews, activity feed, notifications, global search and
 seat limits. The pipeline page says it isn't available.
 
-**Not yet built:** candidate scoring and real analytics; moving candidates
+**Not yet built:** funnel and recruitment-health analytics; moving candidates
 between stages (`pipeline.manage` is defined but unimplemented); `PATCH /tenant`
 for editing settings; any public, candidate-facing company page.
 
@@ -132,8 +133,8 @@ to ask, not to invent evidence.
 2. **Role-scoped truth.** A user sees exactly what their permission allows —
    never a control that only fails at the API, never a page that greets them
    with a 403.
-3. **Claim only what exists.** Intelligence is the direction, not yet the
-   product. Placeholder data must never be dressed up as insight.
+3. **Claim only what exists.** AI scoring is in the product; analytics is still
+   the direction. Placeholder data must never be dressed up as insight.
 4. **One workspace, many people.** Design for a team sharing a tenant, not a
    single operator — invitations, roles and handoffs are core, not admin trivia.
 5. **Email is part of the product.** Verification, reset and invitation links
