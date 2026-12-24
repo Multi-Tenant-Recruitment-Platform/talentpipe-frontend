@@ -22,6 +22,7 @@ const applicants = vi.hoisted(() => ({
   review: vi.fn(),
   cv: vi.fn(),
   advanceToInterview: vi.fn(),
+  reject: vi.fn(),
 }));
 vi.mock('../../api/applicants', () => ({ applicantsApi: applicants }));
 
@@ -224,6 +225,24 @@ describe('the applicant panel', () => {
     expect(within(panel).queryByText(/@mail\.test/)).not.toBeInTheDocument();
   });
 
+  it('shows only the masked text of the CV in blind mode, never the file', async () => {
+    applicants.review.mockResolvedValue(
+      review('a-1', 'Applicant #1', {
+        application: { ...review('a-1', 'x').application, vacancy: { id: 'v-1', title: 'Senior Backend Engineer', status: 'PUBLISHED', blindMode: true } },
+        cv: { fileName: 'CV', mimeType: 'application/pdf', sizeBytes: 1024, maskedText: '[REDACTED_NAME] builds Java services' },
+      }),
+    );
+    renderAt('/dashboard/applicants/v-1/a-1');
+    const panel = await screen.findByRole('dialog', {}, { timeout: 5000 });
+    await within(panel).findByRole('heading', { name: 'Applicant #1' });
+
+    fireEvent.click(within(panel).getByRole('tab', { name: 'CV' }));
+
+    expect(await within(panel).findByText('[REDACTED_NAME] builds Java services')).toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: /Download/ })).not.toBeInTheDocument();
+    expect(applicants.cv).not.toHaveBeenCalled();
+  });
+
   it('explains an application that is not the viewer’s to see', async () => {
     applicants.review.mockRejectedValue(
       new AxiosError('nope', '404', undefined, undefined, { status: 404, data: {} } as AxiosResponse),
@@ -305,6 +324,44 @@ describe('sending to interview', () => {
 
     expect(await screen.findByText(/Someone else updated this applicant/)).toBeInTheDocument();
     await waitFor(() => expect(applicants.review).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('rejecting', () => {
+  it('asks first, then rejects the version on screen and reloads', async () => {
+    applicants.reject.mockResolvedValue(undefined);
+    renderAt('/dashboard/applicants/v-1/a-1');
+    const panel = await screen.findByRole('dialog', {}, { timeout: 5000 });
+    await within(panel).findByRole('heading', { name: 'Ashan Gunasekara' });
+    applicants.list.mockClear();
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Reject' }));
+    const confirm = await screen.findByRole('alertdialog', { name: 'Reject this applicant?' });
+    expect(applicants.reject).not.toHaveBeenCalled();
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Reject applicant' }));
+
+    await waitFor(() => expect(applicants.reject).toHaveBeenCalledWith('a-1', 3));
+    expect(await screen.findByText(/Ashan Gunasekara was rejected/)).toBeInTheDocument();
+    expect(applicants.review).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(applicants.list).toHaveBeenCalled());
+  });
+
+  it('is not offered for a rejected applicant, nor to someone who may not move applicants', async () => {
+    const rejected = review('a-1', 'Ashan Gunasekara');
+    applicants.review.mockResolvedValue({
+      ...rejected,
+      application: { ...rejected.application, status: 'REJECTED', reviewStatus: 'REJECTED' },
+    });
+    const { unmount } = renderAt('/dashboard/applicants/v-1/a-1');
+    await screen.findByRole('heading', { name: 'Ashan Gunasekara' });
+    expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
+    unmount();
+
+    setAuth({ user: makeUser({ role: 'INTERVIEWER' }) });
+    applicants.review.mockResolvedValue(rejected);
+    renderAt('/dashboard/applicants/v-1/a-1');
+    await screen.findByRole('heading', { name: 'Ashan Gunasekara' });
+    expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
   });
 });
 

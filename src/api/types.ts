@@ -1172,6 +1172,10 @@ export interface ApplicantReview {
   currentStageId: string | null;
   /** Oldest first. */
   history: ApplicantHistoryEntry[];
-  /** Null when they applied without a CV. */
-  cv: { fileName: string; mimeType: string; sizeBytes: number } | null;
+  /**
+   * Null when they applied without a CV. In blind mode the file itself can't be
+   * opened: `maskedText` is its text with the identity hidden, or null while
+   * the CV has no readable text. Outside blind mode it is always null.
+   */
+  cv: { fileName: string; mimeType: string; sizeBytes: number; maskedText: string | null } | null;
 }

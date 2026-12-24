@@ -12,7 +12,8 @@ const PDF = 'application/pdf';
 
 /**
  * The CV the candidate applied with — shown in the page when it is a PDF,
- * offered as a download otherwise.
+ * offered as a download otherwise. In blind mode only its masked text is
+ * shown: the file itself would say who the candidate is.
  *
  * <p>Fetched as a file through the shared client, because the access token
  * lives in memory and an iframe's own request could not carry it. The object
@@ -22,9 +23,10 @@ const PDF = 'application/pdf';
 export function ApplicantCvPreview({
   applicationId,
   candidateName,
+  blind,
   cv,
-}: Readonly<{ applicationId: string; candidateName: string; cv: NonNullable<ApplicantReview['cv']> | null }>) {
-  const isPdf = cv?.mimeType === PDF;
+}: Readonly<{ applicationId: string; candidateName: string; blind: boolean; cv: ApplicantReview['cv'] }>) {
+  const isPdf = !blind && cv?.mimeType === PDF;
   const [preview, setPreview] = useState<{ url: string | null; failed: boolean }>({ url: null, failed: false });
   const [downloading, setDownloading] = useState(false);
 
@@ -69,6 +71,28 @@ export function ApplicantCvPreview({
         icon={FileTextOutlined}
         title="No CV with this application"
         description="This candidate applied without uploading a CV."
+      />
+    );
+  }
+
+  if (blind) {
+    return cv.maskedText ? (
+      <div className="flex flex-col gap-3">
+        <p className="m-0 text-small text-slate-500">
+          Blind mode is on, so this is the CV's text with the name, contact details and schools hidden.
+        </p>
+        <section
+          aria-label="CV text"
+          className="whitespace-pre-wrap break-words rounded-xl border border-slate-200 p-4 text-small text-slate-700"
+        >
+          {cv.maskedText}
+        </section>
+      </div>
+    ) : (
+      <EmptyState
+        icon={FileTextOutlined}
+        title="This CV can't be shown"
+        description="Blind mode is on, and we have no readable text from this CV yet. The file itself stays hidden because it would show who the candidate is."
       />
     );
   }

@@ -77,7 +77,15 @@ export const applicantsApi = {
   },
 
   /**
-   * The CV the candidate applied with, as a file. Fetched through the shared
+   * Rejects an applicant; the server emails the candidate. Refused with 409
+   * when the application changed since `version` was read.
+   */
+  async reject(applicationId: string, version: number): Promise<void> {
+    await api.patch(`/applications/${encodeURIComponent(applicationId)}/status`, { status: 'REJECTED', version });
+  },
+
+  /**
+   * The CV the candidate applied with, as a file. Refused in blind mode. Fetched through the shared
    * client because the access token lives in memory: an `<iframe src>` or a
    * plain link could not send it.
    */

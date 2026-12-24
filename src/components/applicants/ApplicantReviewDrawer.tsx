@@ -65,7 +65,7 @@ export function ApplicantReviewDrawer({
 }>) {
   const { state, retry, replace } = useApplicantReview(applicationId);
   const allow = useCan();
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<'interview' | 'reject' | null>(null);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   // Cleared when moving to another applicant, so a notice never sits on the wrong person.
@@ -75,22 +75,35 @@ export function ApplicantReviewDrawer({
   // Only a person deciding on a manual-review applicant sends them on: auto-advanced
   // applicants are at interview already, and rejected ones stay rejected.
   const canSend = !!review && review.application.reviewStatus === 'MANUAL_REVIEW' && allow('pipeline.manage');
+  const canReject =
+    !!review && !['REJECTED', 'WITHDRAWN'].includes(review.application.reviewStatus) && allow('pipeline.manage');
 
-  async function sendToInterview() {
-    if (!review) return;
+  function ask(decision: 'interview' | 'reject') {
+    setSendError(null);
+    setConfirming(decision);
+  }
+
+  async function decide() {
+    if (!review || !confirming) return;
+    const { id, version } = review.application;
     setSending(true);
     setSendError(null);
     try {
-      const updated = await applicantsApi.advanceToInterview(review.application.id, review.application.version);
-      replace(updated);
-      setConfirming(false);
-      setNotice({ for: updated.application.id, text: `${updated.candidate.name} was sent to the interview stage.` });
+      if (confirming === 'interview') {
+        replace(await applicantsApi.advanceToInterview(id, version));
+        setNotice({ for: id, text: `${review.candidate.name} was sent to the interview stage.` });
+      } else {
+        await applicantsApi.reject(id, version);
+        retry();
+        setNotice({ for: id, text: `${review.candidate.name} was rejected. We're letting them know by email.` });
+      }
+      setConfirming(null);
       onChanged?.();
     } catch (err: unknown) {
       const status = axios.isAxiosError(err) ? err.response?.status : undefined;
       if (status === 409) {
         // Someone else decided first: show what is true now rather than retry blindly.
-        setConfirming(false);
+        setConfirming(null);
         setNotice({
           for: review.application.id,
           text: 'Someone else updated this applicant after you opened it. The latest version is now showing.',
@@ -100,7 +113,7 @@ export function ApplicantReviewDrawer({
       } else if (status === 403) {
         setSendError('Your role no longer allows moving applicants. Sign out and back in if you think this is wrong.');
       } else {
-        setSendError(apiErrorMessage(err, "We couldn't send this applicant to interview. Try again in a moment."));
+        setSendError(apiErrorMessage(err, "We couldn't save that decision. Try again in a moment."));
       }
     } finally {
       setSending(false);
@@ -123,14 +136,13 @@ export function ApplicantReviewDrawer({
       closable={{ 'aria-label': 'Close' }}
       extra={
         <span className="flex items-center gap-2">
+          {canReject && (
+            <Button variant="secondary" onClick={() => ask('reject')}>
+              Reject
+            </Button>
+          )}
           {canSend && (
-            <Button
-              variant="primary"
-              onClick={() => {
-                setSendError(null);
-                setConfirming(true);
-              }}
-            >
+            <Button variant="primary" onClick={() => ask('interview')}>
               Send to interview
               <ArrowRightOutlined aria-hidden />
             </Button>
@@ -194,21 +206,36 @@ export function ApplicantReviewDrawer({
 
       {review && (
         <ConfirmDialog
-          open={confirming}
-          title="Send to the interview stage?"
-          description={
-            <>
-              <strong>{review.candidate.name}</strong> moves out of manual review and on to interview. The
-              candidate will see their application as shortlisted.
-            </>
-          }
-          confirmLabel="Send to interview"
-          busyLabel="Sending…"
-          tone="primary"
+          open={confirming !== null}
+          {...(confirming === 'reject'
+            ? {
+                title: 'Reject this applicant?',
+                description: (
+                  <>
+                    <strong>{review.candidate.name}</strong> will see their application as rejected, and we'll tell
+                    them by email.
+                  </>
+                ),
+                confirmLabel: 'Reject applicant',
+                busyLabel: 'Rejecting…',
+                tone: 'danger' as const,
+              }
+            : {
+                title: 'Send to the interview stage?',
+                description: (
+                  <>
+                    <strong>{review.candidate.name}</strong> moves out of manual review and on to interview. The
+                    candidate will see their application as shortlisted.
+                  </>
+                ),
+                confirmLabel: 'Send to interview',
+                busyLabel: 'Sending…',
+                tone: 'primary' as const,
+              })}
           busy={sending}
           error={sendError}
-          onConfirm={() => void sendToInterview()}
-          onCancel={() => setConfirming(false)}
+          onConfirm={() => void decide()}
+          onCancel={() => setConfirming(null)}
         />
       )}
     </Drawer>
@@ -326,7 +353,12 @@ function ReviewBody({ review }: Readonly<{ review: ApplicantReview }>) {
             key: 'cv',
             label: 'CV',
             children: (
-              <ApplicantCvPreview applicationId={application.id} candidateName={candidate.name} cv={review.cv} />
+              <ApplicantCvPreview
+                applicationId={application.id}
+                candidateName={candidate.name}
+                blind={blind}
+                cv={review.cv}
+              />
             ),
           },
           {
