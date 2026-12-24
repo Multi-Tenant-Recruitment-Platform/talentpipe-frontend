@@ -636,13 +636,8 @@ export interface JobApplicationRequest {
   coverLetter: string | null;
   /** The candidate agreed to the company processing their data for this application. */
   consentGiven: true;
-}
-
-export interface JobApplicationResponse {
-  id: string;
-  jobId: string;
-  status: string;
-  submittedAt: string;
+  /** Their answer to "Include my CV in the Talent Pool". False unless they ticked it. */
+  includeInTalentPool: boolean;
 }
 
 /**

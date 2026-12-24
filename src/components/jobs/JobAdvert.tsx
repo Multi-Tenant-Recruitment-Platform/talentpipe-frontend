@@ -353,7 +353,7 @@ export function JobApplyCard({ job }: Readonly<{ job: JobSummary }>) {
             </Link>
             <p className="m-0 mt-4 hidden items-start gap-2 text-small leading-normal text-slate-500 lg:flex">
               <FileTextOutlined aria-hidden className="mt-0.5 text-[14px]" />
-              Have your CV ready as a PDF, DOC or DOCX file.
+              Have your CV ready as a PDF or DOCX file.
             </p>
           </>
         )}

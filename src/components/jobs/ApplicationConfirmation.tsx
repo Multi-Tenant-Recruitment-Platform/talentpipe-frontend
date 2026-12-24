@@ -1,13 +1,15 @@
 import { ArrowRightOutlined, CheckOutlined } from '@ant-design/icons';
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import type { JobApplicationResponse, JobSummary } from '../../api/types';
+import type { SubmittedApplication } from '../../api/applications';
+import type { JobSummary } from '../../api/types';
 import { jobPath } from '../../jobs/jobPaths';
+import { Alert } from '../ui/Alert';
 
 export function ApplicationConfirmation({
   job,
-  application,
-}: Readonly<{ job: JobSummary; application: JobApplicationResponse }>) {
+  submitted: { application, leftInTalentPool },
+}: Readonly<{ job: JobSummary; submitted: SubmittedApplication }>) {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   // The form this replaces had focus; move it here so the outcome is announced.
@@ -36,6 +38,13 @@ export function ApplicationConfirmation({
         <p className="m-0 mt-5 inline-flex items-center gap-2 rounded-pill border border-slate-200 bg-canvas px-4 py-1.5 text-small text-slate-600">
           Reference: <code className="font-semibold text-slate-900">{application.id}</code>
         </p>
+
+        {leftInTalentPool && (
+          <Alert tone="warning" className="mt-6 text-left">
+            You left the Talent Pool box unticked, but we couldn’t keep your CV out of the pool. Open{' '}
+            <Link to="/profile">My profile</Link>, untick “Add me to the Talent Pool” and save.
+          </Alert>
+        )}
 
         <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
           <Link

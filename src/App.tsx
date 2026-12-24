@@ -74,7 +74,15 @@ export default function App() {
           <Route path="/" element={<JobsPage />} />
           <Route path="/jobs" element={<JobsRedirect />} />
           <Route path="/jobs/:jobKey" element={<JobDetailPage />} />
-          <Route path="/jobs/:jobKey/apply" element={<ApplyPage />} />
+          {/* Only candidates can apply. Signed-out visitors sign in first, then come back here. */}
+          <Route
+            path="/jobs/:jobKey/apply"
+            element={
+              <ProtectedRoute requires="applications.viewOwn">
+                <ApplyPage />
+              </ProtectedRoute>
+            }
+          />
           {/* Registration is a popup too; these open it at the matching form. */}
           <Route path="/register" element={<RegisterRedirect step="company" />} />
           <Route path="/register-candidate" element={<RegisterRedirect step="candidate" />} />
