@@ -20,7 +20,6 @@ const PROFILE: MyCandidateProfileResponse = {
   cv: null,
 };
 const MEMBER = { ...PROFILE, inTalentPool: true, cv: { fileName: 'old.pdf', sizeBytes: 10, url: null } };
-  phone: '0770000000',
 const REQUEST: JobApplicationRequest = { consentGiven: true, includeInTalentPool: false };
 const TICKED = { ...REQUEST, includeInTalentPool: true };
 const CV = new File(['%PDF-1.7'], 'new.pdf', { type: 'application/pdf' });
