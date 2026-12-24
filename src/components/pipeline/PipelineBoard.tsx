@@ -294,6 +294,13 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
           }}
           onClose={closeApplicant}
           onChanged={refresh}
+          onScorecardRequired={(applicationId, stageId) => {
+            // "Send to interview" goes to the first round. The way to define its scorecard is on the page behind.
+            const card = data.cards.find((c) => c.applicationId === applicationId);
+            const round = stageId ?? data.stages.find((stage) => stage.type === 'INTERVIEW')?.id;
+            closeApplicant();
+            if (card && round) actions.block(card, round);
+          }}
         />
       )}
     </div>

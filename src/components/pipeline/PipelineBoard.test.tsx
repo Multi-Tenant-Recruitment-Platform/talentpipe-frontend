@@ -308,6 +308,23 @@ describe('pipeline board', () => {
     expect(screen.queryByRole('button', { name: 'Define Interview Scorecard' })).not.toBeInTheDocument();
   });
 
+  it('offers the scorecard when "Send to interview" is refused for want of one', async () => {
+    const user = userEvent.setup();
+    const review = moved('c', 'screen', 2);
+    review.candidate.name = 'Kamal Fernando';
+    review.application.reviewStatus = 'MANUAL_REVIEW';
+    applicants.review.mockResolvedValue(review);
+    applicants.advanceToInterview.mockRejectedValue(scorecardRequired());
+    await renderBoard('&applicant=c');
+
+    await user.click(await screen.findByRole('button', { name: /Send to interview/ }));
+    const dialog = await screen.findByRole('alertdialog', { name: /Send to the interview stage/ });
+    await user.click(within(dialog).getByRole('button', { name: 'Send to interview' }));
+
+    expect(await screen.findByRole('button', { name: 'Define Interview Scorecard' })).toBeVisible();
+    expect(screen.getByText(/Kamal Fernando was not moved/)).toBeVisible();
+  });
+
   it('shows no move controls to someone who may not move candidates', async () => {
     setAuth({ user: makeUser({ role: 'INTERVIEWER' }) });
     await renderBoard();

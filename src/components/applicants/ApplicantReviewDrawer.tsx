@@ -52,6 +52,7 @@ export function ApplicantReviewDrawer({
   onNavigate,
   onClose,
   onChanged,
+  onScorecardRequired,
 }: Readonly<{
   applicationId: string;
   /** The list as shown, for Previous and Next. */
@@ -60,6 +61,11 @@ export function ApplicantReviewDrawer({
   onClose: () => void;
   /** After a decision: the list behind the panel reloads to match. */
   onChanged?: () => void;
+  /**
+   * "Send to interview" was refused because the round has no scorecard. Without
+   * this, the confirmation shows the server's own message.
+   */
+  onScorecardRequired?: (applicationId: string, stageId: string | undefined) => void;
 }>) {
   const { state, retry, replace } = useApplicantReview(applicationId);
   const allow = useCan();
@@ -80,6 +86,9 @@ export function ApplicantReviewDrawer({
       retry();
       onChanged?.();
     },
+    onScorecardRequired: onScorecardRequired
+      ? (details, target) => onScorecardRequired(target.applicationId, details.stageId)
+      : undefined,
   });
 
   const review = state.status === 'ready' ? state.review : null;
