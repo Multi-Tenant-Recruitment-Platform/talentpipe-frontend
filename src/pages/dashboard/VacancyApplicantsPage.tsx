@@ -1,7 +1,8 @@
-import { ArrowLeftOutlined, EyeInvisibleOutlined } from '@ant-design/icons';
+import { ApartmentOutlined, ArrowLeftOutlined, EyeInvisibleOutlined } from '@ant-design/icons';
 import { Tag, Typography } from 'antd';
 import { Link, Outlet, useLocation, useMatch, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import type { ApplicantRow } from '../../api/types';
+import { useCan } from '../../auth/useCan';
 import { ApplicantReviewDrawer } from '../../components/applicants/ApplicantReviewDrawer';
 import { ApplicantsSection } from '../../components/applicants/ApplicantsSection';
 import { pageBanner } from '../../components/dashboard/PageHeader';
@@ -30,6 +31,9 @@ export function VacancyApplicantsPage() {
   const { jobId = '' } = useParams();
   const open = useMatch('/dashboard/applicants/:jobId/:applicationId');
   const { vacancy } = useJobVacancy(jobId);
+  const allow = useCan();
+  // The same candidates, stage by stage — once the vacancy has been published.
+  const showPipeline = allow('pipeline.view') && !!vacancy && vacancy.status !== 'DRAFT';
 
   return (
     <section>
@@ -55,6 +59,15 @@ export function VacancyApplicantsPage() {
             <Tag color="purple" icon={<EyeInvisibleOutlined aria-hidden />}>
               Blind Mode
             </Tag>
+          )}
+          {showPipeline && (
+            <Link
+              to={`/dashboard/pipeline?jobId=${encodeURIComponent(jobId)}`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-solid border-white/30 px-3 py-1 text-small font-medium text-white no-underline transition-colors hover:bg-white/10 sm:ml-auto"
+            >
+              <ApartmentOutlined aria-hidden />
+              View pipeline
+            </Link>
           )}
         </div>
       </header>

@@ -8,14 +8,15 @@ import {
   RightOutlined,
 } from '@ant-design/icons';
 import { Descriptions, Drawer, Grid, Progress, Skeleton, Steps, Tabs, Typography } from 'antd';
-import axios from 'axios';
 import { useState } from 'react';
 import { applicantsApi } from '../../api/applicants';
 import { apiErrorMessage } from '../../api/client';
+import { apiErrorStatus } from '../../api/errors';
 import type { ApplicantReview, ApplicantRow } from '../../api/types';
 import { useCan } from '../../auth/useCan';
 import { pipelineSteps, scorePlaceholder, scoreTone, type Tone } from '../../dashboard/applicants';
 import { useApplicantReview } from '../../dashboard/useApplicantReview';
+import { useSendToInterview } from '../../dashboard/useSendToInterview';
 import { slate, status as statusColor } from '../../theme/tokens';
 import { formatDate } from '../../utils/format';
 import { Avatar } from '../dashboard/Avatar';
@@ -29,6 +30,7 @@ import { ApplicantCvSummary } from './ApplicantCvSummary';
 import { ApplicantEvaluation } from './ApplicantEvaluation';
 import { ApplicantHistory } from './ApplicantHistory';
 import { ReviewStatusTag } from './ApplicantsTable';
+import { SendToInterviewDialog } from './SendToInterviewDialog';
 
 const RING: Record<Tone, string> = {
   success: statusColor.success,
@@ -54,6 +56,7 @@ export function ApplicantReviewDrawer({
   onNavigate,
   onClose,
   onChanged,
+  onScorecardRequired,
 }: Readonly<{
   applicationId: string;
   /** The list as shown, for Previous and Next. */
@@ -62,14 +65,31 @@ export function ApplicantReviewDrawer({
   onClose: () => void;
   /** After a decision: the list behind the panel reloads to match. */
   onChanged?: () => void;
+  /**
+   * "Send to interview" was refused because the round has no scorecard. Without
+   * this, the confirmation shows the server's own message.
+   */
+  onScorecardRequired?: (applicationId: string, stageId: string | undefined) => void;
 }>) {
   const { state, retry, replace } = useApplicantReview(applicationId);
   const allow = useCan();
-  const [confirming, setConfirming] = useState<'interview' | 'reject' | null>(null);
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState<string | null>(null);
+  // The rejection being confirmed; sending to interview has its own flow below.
+  const [confirmingReject, setConfirmingReject] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
+  const [rejectError, setRejectError] = useState<string | null>(null);
   // Cleared when moving to another applicant, so a notice never sits on the wrong person.
   const [notice, setNotice] = useState<{ for: string; text: string } | null>(null);
+  const send = useSendToInterview({
+    onSent: (updated) => {
+      replace(updated);
+      setNotice({ for: updated.application.id, text: `${updated.candidate.name} was sent to the interview stage.` });
+      onChanged?.();
+    },
+    onStale: (target) => showLatest(target.applicationId),
+    onScorecardRequired: onScorecardRequired
+      ? (details, target) => onScorecardRequired(target.applicationId, details.stageId)
+      : undefined,
+  });
 
   const review = state.status === 'ready' ? state.review : null;
   // Only a person deciding on a manual-review applicant sends them on: auto-advanced
@@ -78,45 +98,39 @@ export function ApplicantReviewDrawer({
   const canReject =
     !!review && !['REJECTED', 'WITHDRAWN'].includes(review.application.reviewStatus) && allow('pipeline.manage');
 
-  function ask(decision: 'interview' | 'reject') {
-    setSendError(null);
-    setConfirming(decision);
+  /** Someone else decided first: show what is true now rather than retry blindly. */
+  function showLatest(id: string) {
+    setNotice({
+      for: id,
+      text: 'Someone else updated this applicant after you opened it. The latest version is now showing.',
+    });
+    retry();
+    onChanged?.();
   }
 
-  async function decide() {
-    if (!review || !confirming) return;
+  async function reject() {
+    if (!review) return;
     const { id, version } = review.application;
-    setSending(true);
-    setSendError(null);
+    setRejecting(true);
+    setRejectError(null);
     try {
-      if (confirming === 'interview') {
-        replace(await applicantsApi.advanceToInterview(id, version));
-        setNotice({ for: id, text: `${review.candidate.name} was sent to the interview stage.` });
-      } else {
-        await applicantsApi.reject(id, version);
-        retry();
-        setNotice({ for: id, text: `${review.candidate.name} was rejected. We're letting them know by email.` });
-      }
-      setConfirming(null);
+      await applicantsApi.reject(id, version);
+      setConfirmingReject(false);
+      setNotice({ for: id, text: `${review.candidate.name} was rejected. We're letting them know by email.` });
+      retry();
       onChanged?.();
     } catch (err: unknown) {
-      const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+      const status = apiErrorStatus(err);
       if (status === 409) {
-        // Someone else decided first: show what is true now rather than retry blindly.
-        setConfirming(null);
-        setNotice({
-          for: review.application.id,
-          text: 'Someone else updated this applicant after you opened it. The latest version is now showing.',
-        });
-        retry();
-        onChanged?.();
+        setConfirmingReject(false);
+        showLatest(id);
       } else if (status === 403) {
-        setSendError('Your role no longer allows moving applicants. Sign out and back in if you think this is wrong.');
+        setRejectError('Your role no longer allows moving applicants. Sign out and back in if you think this is wrong.');
       } else {
-        setSendError(apiErrorMessage(err, "We couldn't save that decision. Try again in a moment."));
+        setRejectError(apiErrorMessage(err, "We couldn't save that decision. Try again in a moment."));
       }
     } finally {
-      setSending(false);
+      setRejecting(false);
     }
   }
   const screens = Grid.useBreakpoint();
@@ -137,12 +151,27 @@ export function ApplicantReviewDrawer({
       extra={
         <span className="flex items-center gap-2">
           {canReject && (
-            <Button variant="secondary" onClick={() => ask('reject')}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setRejectError(null);
+                setConfirmingReject(true);
+              }}
+            >
               Reject
             </Button>
           )}
           {canSend && (
-            <Button variant="primary" onClick={() => ask('interview')}>
+            <Button
+              variant="primary"
+              onClick={() =>
+                send.ask({
+                  applicationId: review.application.id,
+                  version: review.application.version,
+                  name: review.candidate.name,
+                })
+              }
+            >
               Send to interview
               <ArrowRightOutlined aria-hidden />
             </Button>
@@ -204,38 +233,24 @@ export function ApplicantReviewDrawer({
         ))}
       {state.status === 'ready' && <ReviewBody review={state.review} />}
 
+      <SendToInterviewDialog flow={send} />
       {review && (
         <ConfirmDialog
-          open={confirming !== null}
-          {...(confirming === 'reject'
-            ? {
-                title: 'Reject this applicant?',
-                description: (
-                  <>
-                    <strong>{review.candidate.name}</strong> will see their application as rejected, and we'll tell
-                    them by email.
-                  </>
-                ),
-                confirmLabel: 'Reject applicant',
-                busyLabel: 'Rejecting…',
-                tone: 'danger' as const,
-              }
-            : {
-                title: 'Send to the interview stage?',
-                description: (
-                  <>
-                    <strong>{review.candidate.name}</strong> moves out of manual review and on to interview. The
-                    candidate will see their application as shortlisted.
-                  </>
-                ),
-                confirmLabel: 'Send to interview',
-                busyLabel: 'Sending…',
-                tone: 'primary' as const,
-              })}
-          busy={sending}
-          error={sendError}
-          onConfirm={() => void decide()}
-          onCancel={() => setConfirming(null)}
+          open={confirmingReject}
+          title="Reject this applicant?"
+          description={
+            <>
+              <strong>{review.candidate.name}</strong> will see their application as rejected, and we'll tell them by
+              email.
+            </>
+          }
+          confirmLabel="Reject applicant"
+          busyLabel="Rejecting…"
+          tone="danger"
+          busy={rejecting}
+          error={rejectError}
+          onConfirm={() => void reject()}
+          onCancel={() => setConfirmingReject(false)}
         />
       )}
     </Drawer>

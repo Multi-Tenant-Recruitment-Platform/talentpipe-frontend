@@ -131,6 +131,7 @@ export function RegisterModal() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const candidateRef = useRef<InputRef>(null);
   const companyRef = useRef<InputRef>(null);
+  const stepsRef = useRef<HTMLDivElement>(null);
 
   const open = intent !== null && !initializing && user === null;
 
@@ -145,7 +146,14 @@ export function RegisterModal() {
   const { pathname, search, hash } = location;
   const here = { pathname, search, hash };
 
+  /**
+   * Once the popup has finished opening. Someone quick may be in a field
+   * already (or sent to one the server refused): their caret stays put.
+   */
   function focusStep() {
+    if (stepsRef.current?.contains(document.activeElement)) {
+      return;
+    }
     const target = step === 'candidate' ? candidateRef.current : step === 'company' ? companyRef.current : headingRef.current;
     target?.focus();
   }
@@ -226,14 +234,16 @@ export function RegisterModal() {
       <Typography.Paragraph className="m-0 mb-6 text-center text-slate-600">{copy.subtitle}</Typography.Paragraph>
 
       {intent && (
-        <RegisterSteps
-          step={step}
-          from={intent.from}
-          onChoose={goTo}
-          candidateRef={candidateRef}
-          companyRef={companyRef}
-          onBusyChange={setBusy}
-        />
+        <div ref={stepsRef}>
+          <RegisterSteps
+            step={step}
+            from={intent.from}
+            onChoose={goTo}
+            candidateRef={candidateRef}
+            companyRef={companyRef}
+            onBusyChange={setBusy}
+          />
+        </div>
       )}
 
       {/* Swaps this popup for the login one, over the same page. */}
