@@ -1,10 +1,12 @@
 import type { ApplicantBand, ApplicantQuery, ApplicantSort } from '../api/applicants';
 import type {
   ApplicantCounts,
+  ApplicantHistoryEntry,
   ApplicantReview,
   ApplicantRow,
   ApplicantThresholds,
   ApplicationEventType,
+  HistoryOrigin,
   ReviewStatus,
 } from '../api/types';
 
@@ -214,6 +216,32 @@ export const HISTORY_LABEL: Record<ApplicationEventType, { label: string; tone: 
   HIRED: { label: 'Hired', tone: 'success' },
   WITHDRAWN: { label: 'Withdrew', tone: 'neutral' },
 };
+
+/** How each history origin reads on the timeline. */
+export const HISTORY_ORIGIN_LABEL: Record<HistoryOrigin, string> = {
+  SYSTEM: 'System',
+  AUTOMATIC: 'Automatic',
+  MANUAL: 'Manual',
+};
+
+/**
+ * Who caused a history line. The server sends `origin`; older answers without
+ * it fall back to the same rule (AI screening is automatic, a named actor is
+ * manual, everything else is the system).
+ */
+export function historyOriginOf(
+  entry: Pick<ApplicantHistoryEntry, 'type' | 'actorName' | 'origin'>,
+): HistoryOrigin {
+  if (entry.origin) return entry.origin;
+  if (
+    entry.type === 'AI_SCREENED' ||
+    entry.type === 'SCREENING_FAILED' ||
+    entry.type === 'SCREENING_SKIPPED'
+  ) {
+    return 'AUTOMATIC';
+  }
+  return entry.actorName ? 'MANUAL' : 'SYSTEM';
+}
 
 export interface PipelineSteps {
   titles: string[];

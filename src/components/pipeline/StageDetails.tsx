@@ -1,13 +1,4 @@
-import {
-  ArrowLeftOutlined,
-  ExportOutlined,
-  FormOutlined,
-  InfoCircleOutlined,
-  LeftOutlined,
-  RightOutlined,
-  SearchOutlined,
-  StopOutlined,
-} from '@ant-design/icons';
+import { ArrowLeftOutlined, ExportOutlined, FormOutlined, InfoCircleOutlined, LeftOutlined, RightOutlined, SearchOutlined, StopOutlined } from '@ant-design/icons';
 import { Breadcrumb, Grid, Input, Select } from 'antd';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -128,6 +119,7 @@ function CandidateGroup({
   onQueryChange,
   empty,
   onOpen,
+  onHistory,
   label,
 }: Readonly<{
   cards: BoardCard[];
@@ -138,6 +130,7 @@ function CandidateGroup({
   onQueryChange: (query: StageQuery) => void;
   empty: ReactNode;
   onOpen: (card: BoardCard) => void;
+  onHistory: (card: BoardCard) => void;
   label: string;
 }>) {
   return wide ? (
@@ -149,10 +142,19 @@ function CandidateGroup({
       onSortChange={(sort) => onQueryChange({ ...query, sort })}
       empty={empty}
       onOpen={onOpen}
+      onHistory={onHistory}
       label={label}
     />
   ) : (
-    <StageCandidateList cards={cards} thresholds={board.thresholds} now={now} empty={empty} onOpen={onOpen} label={label} />
+    <StageCandidateList
+      cards={cards}
+      thresholds={board.thresholds}
+      now={now}
+      empty={empty}
+      onOpen={onOpen}
+      onHistory={onHistory}
+      label={label}
+    />
   );
 }
 
@@ -185,6 +187,7 @@ export function StageDetails({
   canOpenApplicants,
   pipeline,
   onDefineScorecard,
+  onHistory,
   onOpen,
 }: Readonly<{
   board: PipelineBoard;
@@ -204,6 +207,7 @@ export function StageDetails({
   /** The job's saved pipeline, for a round's benchmark; null while it loads or when it can't be read. */
   pipeline: JobPipelineInfo | null;
   onDefineScorecard: (stage: BoardColumn) => void;
+  onHistory: (card: BoardCard) => void;
   onOpen: (card: BoardCard) => void;
 }>) {
   const [params] = useSearchParams();
@@ -363,6 +367,7 @@ export function StageDetails({
         onQueryChange={onQueryChange}
         empty={empty}
         onOpen={onOpen}
+        onHistory={onHistory}
         label={`Candidates in ${stage.name}`}
       />
 
@@ -387,6 +392,7 @@ export function StageDetails({
               onQueryChange={onQueryChange}
               empty={null}
               onOpen={onOpen}
+              onHistory={onHistory}
               label={`Rejected and withdrawn at ${stage.name}`}
             />
           ) : (

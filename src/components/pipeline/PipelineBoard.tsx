@@ -27,6 +27,7 @@ import {
 import { useJobPipeline } from '../../dashboard/useJobPipeline';
 import { usePipelineBoard } from '../../dashboard/usePipelineBoard';
 import { ApplicantReviewDrawer } from '../applicants/ApplicantReviewDrawer';
+import { StageHistoryDrawer } from '../applicants/StageHistoryDrawer';
 import { EmptyState } from '../dashboard/EmptyState';
 import { ErrorState } from '../dashboard/ErrorState';
 import { Alert } from '../ui/Alert';
@@ -91,6 +92,7 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
   const board = state.status === 'ready' ? state.board : null;
   const [editing, setEditing] = useState<{ stageId: string; stageName: string } | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const [historyFor, setHistoryFor] = useState<BoardCard | null>(null);
   // When "days in stage" is counted to. Fixed while the page is open, so a list doesn't reorder on its own.
   const [now] = useState(() => Date.now());
 
@@ -187,6 +189,7 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
           setSaved(null);
           setEditing({ stageId: stage.id, stageName: stage.name });
         }}
+        onHistory={setHistoryFor}
         onOpen={openApplicant}
       />
     );
@@ -250,6 +253,15 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
           }}
           onClose={closeApplicant}
           onChanged={refresh}
+        />
+      )}
+
+      {historyFor && (
+        <StageHistoryDrawer
+          applicationId={historyFor.applicationId}
+          candidateName={historyFor.candidateName}
+          open
+          onClose={() => setHistoryFor(null)}
         />
       )}
     </div>

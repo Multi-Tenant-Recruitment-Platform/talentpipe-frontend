@@ -1,4 +1,4 @@
-import { ClockCircleOutlined, EyeOutlined } from '@ant-design/icons';
+import { ClockCircleOutlined, EyeOutlined, HistoryOutlined } from '@ant-design/icons';
 import { Table, Tooltip } from 'antd';
 import type { ColumnsType, SorterResult } from 'antd/es/table/interface';
 import type { HTMLAttributes, ReactNode } from 'react';
@@ -87,6 +87,23 @@ function ViewApplication({ card, onOpen }: Readonly<{ card: BoardCard; onOpen: (
   );
 }
 
+/** Opens the stage history panel for this candidate, without leaving the board. */
+function HistoryAction({ card, onHistory }: Readonly<{ card: BoardCard; onHistory: (card: BoardCard) => void }>) {
+  return (
+    <Tooltip title="Stage history">
+      <Button
+        size="sm"
+        variant="ghost"
+        icon={<HistoryOutlined aria-hidden />}
+        aria-label={`View stage history for ${card.candidateName}`}
+        onClick={() => onHistory(card)}
+      >
+        {null}
+      </Button>
+    </Tooltip>
+  );
+}
+
 /**
  * Who the candidate is: their initials and name — which opens their
  * application — over a second line the caller chooses.
@@ -158,6 +175,7 @@ export function StageCandidatesTable({
   onSortChange,
   empty,
   onOpen,
+  onHistory,
   label,
 }: Readonly<{
   cards: BoardCard[];
@@ -167,6 +185,7 @@ export function StageCandidatesTable({
   onSortChange: (sort: StageSort) => void;
   empty: ReactNode;
   onOpen: (card: BoardCard) => void;
+  onHistory: (card: BoardCard) => void;
   /** Names the table for a screen reader, when a stage shows two. */
   label: string;
 }>) {
@@ -214,7 +233,12 @@ export function StageCandidatesTable({
       key: 'actions',
       title: <span className="sr-only">Actions</span>,
       align: 'right',
-      render: (_, card) => <ViewApplication card={card} onOpen={onOpen} />,
+      render: (_, card) => (
+        <span className="inline-flex items-center gap-1">
+          <HistoryAction card={card} onHistory={onHistory} />
+          <ViewApplication card={card} onOpen={onOpen} />
+        </span>
+      ),
     },
   ];
 
@@ -254,6 +278,7 @@ export function StageCandidateList({
   now,
   empty,
   onOpen,
+  onHistory,
   label,
 }: Readonly<{
   cards: BoardCard[];
@@ -261,6 +286,7 @@ export function StageCandidateList({
   now: number;
   empty: ReactNode;
   onOpen: (card: BoardCard) => void;
+  onHistory: (card: BoardCard) => void;
   label: string;
 }>) {
   if (cards.length === 0) return <>{empty}</>;
@@ -297,8 +323,12 @@ export function StageCandidateList({
               </dd>
             </div>
           </dl>
-          <div className="mt-3">
+          <div className="mt-3 flex items-center justify-between gap-2">
             <Applied card={card} />
+            <span className="inline-flex items-center gap-1">
+              <HistoryAction card={card} onHistory={onHistory} />
+              <ViewApplication card={card} onOpen={onOpen} />
+            </span>
           </div>
         </li>
       ))}

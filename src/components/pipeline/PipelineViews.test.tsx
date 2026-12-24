@@ -19,7 +19,12 @@ const boardApi = vi.hoisted(() => ({ board: vi.fn() }));
 vi.mock('../../api/pipelineBoard', () => ({ pipelineBoardApi: boardApi }));
 const scorecards = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn(), save: vi.fn() }));
 vi.mock('../../api/scorecards', () => ({ scorecardsApi: scorecards }));
-const applicants = vi.hoisted(() => ({ summary: vi.fn(), review: vi.fn(), advanceToInterview: vi.fn() }));
+const applicants = vi.hoisted(() => ({
+  summary: vi.fn(),
+  review: vi.fn(),
+  advanceToInterview: vi.fn(),
+  history: vi.fn(),
+}));
 vi.mock('../../api/applicants', () => ({ applicantsApi: applicants }));
 const jobs = vi.hoisted(() => ({ get: vi.fn(), stages: vi.fn() }));
 vi.mock('../../api/jobs', () => ({ jobsApi: jobs }));
@@ -145,6 +150,32 @@ beforeEach(() => {
   boardApi.board.mockResolvedValue(makeBoard());
   jobs.get.mockResolvedValue(savedJob());
   applicants.summary.mockResolvedValue({ counts: {}, lastChangedAt: '2026-12-01T10:00:00Z' });
+  applicants.history.mockResolvedValue([
+    {
+      type: 'SUBMITTED',
+      at: '2026-12-01T09:00:00Z',
+      fromStage: null,
+      toStage: 'Applied',
+      fromReviewStatus: null,
+      toReviewStatus: 'PENDING_SCREENING',
+      actorName: null,
+      reason: null,
+      score: null,
+      origin: 'SYSTEM',
+    },
+    {
+      type: 'STAGE_CHANGED',
+      at: '2026-12-02T09:00:00Z',
+      fromStage: 'Speaking',
+      toStage: 'Technical Interview',
+      fromReviewStatus: 'AUTO_ADVANCED',
+      toReviewStatus: 'ADVANCED_BY_RECRUITER',
+      actorName: 'Ada Lovelace',
+      reason: null,
+      score: null,
+      origin: 'MANUAL',
+    },
+  ]);
   restoreScreen = wideScreen();
 });
 
@@ -345,6 +376,21 @@ describe('stage details', () => {
     expect(screen.queryByRole('button', { name: /^Move / })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Send .* to interview$/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: "View Sara Silva's application" })).toBeVisible();
+  });
+
+  it('opens a candidate’s stage history from their board card', async () => {
+    const user = userEvent.setup();
+    await renderAt('jobId=job-1&stage=screen');
+
+    await user.click(screen.getByRole('button', { name: 'View stage history for Sara Silva' }));
+
+    const panel = await screen.findByRole('dialog');
+    expect(await within(panel).findByText('Moved stage')).toBeVisible();
+    expect(within(panel).getByText(/· Manual/)).toBeVisible();
+    expect(within(panel).getByText(/· Ada Lovelace/)).toBeVisible();
+    expect(within(panel).getByText('Applied')).toBeVisible();
+    expect(applicants.history).toHaveBeenCalledWith('b', expect.any(AbortSignal));
+    expect(screen.getByText('Stage history — Sara Silva')).toBeVisible();
   });
 
   it('defines an interview round’s scorecard from its own page', async () => {

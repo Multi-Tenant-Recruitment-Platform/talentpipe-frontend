@@ -1118,6 +1118,9 @@ export interface ApplicantCriterionScore {
   mustHave: boolean | null;
 }
 
+/** Who or what caused a history line: platform/candidate, AI screening, or a company member. */
+export type HistoryOrigin = 'SYSTEM' | 'AUTOMATIC' | 'MANUAL';
+
 export interface ApplicantHistoryEntry {
   type: ApplicationEventType;
   at: string;
@@ -1130,6 +1133,8 @@ export interface ApplicantHistoryEntry {
   reason: string | null;
   /** The score, on a screening line. */
   score: number | null;
+  /** Who caused this line; absent on older servers (the UI infers it). */
+  origin?: HistoryOrigin;
 }
 
 /** One application in full (GET /applications/{id}/review). */
