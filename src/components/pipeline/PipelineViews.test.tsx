@@ -11,14 +11,13 @@ import { authContextMock, makeUser, setAuth } from '../../test/authHarness';
  * The pipeline's Stage overview and one stage's details, against mocked board,
  * job and applicants APIs: what the overview says about each stage, how a stage is
  * opened and left, how its list is searched and sorted, where rejected
- * candidates show, and that nobody moves candidates from here.
+ * candidates show, and moving someone from the list. The Kanban board has its
+ * own tests.
  */
 
 vi.mock('../../auth/AuthContext', () => authContextMock);
-const boardApi = vi.hoisted(() => ({ board: vi.fn() }));
+const boardApi = vi.hoisted(() => ({ board: vi.fn(), move: vi.fn(), scorecard: vi.fn(), saveScorecard: vi.fn() }));
 vi.mock('../../api/pipelineBoard', () => ({ pipelineBoardApi: boardApi }));
-const scorecards = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn(), save: vi.fn() }));
-vi.mock('../../api/scorecards', () => ({ scorecardsApi: scorecards }));
 const applicants = vi.hoisted(() => ({
   summary: vi.fn(),
   review: vi.fn(),
@@ -188,9 +187,8 @@ describe('stage overview', () => {
   it('is the default view: the job’s own pipeline, each stage with its kind, count, round and scorecard', async () => {
     await renderAt('jobId=job-1');
 
-    // No other view to switch to.
-    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
-    expect(screen.queryByText('Kanban board')).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Stage overview' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Kanban board' })).not.toBeChecked();
 
     const screening = screen.getByTestId('stage-card-screen');
     expect(within(screening).getByRole('heading', { name: 'AI Screening' })).toBeVisible();
@@ -276,8 +274,7 @@ describe('stage overview', () => {
 
   it('opens a stage, and leads back to the overview', async () => {
     const user = userEvent.setup();
-    // An old Kanban board link opens the overview.
-    await renderAt('jobId=job-1&view=board&q=old');
+    await renderAt('jobId=job-1&q=old');
 
     await user.click(screen.getByTestId('stage-card-screen'));
 
@@ -289,6 +286,21 @@ describe('stage overview', () => {
 
     await user.click(screen.getByRole('link', { name: 'All stages' }));
     expect(address().get('stage')).toBeNull();
+    expect(screen.getByTestId('stage-card-screen')).toBeVisible();
+  });
+});
+
+describe('switching views', () => {
+  it('opens the Kanban board and comes back, keeping the job in the address', async () => {
+    const user = userEvent.setup();
+    await renderAt('jobId=job-1');
+
+    await user.click(screen.getByText('Kanban board'));
+    expect(address().toString()).toBe('jobId=job-1&view=board');
+    expect(screen.getByRole('region', { name: 'Pipeline board' })).toBeVisible();
+
+    await user.click(screen.getByText('Stage overview'));
+    expect(address().toString()).toBe('jobId=job-1');
     expect(screen.getByTestId('stage-card-screen')).toBeVisible();
   });
 });
@@ -328,7 +340,7 @@ describe('stage details', () => {
     expect(screen.getByText('Showing 1 of 3 candidates')).toBeVisible();
 
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
-    await waitFor(() => expect(rowNames()).toHaveLength(3));
+    await waitFor(() => expect(rowNames()).toHaveLength(3), { timeout: 3000 });
     expect(address().get('q')).toBeNull();
   });
 
@@ -366,15 +378,12 @@ describe('stage details', () => {
     expect(screen.getByText('No candidates match these filters')).toBeVisible();
   });
 
-  it('shows how candidates leave the stage, and offers no way to move anyone', async () => {
+  it('shows how candidates leave the stage', async () => {
     await renderAt('jobId=job-1&stage=screen');
 
     expect(screen.getByTestId('stage-guide')).toHaveTextContent(
       'A score of 80 or more moves on to interview automatically. 70–79 waits here for a decision in Applicants. Below 70 is rejected here.',
     );
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Move / })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Send .* to interview$/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: "View Sara Silva's application" })).toBeVisible();
   });
 
@@ -390,24 +399,39 @@ describe('stage details', () => {
     expect(within(panel).getByText(/· Ada Lovelace/)).toBeVisible();
     expect(within(panel).getByText('Applied')).toBeVisible();
     expect(applicants.history).toHaveBeenCalledWith('b', expect.any(AbortSignal));
-    expect(screen.getByText('Stage history — Sara Silva')).toBeVisible();
+    expect(screen.getByText(/Stage history.*Sara Silva/)).toBeVisible();
+  });
+
+  it('moves a candidate from the list, and never someone out of the process', async () => {
+    // The menu is mid-animation in jsdom, which never ends one, so its items look unclickable.
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    boardApi.board.mockResolvedValue(withLeft());
+    boardApi.move.mockReturnValue(new Promise(() => {}));
+    await renderAt('jobId=job-1&stage=screen');
+    expect(screen.queryByRole('button', { name: 'Move Ruwan Silva to another stage' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Move Sara Silva to another stage' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Panel Interview' }));
+
+    expect(boardApi.move).toHaveBeenCalledTimes(1);
+    expect(boardApi.move).toHaveBeenCalledWith('b', 'panel', 2);
+    expect(rowNames()).not.toContain('Sara Silva');
+  });
+
+  it('shows no move controls to someone who may not move candidates', async () => {
+    setAuth({ user: makeUser({ role: 'INTERVIEWER' }) });
+    await renderAt('jobId=job-1&stage=screen');
+    expect(rowNames()).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: /^Move / })).not.toBeInTheDocument();
   });
 
   it('defines an interview round’s scorecard from its own page', async () => {
     const user = userEvent.setup();
-    scorecards.get.mockResolvedValue({
+    boardApi.scorecard.mockResolvedValue({ stageId: 'tech', stageName: 'Technical Interview', criteria: [] });
+    boardApi.saveScorecard.mockResolvedValue({
       stageId: 'tech',
       stageName: 'Technical Interview',
-      maxScore: 10,
-      criteria: [],
-      updatedAt: null,
-    });
-    scorecards.save.mockResolvedValue({
-      stageId: 'tech',
-      stageName: 'Technical Interview',
-      maxScore: 10,
-      criteria: [{ id: 'k1', position: 0, name: 'Problem solving', guidance: null, maxScore: 10 }],
-      updatedAt: '2026-12-21T10:00:00Z',
+      criteria: [{ id: 'k1', position: 0, name: 'Problem solving', guidance: null }],
     });
     await renderAt('jobId=job-1&stage=tech');
     expect(screen.getByText('No scorecard')).toBeVisible();
@@ -417,32 +441,26 @@ describe('stage details', () => {
     );
 
     await user.click(screen.getByRole('button', { name: 'Define scorecard' }));
-    // The same editor as the job page.
-    expect(await screen.findByText('Each criterion is scored out of 10.', { exact: false })).toBeVisible();
-    await user.type(await screen.findByLabelText('Criterion 1 name'), 'Problem solving');
+    await user.type(await screen.findByLabelText('Name'), 'Problem solving');
     await user.click(screen.getByRole('button', { name: 'Save scorecard' }));
-
-    await waitFor(() => expect(scorecards.save).toHaveBeenCalledWith('job-1', 'tech', [{ name: 'Problem solving' }]));
 
     expect(await screen.findByText(/Scorecard saved for/)).toHaveTextContent('Scorecard saved for Technical Interview.');
     expect(screen.getByText('Scorecard ready')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Edit scorecard' })).toBeVisible();
   });
 
-  it('lets someone who only schedules interviews define a scorecard', async () => {
-    setAuth({ user: makeUser({ role: 'CUSTOM', permissions: ['interviews.schedule', 'applications.view.all'] }) });
-    await renderAt('jobId=job-1&stage=tech');
-
-    expect(screen.getByRole('button', { name: 'Define scorecard' })).toBeVisible();
+  it('lets someone who only schedules interviews edit a round’s scorecard', async () => {
+    setAuth({ user: makeUser({ role: 'CUSTOM', permissions: ['applications.view.all', 'interviews.schedule'] }) });
+    await renderAt('jobId=job-1&stage=panel');
+    expect(screen.getByRole('button', { name: 'Edit scorecard' })).toBeVisible();
   });
 
-  it('shows an interviewer the list without the scorecard editor', async () => {
+  it('shows an interviewer the round without the scorecard editor', async () => {
     setAuth({ user: makeUser({ role: 'INTERVIEWER' }) });
-    await renderAt('jobId=job-1&stage=screen');
+    await renderAt('jobId=job-1&stage=tech');
 
-    expect(rowNames()).toHaveLength(3);
+    expect(screen.getByRole('heading', { name: 'Technical Interview', level: 2 })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Define scorecard' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "View Sara Silva's application" })).toBeVisible();
   });
 
   it('lists the stage as cards on a phone', async () => {

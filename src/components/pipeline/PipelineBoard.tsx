@@ -1,21 +1,25 @@
 import {
   ApartmentOutlined,
+  AppstoreOutlined,
   ArrowLeftOutlined,
   EyeInvisibleOutlined,
   InfoCircleOutlined,
+  ProjectOutlined,
   ReloadOutlined,
   TeamOutlined,
 } from '@ant-design/icons';
-import { Skeleton } from 'antd';
+import { Radio, Skeleton } from 'antd';
 import { useCallback, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { BoardCard, PipelineBoard as PipelineBoardData } from '../../api/types';
 import { useCan } from '../../auth/useCan';
 import {
   activeCards,
+  boardParams,
   cardsByStage,
   filterStageCards,
   inactiveByStage,
+  inactiveCards,
   overviewParams,
   parsePipelineView,
   parseStageQuery,
@@ -25,14 +29,16 @@ import {
   type StageQuery,
 } from '../../dashboard/pipelineBoard';
 import { useJobPipeline } from '../../dashboard/useJobPipeline';
+import { usePipelineActions } from '../../dashboard/usePipelineActions';
 import { usePipelineBoard } from '../../dashboard/usePipelineBoard';
 import { ApplicantReviewDrawer } from '../applicants/ApplicantReviewDrawer';
 import { StageHistoryDrawer } from '../applicants/StageHistoryDrawer';
 import { EmptyState } from '../dashboard/EmptyState';
 import { ErrorState } from '../dashboard/ErrorState';
-import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
-import { ScorecardEditor } from '../scorecards/ScorecardEditor';
+import { KanbanView } from './KanbanView';
+import { PipelineNotices } from './PipelineNotices';
+import { ScorecardDrawer } from './ScorecardDrawer';
 import { StageDetails } from './StageDetails';
 import { StageOverview } from './StageOverview';
 
@@ -62,36 +68,38 @@ function PipelineSkeleton() {
 }
 
 /**
- * A vacancy's live pipeline, in two views that share one set of data: the
+ * A vacancy's live pipeline, in three views that share one set of data: the
  * **Stage overview** (the default — the job's own pipeline as a flow of its
- * stages) and one **stage's details** (its candidates in a list to search,
- * filter and sort, then those who stopped there). Used on the Pipeline page
- * and on a vacancy's Pipeline tab.
+ * stages), one **stage's details** (its candidates in a list to search, filter
+ * and sort, then those who stopped there), and the **Kanban board** (a column
+ * per stage, with drag and drop). Used on the Pipeline page and on a vacancy's
+ * Pipeline tab.
  *
- * <p>Which stage and the list's search, filter and sort all live in the
- * address (`?stage=`, `?q=`, `?review=`, `?sort=`), so a
+ * <p>Which view, which stage and the list's search, filter and sort all live in
+ * the address (`?view=board`, `?stage=`, `?q=`, `?review=`, `?sort=`), so a
  * reload or a shared link shows the same thing and Back steps out of a stage.
  * Clicking a candidate opens their application over it (`?applicant=`).</p>
  *
- * <p>It shows, it doesn't move: the server places candidates by their
- * screening score, and a manual-review decision is taken in the application
- * (View), as on the Applicants page. Interview rounds can have their
- * scorecard defined from their stage.</p>
+ * <p>Someone who may move candidates (`pipeline.manage`) drags them on the
+ * board, or uses "Move to" there and in a stage's list; everyone else sees no
+ * move controls. A move shows at once and goes back if the server refuses. A
+ * move into an interview round with no scorecard is refused with a way to
+ * define the scorecard right here, then to move again.</p>
  */
 export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; jobTitle?: string }>) {
   const allow = useCan();
-  // Whoever manages vacancies or schedules interviews may define a round's scorecard.
-  const canDefineScorecard = allow('scorecards.manage');
-  const canEditVacancy = allow('jobs.manage');
+  const canMove = allow('pipeline.manage');
+  const canDefineScorecard = allow('scorecards.edit');
   const canOpenApplicants = allow('jobs.view');
   const [params, setParams] = useSearchParams();
   const view = parsePipelineView(params);
   const query = useMemo(() => parseStageQuery(params), [params]);
-  const { state, scorecardSaved, refresh, retry } = usePipelineBoard(jobId);
+  const { state, pending, move, setDragging, scorecardSaved, refresh, retry } = usePipelineBoard(jobId);
   const pipeline = useJobPipeline(jobId);
   const board = state.status === 'ready' ? state.board : null;
-  const [editing, setEditing] = useState<{ stageId: string; stageName: string } | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
+  const actions = usePipelineActions({ board, move, scorecardSaved });
+  const { editing } = actions;
+  const [showInactive, setShowInactive] = useState(false);
   const [historyFor, setHistoryFor] = useState<BoardCard | null>(null);
   // When "days in stage" is counted to. Fixed while the page is open, so a list doesn't reorder on its own.
   const [now] = useState(() => Date.now());
@@ -143,7 +151,7 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
         title="This vacancy has no pipeline stages"
         description="Candidates are placed on a pipeline once the vacancy runs on a hiring pipeline."
         action={
-          canEditVacancy ? (
+          allow('jobs.manage') ? (
             <Link to={`/dashboard/jobs/${encodeURIComponent(jobId)}/edit`}>Edit the vacancy</Link>
           ) : undefined
         }
@@ -152,11 +160,28 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
   }
 
   const openId = params.get(APPLICANT_PARAM);
-  const drawerCards = view.kind === 'stage' ? shown : activeCards(data);
+  // What Previous and Next walk in the applicant panel: the cards as shown.
+  const boardCards = view.kind === 'board' && showInactive ? [...activeCards(data), ...inactiveCards(data)] : activeCards(data);
+  const drawerCards = view.kind === 'stage' ? shown : boardCards;
+  const onMove = (card: BoardCard, toStageId: string) => void actions.moveCard(card, toStageId);
   const unknownStage = view.kind === 'stage' && !data.stages.some((stage) => stage.id === view.stageId);
 
   let body;
-  if (unknownStage) {
+  if (view.kind === 'board') {
+    body = (
+      <KanbanView
+        board={data}
+        canMove={canMove}
+        pending={pending}
+        showInactive={showInactive}
+        onShowInactiveChange={setShowInactive}
+        onMove={onMove}
+        onHistory={setHistoryFor}
+        onOpen={openApplicant}
+        onDragging={setDragging}
+      />
+    );
+  } else if (unknownStage) {
     body = (
       <EmptyState
         icon={ApartmentOutlined}
@@ -185,12 +210,10 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
         canDefineScorecard={canDefineScorecard}
         canOpenApplicants={canOpenApplicants}
         pipeline={pipeline}
-        onDefineScorecard={(stage) => {
-          setSaved(null);
-          setEditing({ stageId: stage.id, stageName: stage.name });
-        }}
+        onDefineScorecard={(stage) => actions.defineScorecard(stage.id)}
         onHistory={setHistoryFor}
         onOpen={openApplicant}
+        controls={{ stages: data.stages, canMove, pending, onMove }}
       />
     );
   } else {
@@ -200,11 +223,34 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <p className="m-0 flex max-w-prose items-start gap-1.5 text-caption text-slate-500">
-          <InfoCircleOutlined aria-hidden className="mt-0.5 text-slate-400" />
-          Candidates move through the stages on their screening score and interview results. Open an application to decide
-          on someone waiting for review.
-        </p>
+        <fieldset className="m-0 min-w-0 border-0 p-0">
+          <legend className="sr-only">Pipeline view</legend>
+          <Radio.Group
+            value={view.kind === 'board' ? 'board' : 'overview'}
+            onChange={(e) => setParams(e.target.value === 'board' ? boardParams(params) : overviewParams(params))}
+            optionType="button"
+            options={[
+              {
+                value: 'overview',
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <AppstoreOutlined aria-hidden />
+                    Stage overview
+                  </span>
+                ),
+              },
+              {
+                value: 'board',
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <ProjectOutlined aria-hidden />
+                    Kanban board
+                  </span>
+                ),
+              },
+            ]}
+          />
+        </fieldset>
         <div className="flex flex-wrap items-center gap-3">
           {data.blind && (
             <span className="inline-flex items-center gap-1.5 rounded-pill bg-highlight-bg px-2.5 py-0.5 text-caption font-medium text-highlight-text">
@@ -218,27 +264,35 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
         </div>
       </div>
 
-      {saved && (
-        <Alert tone="success" role="status" className="mb-4" onDismiss={() => setSaved(null)}>
-          Scorecard saved for <strong>{saved}</strong>.
-        </Alert>
-      )}
+      <p className="m-0 mb-4 flex max-w-prose items-start gap-1.5 text-caption text-slate-500">
+        <InfoCircleOutlined aria-hidden className="mt-0.5 text-slate-400" />
+        {canMove
+          ? 'Candidates move on by their screening score. You can also move them yourself: drag a card on the Kanban board, or use Move to.'
+          : 'You can view this pipeline. Moving candidates needs permission to manage applicants.'}
+      </p>
+
+      <PipelineNotices actions={actions} canDefineScorecard={canDefineScorecard} />
 
       {body}
 
       {editing && (
-        <ScorecardEditor
+        <ScorecardDrawer
           key={editing.stageId}
           open
           jobId={jobId}
           stageId={editing.stageId}
           stageName={editing.stageName}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
-            scorecardSaved(editing.stageId);
-            setSaved(editing.stageName);
-            setEditing(null);
-          }}
+          onClose={actions.closeScorecard}
+          onSaved={() => actions.onScorecardSaved(editing.stageId)}
+        />
+      )}
+
+      {historyFor && (
+        <StageHistoryDrawer
+          applicationId={historyFor.applicationId}
+          candidateName={historyFor.candidateName}
+          open
+          onClose={() => setHistoryFor(null)}
         />
       )}
 
@@ -253,15 +307,13 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
           }}
           onClose={closeApplicant}
           onChanged={refresh}
-        />
-      )}
-
-      {historyFor && (
-        <StageHistoryDrawer
-          applicationId={historyFor.applicationId}
-          candidateName={historyFor.candidateName}
-          open
-          onClose={() => setHistoryFor(null)}
+          onScorecardRequired={(applicationId, stageId) => {
+            // "Send to interview" goes to the first round. The way to define its scorecard is on the page behind.
+            const card = data.cards.find((c) => c.applicationId === applicationId);
+            const round = stageId ?? data.stages.find((stage) => stage.type === 'INTERVIEW')?.id;
+            closeApplicant();
+            if (card && round) actions.block(card, round);
+          }}
         />
       )}
     </div>

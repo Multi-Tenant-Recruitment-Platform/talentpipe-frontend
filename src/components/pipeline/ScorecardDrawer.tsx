@@ -3,41 +3,35 @@ import { Drawer, Form, Input, Skeleton } from 'antd';
 import { useEffect, useState } from 'react';
 import { apiErrorMessage } from '../../api/client';
 import { apiFieldErrors } from '../../api/errors';
-import { scorecardsApi } from '../../api/scorecards';
+import { pipelineBoardApi } from '../../api/pipelineBoard';
 import type { Scorecard } from '../../api/types';
-import {
-  EMPTY_CRITERION,
-  GUIDANCE_MAX,
-  MAX_CRITERIA,
-  NAME_MAX,
-  SCORE_OUT_OF,
-  repeatedNameIndexes,
-  toCriteriaRequest,
-  type CriterionDraft,
-} from '../../dashboard/scorecards';
 import { ErrorState } from '../dashboard/ErrorState';
 import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
 
-interface FormValues {
-  criteria: CriterionDraft[];
+/** The server's limits for a scorecard: up to 20 criteria, each scored out of 10. */
+export const MAX_CRITERIA = 20;
+export const MAX_SCORE = 10;
+const NAME_MAX = 80;
+const GUIDANCE_MAX = 300;
+
+interface CriterionField {
+  name: string;
+  guidance?: string;
 }
 
-/** `criteria[2].name` → row 2's `name`, so a server refusal lands on the row it is about. */
-const ROW_FIELD = /^criteria\[(\d+)]\.(name|guidance)$/;
-
-type Loaded = { status: 'loading' } | { status: 'failed'; message: string } | { status: 'ready'; rows: CriterionDraft[] };
+const EMPTY: CriterionField = { name: '', guidance: '' };
 
 /**
- * The one scorecard editor (S8-FS1.2), used by the job page and the pipeline
- * board alike: the criteria an interview round's interviewers rate each
- * candidate on, each out of {@link SCORE_OUT_OF}. Criteria can be added,
- * edited, removed and reordered; a scorecard holds 1 to {@link MAX_CRITERIA},
- * with different names. Cancel closes without saving anything.
+ * Defines an interview round's scorecard: the criteria its interviewers rate
+ * each candidate on (1 to {@link MAX_CRITERIA}). Opens over the board, so a
+ * recruiter whose move was refused for want of one fixes it without leaving.
  *
- * <p>Mount it per round (key it by stage), so no earlier round's rows linger.</p>
+ * <p>Saving replaces the whole scorecard, so nothing can be written until the
+ * one the round has now is loaded: a failed load shows an error with a retry,
+ * never a blank form that would overwrite it.</p>
  */
-export function ScorecardEditor({
+export function ScorecardDrawer({
   open,
   jobId,
   stageId,
@@ -52,83 +46,74 @@ export function ScorecardEditor({
   onClose: () => void;
   onSaved: (scorecard: Scorecard) => void;
 }>) {
-  const [form] = Form.useForm<FormValues>();
-  const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' });
+  const [form] = Form.useForm<{ criteria: CriterionField[] }>();
+  const [initial, setInitial] = useState<CriterionField[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Starts from what the round already has. A failed read offers a retry rather
-  // than an empty form, which would quietly overwrite the real scorecard.
+  // Starts from what the round already has, if anything. Mounted once per round
+  // (the board keys it by stage), so there is no earlier round's state to clear.
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
-    scorecardsApi
-      .get(jobId, stageId, controller.signal)
+    pipelineBoardApi
+      .scorecard(jobId, stageId, controller.signal)
       .then((scorecard) => {
-        setLoaded({
-          status: 'ready',
-          rows:
-            scorecard.criteria.length > 0
-              ? scorecard.criteria.map((criterion) => ({ name: criterion.name, guidance: criterion.guidance ?? '' }))
-              : [{ ...EMPTY_CRITERION }],
-        });
+        setInitial(
+          scorecard.criteria.length > 0
+            ? scorecard.criteria.map((criterion) => ({ name: criterion.name, guidance: criterion.guidance ?? '' }))
+            : [EMPTY],
+        );
       })
       .catch((err: unknown) => {
-        if (!controller.signal.aborted) {
-          setLoaded({ status: 'failed', message: apiErrorMessage(err, "We couldn't load this scorecard.") });
-        }
+        if (controller.signal.aborted) return;
+        setLoadError(apiErrorMessage(err, "We couldn't reach the server. Check your connection and try again."));
       });
     return () => controller.abort();
   }, [open, jobId, stageId, attempt]);
 
-  async function save(values: FormValues) {
+  function retryLoad() {
+    setLoadError(null);
+    setAttempt((n) => n + 1);
+  }
+
+  async function save(values: { criteria: CriterionField[] }) {
     setSaving(true);
     setError(null);
     try {
-      onSaved(await scorecardsApi.save(jobId, stageId, toCriteriaRequest(values.criteria)));
+      const saved = await pipelineBoardApi.saveScorecard(
+        jobId,
+        stageId,
+        values.criteria.map((criterion) => ({
+          name: criterion.name.trim(),
+          ...(criterion.guidance?.trim() ? { guidance: criterion.guidance.trim() } : {}),
+        })),
+      );
+      onSaved(saved);
     } catch (err: unknown) {
-      const unplaced: string[] = [];
-      for (const { field, message } of apiFieldErrors(err)) {
-        const row = ROW_FIELD.exec(field);
-        if (row) {
-          const part = row[2] === 'guidance' ? 'guidance' : 'name';
-          form.setFields([{ name: ['criteria', Number(row[1]), part], errors: [message] }]);
-        } else {
-          unplaced.push(message);
-        }
-      }
-      const placedAll = unplaced.length === 0 && apiFieldErrors(err).length > 0;
-      setError(placedAll ? null : unplaced[0] ?? apiErrorMessage(err, "The scorecard couldn't be saved. Try again."));
+      const fieldMessage = apiFieldErrors(err)[0]?.message;
+      setError(fieldMessage ?? apiErrorMessage(err, "The scorecard couldn't be saved. Try again."));
     } finally {
       setSaving(false);
     }
   }
 
-  /** A name changed: rows already showing an error check again, so fixing one repeat clears the other. */
-  function revalidateNames() {
-    const rows = (form.getFieldValue('criteria') as CriterionDraft[] | undefined) ?? [];
-    const touched = rows
-      .map((_, index): ['criteria', number, 'name'] => ['criteria', index, 'name'])
-      .filter((path) => form.isFieldTouched(path));
-    if (touched.length > 0) void form.validateFields(touched).catch(() => undefined);
-  }
-
-  const titleId = 'scorecard-editor-title';
-  const ready = loaded.status === 'ready';
+  const titleId = 'scorecard-drawer-title';
 
   return (
     <Drawer
       open={open}
       onClose={onClose}
       destroyOnHidden
-      size={520}
-      title={<span id={titleId}>Interview scorecard</span>}
+      size={480}
+      title={<span id={titleId}>Define Interview Scorecard</span>}
       aria-labelledby={titleId}
       footer={
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" loading={saving} disabled={!ready} onClick={() => form.submit()}>
+          <Button variant="primary" loading={saving} disabled={initial === null} onClick={() => form.submit()}>
             Save scorecard
           </Button>
         </div>
@@ -136,8 +121,8 @@ export function ScorecardEditor({
     >
       <p className="m-0 mb-1 text-small font-semibold text-slate-900">{stageName}</p>
       <p className="m-0 mb-5 text-small text-slate-600">
-        List what interviewers rate each candidate on in this round. Each criterion is scored out of {SCORE_OUT_OF}.
-        Candidates can move into the round once its scorecard is saved.
+        List what interviewers rate each candidate on in this round. Each criterion is scored out of {MAX_SCORE}.
+        Candidates can move into the round once it has at least one criterion.
       </p>
 
       {error && (
@@ -146,40 +131,28 @@ export function ScorecardEditor({
         </Alert>
       )}
 
-      {loaded.status === 'loading' && <Skeleton active paragraph={{ rows: 4 }} />}
-
-      {loaded.status === 'failed' && (
-        <ErrorState
-          title="We couldn't load this scorecard"
-          description={loaded.message}
-          onRetry={() => {
-            setLoaded({ status: 'loading' });
-            setAttempt((value) => value + 1);
-          }}
-        />
+      {loadError !== null && (
+        <div role="alert">
+          <ErrorState title="We couldn't load this scorecard" description={loadError} onRetry={retryLoad} />
+        </div>
       )}
-
-      {loaded.status === 'ready' && (
+      {initial === null && loadError === null && <Skeleton active paragraph={{ rows: 4 }} />}
+      {initial !== null && (
         <Form
           form={form}
           layout="vertical"
           requiredMark={false}
-          initialValues={{ criteria: loaded.rows }}
+          initialValues={{ criteria: initial }}
           onFinish={(values) => void save(values)}
-          onValuesChange={(changed: Partial<FormValues>) => {
-            if (changed.criteria) revalidateNames();
-          }}
         >
           <Form.List name="criteria">
             {(fields, { add, remove, move }) => (
               <>
-                <ol className="m-0 flex list-none flex-col gap-3 p-0" aria-label="Criteria">
+                <ol className="m-0 flex list-none flex-col gap-3 p-0">
                   {fields.map((field, index) => (
                     <li key={field.key} className="rounded-lg border border-solid border-slate-200 p-3">
                       <div className="mb-2 flex items-center justify-between">
-                        <span className="text-caption font-semibold text-slate-500">
-                          Criterion {index + 1} · out of {SCORE_OUT_OF}
-                        </span>
+                        <span className="text-caption font-semibold text-slate-500">Criterion {index + 1}</span>
                         <span className="flex gap-0.5">
                           <Button
                             variant="ghost"
@@ -206,7 +179,6 @@ export function ScorecardEditor({
                             size="sm"
                             icon={<DeleteOutlined aria-hidden />}
                             aria-label={`Remove criterion ${index + 1}`}
-                            // A scorecard is never empty: the last criterion stays.
                             disabled={fields.length === 1}
                             onClick={() => remove(field.name)}
                           >
@@ -216,15 +188,17 @@ export function ScorecardEditor({
                       </div>
                       <Form.Item
                         name={[field.name, 'name']}
-                        label={`Criterion ${index + 1} name`}
+                        label="Name"
                         className="mb-3"
                         rules={[
                           { required: true, whitespace: true, message: 'Give this criterion a name.' },
                           { max: NAME_MAX, message: `Keep it to ${NAME_MAX} characters.` },
                           {
-                            validator: () => {
-                              const rows = (form.getFieldValue('criteria') as CriterionDraft[] | undefined) ?? [];
-                              return repeatedNameIndexes(rows).includes(index)
+                            validator: (_, value: string | undefined) => {
+                              const all = (form.getFieldValue('criteria') as CriterionField[] | undefined) ?? [];
+                              const key = value?.trim().toLowerCase();
+                              const repeats = key && all.filter((c) => c?.name?.trim().toLowerCase() === key).length > 1;
+                              return repeats
                                 ? Promise.reject(new Error('Each criterion needs a different name.'))
                                 : Promise.resolve();
                             },
@@ -252,11 +226,11 @@ export function ScorecardEditor({
                   <Button
                     icon={<PlusOutlined aria-hidden />}
                     disabled={fields.length >= MAX_CRITERIA}
-                    onClick={() => add({ ...EMPTY_CRITERION })}
+                    onClick={() => add({ ...EMPTY })}
                   >
                     Add criterion
                   </Button>
-                  <span className="text-caption text-slate-500" aria-live="polite">
+                  <span className="text-caption text-slate-500">
                     {fields.length} of {MAX_CRITERIA}
                   </span>
                 </div>

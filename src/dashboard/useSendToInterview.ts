@@ -4,7 +4,6 @@ import { applicantsApi } from '../api/applicants';
 import { apiErrorMessage } from '../api/client';
 import { apiErrorCode, apiErrorDetails } from '../api/errors';
 import type { ApplicantReview, ScorecardRequiredDetails } from '../api/types';
-import { SCORECARD_REQUIRED_MESSAGE } from './scorecards';
 
 /** Who is being sent on, as the confirmation names them. */
 export interface SendTarget {
@@ -24,13 +23,13 @@ export interface SendTarget {
  * 409 means someone else decided first: the dialog closes and `onStale` shows
  * what is true now rather than retrying blindly. A refusal because the first
  * interview round has no scorecard goes to `onScorecardRequired` when the
- * caller can offer to define one, and otherwise stays in the dialog in the
- * agreed words; any other failure stays in the dialog for another try.</p>
+ * caller can offer to define one; any other failure stays in the dialog for
+ * another try.</p>
  */
 export function useSendToInterview(handlers: {
   onSent: (review: ApplicantReview, target: SendTarget) => void;
   onStale: (target: SendTarget) => void;
-  onScorecardRequired?: (details: Partial<ScorecardRequiredDetails>, target: SendTarget, message: string) => void;
+  onScorecardRequired?: (details: Partial<ScorecardRequiredDetails>, target: SendTarget) => void;
 }) {
   const [target, setTarget] = useState<SendTarget | null>(null);
   const [sending, setSending] = useState(false);
@@ -58,14 +57,9 @@ export function useSendToInterview(handlers: {
       if (status === 409) {
         setTarget(null);
         handlers.onStale(target);
-      } else if (apiErrorCode(err) === 'SCORECARD_REQUIRED') {
-        const message = apiErrorMessage(err, SCORECARD_REQUIRED_MESSAGE);
-        if (handlers.onScorecardRequired) {
-          setTarget(null);
-          handlers.onScorecardRequired(apiErrorDetails<Partial<ScorecardRequiredDetails>>(err) ?? {}, target, message);
-        } else {
-          setError(message);
-        }
+      } else if (apiErrorCode(err) === 'SCORECARD_REQUIRED' && handlers.onScorecardRequired) {
+        setTarget(null);
+        handlers.onScorecardRequired(apiErrorDetails<Partial<ScorecardRequiredDetails>>(err) ?? {}, target);
       } else if (status === 403) {
         setError('Your role no longer allows moving applicants. Sign out and back in if you think this is wrong.');
       } else {

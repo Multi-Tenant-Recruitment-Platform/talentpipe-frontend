@@ -50,7 +50,7 @@ export const PERMISSIONS = [
   'templates.view', // GET /pipeline-templates — read the reusable hiring pipelines
   'templates.manage', // create, edit and archive pipeline templates
   'interviews.viewAll', // the company's interview schedule, everyone's interviews
-  'scorecards.manage', // PUT /jobs/{id}/stages/{stageId}/scorecard — define an interview round's scorecard
+  'scorecards.edit', // PUT /jobs/{id}/stages/{stageId}/scorecard — an interview round's scorecard
   'applications.viewOwn',
   'profile.manageOwn', // a candidate's own My profile page
 ] as const;
@@ -84,11 +84,11 @@ const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     'pipeline.view',
     'pipeline.manage',
     'interviews.viewAll',
+    'scorecards.edit',
     'jobs.view',
     'jobs.viewAll',
     'jobs.manage',
     'jobs.publish',
-    'scorecards.manage',
     'templates.view',
     'templates.manage',
     'settings.view',
@@ -105,11 +105,11 @@ const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     'pipeline.view',
     'pipeline.manage',
     'interviews.viewAll',
+    'scorecards.edit',
     'jobs.view',
     'jobs.viewAll',
     'jobs.manage',
     'jobs.publish',
-    'scorecards.manage',
     'templates.view',
   ]),
   // Servers older than company roles refused GET /jobs to interviewers, so the
@@ -133,17 +133,16 @@ const FROM_BACKEND_KEY: Record<string, readonly Permission[]> = {
   'settings.edit': ['settings.view', 'settings.edit', 'billing.view'],
   'jobs.view.all': ['jobs.viewAll'],
   // A vacancy is created from a template, so whoever creates vacancies reads
-  // them (GET /pipeline-templates allows jobs.manage).
-  // Scorecards are part of setting a vacancy up, and of running its interviews:
-  // the server lets either jobs.manage or interviews.schedule change them.
-  'jobs.manage': ['jobs.manage', 'templates.view', 'scorecards.manage'],
+  // them (GET /pipeline-templates allows jobs.manage). They may also set up the
+  // scorecards of its interview rounds, as may whoever schedules interviews.
+  'jobs.manage': ['jobs.manage', 'templates.view', 'scorecards.edit'],
   'jobs.publish': ['jobs.publish'],
   'pipeline.templates.manage': ['templates.view', 'templates.manage'],
   // The pipeline page shows every applicant's progress, so it needs the
   // permission that sees every applicant.
   'applications.view.all': ['pipeline.view'],
   'applications.manage': ['pipeline.manage'],
-  'interviews.schedule': ['interviews.viewAll', 'scorecards.manage'],
+  'interviews.schedule': ['interviews.viewAll', 'scorecards.edit'],
 };
 
 /**

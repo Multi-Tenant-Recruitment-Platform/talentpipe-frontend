@@ -28,9 +28,6 @@ vi.mock('../../api/applicants', () => ({ applicantsApi: applicants }));
 const jobs = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../../api/jobs', () => ({ jobsApi: jobs }));
 
-const scorecards = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn(), save: vi.fn() }));
-vi.mock('../../api/scorecards', () => ({ scorecardsApi: scorecards }));
-
 function row(id: string, name: string, score: number, reviewStatus: ApplicantRow['reviewStatus']): ApplicantRow {
   return {
     applicationId: id,
@@ -308,58 +305,6 @@ describe('sending to interview', () => {
 
     expect(await screen.findByText(/Someone else updated this applicant/)).toBeInTheDocument();
     await waitFor(() => expect(applicants.review).toHaveBeenCalledTimes(2));
-  });
-
-  const SCORECARD_REQUIRED =
-    'The scorecard for this interview has not been defined yet; please define it before advancing candidates to the interview stage.';
-  const scorecardRequired = () =>
-    new AxiosError('refused', '422', undefined, undefined, {
-      status: 422,
-      data: { code: 'SCORECARD_REQUIRED', message: SCORECARD_REQUIRED, details: { stageId: 's-2' } },
-    } as AxiosResponse);
-
-  async function sendAndBeRefused() {
-    applicants.review.mockResolvedValue(manualReview());
-    applicants.advanceToInterview = vi.fn().mockRejectedValue(scorecardRequired());
-    renderAt('/dashboard/applicants/v-1/a-1');
-    const panel = await screen.findByRole('dialog', {}, { timeout: 5000 });
-    await within(panel).findByRole('heading', { name: 'Ashan Gunasekara' });
-
-    fireEvent.click(within(panel).getByRole('button', { name: /Send to interview/ }));
-    const confirm = await screen.findByRole('alertdialog', { name: 'Send to the interview stage?' });
-    fireEvent.click(within(confirm).getByRole('button', { name: 'Send to interview' }));
-    return panel;
-  }
-
-  it('is refused with the agreed message while the interview round has no scorecard, which can be defined there', async () => {
-    scorecards.get.mockResolvedValue({ stageId: 's-2', stageName: 'Technical interview', maxScore: 10, criteria: [], updatedAt: null });
-    scorecards.save.mockResolvedValue({
-      stageId: 's-2',
-      stageName: 'Technical interview',
-      maxScore: 10,
-      criteria: [{ id: 'c1', position: 0, name: 'Problem solving', guidance: null, maxScore: 10 }],
-      updatedAt: '2026-12-21T10:00:00Z',
-    });
-    const panel = await sendAndBeRefused();
-
-    expect(await within(panel).findByText(SCORECARD_REQUIRED)).toBeInTheDocument();
-    fireEvent.click(within(panel).getByRole('button', { name: 'Define scorecard for Technical interview' }));
-    fireEvent.change(await screen.findByLabelText('Criterion 1 name'), { target: { value: 'Problem solving' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save scorecard' }));
-
-    await waitFor(() => expect(scorecards.save).toHaveBeenCalledWith('v-1', 's-2', [{ name: 'Problem solving' }]));
-    expect(
-      await within(panel).findByText('Scorecard saved for Technical interview. You can now send Ashan Gunasekara to interview.'),
-    ).toBeInTheDocument();
-    expect(within(panel).queryByText(SCORECARD_REQUIRED)).not.toBeInTheDocument();
-  });
-
-  it('only tells someone who may not define scorecards why it was refused', async () => {
-    setAuth({ user: makeUser({ role: 'CUSTOM', permissions: ['applications.manage', 'applications.view.all'] }) });
-    const panel = await sendAndBeRefused();
-
-    expect(await within(panel).findByText(SCORECARD_REQUIRED)).toBeInTheDocument();
-    expect(within(panel).queryByRole('button', { name: /Define scorecard/ })).not.toBeInTheDocument();
   });
 });
 

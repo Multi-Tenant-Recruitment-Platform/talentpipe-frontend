@@ -82,9 +82,8 @@ const EXPECTED: Record<Permission, Record<Role, boolean>> = {
   },
   // The company's interview schedule: whoever organises interviews.
   'interviews.viewAll': { COMPANY_ADMIN: true, HR_MANAGER: true, INTERVIEWER: false, CANDIDATE: false },
-  // Interview scorecards are defined by whoever sets vacancies up or schedules
-  // their interviews; interviewers only fill them in.
-  'scorecards.manage': { COMPANY_ADMIN: true, HR_MANAGER: true, INTERVIEWER: false, CANDIDATE: false },
+  // What interviewers rate candidates on: whoever manages vacancies or schedules interviews.
+  'scorecards.edit': { COMPANY_ADMIN: true, HR_MANAGER: true, INTERVIEWER: false, CANDIDATE: false },
   'applications.viewOwn': {
     COMPANY_ADMIN: false,
     HR_MANAGER: false,
@@ -138,6 +137,12 @@ describe('a company member with a permission list', () => {
     expect(can(recruiter, 'jobs.publish')).toBe(true);
   });
 
+  it('lets whoever manages vacancies or schedules interviews edit scorecards', () => {
+    expect(can(member('CUSTOM', ['interviews.schedule']), 'scorecards.edit')).toBe(true);
+    expect(can(member('CUSTOM', ['jobs.manage']), 'scorecards.edit')).toBe(true);
+    expect(can(member('CUSTOM', ['interviews.conduct', 'applications.manage']), 'scorecards.edit')).toBe(false);
+  });
+
   it('opens pipeline templates by permission, as the backend now checks them', () => {
     const templateEditor = member('CUSTOM', ['pipeline.templates.manage']);
     const vacancyCreator = member('CUSTOM', ['jobs.manage']);
@@ -174,14 +179,6 @@ describe('a company member with a permission list', () => {
     expect(can(member('CUSTOM', ['applications.manage']), 'pipeline.view')).toBe(false);
   });
 
-  it('lets whoever manages vacancies or schedules interviews define scorecards, as the server does', () => {
-    const member = (permissions: string[]) => ({ role: 'CUSTOM', permissions, tenantId: 't-1' });
-    expect(can(member(['jobs.manage']), 'scorecards.manage')).toBe(true);
-    expect(can(member(['interviews.schedule']), 'scorecards.manage')).toBe(true);
-    expect(can(member(['interviews.conduct']), 'scorecards.manage')).toBe(false);
-    expect(can(member(['applications.manage', 'jobs.publish']), 'scorecards.manage')).toBe(false);
-  });
-
   it('ignores a permission key it does not know', () => {
     expect([...permissionsFor(member('CUSTOM', ['reports.export']))].sort()).toEqual(
       [...permissionsFor(member('CUSTOM', []))].sort(),
@@ -212,15 +209,15 @@ describe("the demo workspace's members, as /auth/me sends them", () => {
     [
       'Recruiter',
       DEMO_RECRUITER,
-      [...BASE, 'interviews.viewAll', 'jobs.manage', 'jobs.publish', 'jobs.viewAll', 'pipeline.manage', 'pipeline.view', 'scorecards.manage', 'templates.view'],
+      [...BASE, 'interviews.viewAll', 'jobs.manage', 'jobs.publish', 'jobs.viewAll', 'pipeline.manage', 'pipeline.view', 'scorecards.edit', 'templates.view'],
     ],
     ['Interviewer', DEMO_INTERVIEWER, BASE],
     [
       'Hiring Coordinator',
       DEMO_COORDINATOR,
-      [...BASE, 'interviews.viewAll', 'pipeline.view', 'roles.view', 'scorecards.manage', 'team.invite', 'team.invite.manage', 'team.view'],
+      [...BASE, 'interviews.viewAll', 'pipeline.view', 'roles.view', 'scorecards.edit', 'team.invite', 'team.invite.manage', 'team.view'],
     ],
-    ['Junior Recruiter', DEMO_JUNIOR_RECRUITER, [...BASE, 'jobs.manage', 'pipeline.manage', 'scorecards.manage', 'templates.view']],
+    ['Junior Recruiter', DEMO_JUNIOR_RECRUITER, [...BASE, 'jobs.manage', 'pipeline.manage', 'scorecards.edit', 'templates.view']],
   ])('%s gets exactly its screens', (_name, user, expected) => {
     expect([...permissionsFor(user)].sort()).toEqual([...expected].sort());
   });
