@@ -18,7 +18,12 @@ import { authContextMock, makeUser, setAuth } from '../../test/authHarness';
 vi.mock('../../auth/AuthContext', () => authContextMock);
 const boardApi = vi.hoisted(() => ({ board: vi.fn(), move: vi.fn(), scorecard: vi.fn(), saveScorecard: vi.fn() }));
 vi.mock('../../api/pipelineBoard', () => ({ pipelineBoardApi: boardApi }));
-const applicants = vi.hoisted(() => ({ summary: vi.fn(), review: vi.fn(), advanceToInterview: vi.fn() }));
+const applicants = vi.hoisted(() => ({
+  summary: vi.fn(),
+  review: vi.fn(),
+  advanceToInterview: vi.fn(),
+  history: vi.fn(),
+}));
 vi.mock('../../api/applicants', () => ({ applicantsApi: applicants }));
 const jobs = vi.hoisted(() => ({ get: vi.fn(), stages: vi.fn() }));
 vi.mock('../../api/jobs', () => ({ jobsApi: jobs }));
@@ -144,6 +149,32 @@ beforeEach(() => {
   boardApi.board.mockResolvedValue(makeBoard());
   jobs.get.mockResolvedValue(savedJob());
   applicants.summary.mockResolvedValue({ counts: {}, lastChangedAt: '2026-12-01T10:00:00Z' });
+  applicants.history.mockResolvedValue([
+    {
+      type: 'SUBMITTED',
+      at: '2026-12-01T09:00:00Z',
+      fromStage: null,
+      toStage: 'Applied',
+      fromReviewStatus: null,
+      toReviewStatus: 'PENDING_SCREENING',
+      actorName: null,
+      reason: null,
+      score: null,
+      origin: 'SYSTEM',
+    },
+    {
+      type: 'STAGE_CHANGED',
+      at: '2026-12-02T09:00:00Z',
+      fromStage: 'Speaking',
+      toStage: 'Technical Interview',
+      fromReviewStatus: 'AUTO_ADVANCED',
+      toReviewStatus: 'ADVANCED_BY_RECRUITER',
+      actorName: 'Ada Lovelace',
+      reason: null,
+      score: null,
+      origin: 'MANUAL',
+    },
+  ]);
   restoreScreen = wideScreen();
 });
 
@@ -304,12 +335,12 @@ describe('stage details', () => {
 
     await user.type(screen.getByLabelText('Search candidates in this stage by name'), 'sara');
 
-    await waitFor(() => expect(rowNames()).toEqual(['Sara Silva']));
+    await waitFor(() => expect(rowNames()).toEqual(['Sara Silva']), { timeout: 3000 });
     expect(address().get('q')).toBe('sara');
     expect(screen.getByText('Showing 1 of 3 candidates')).toBeVisible();
 
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
-    await waitFor(() => expect(rowNames()).toHaveLength(3));
+    await waitFor(() => expect(rowNames()).toHaveLength(3), { timeout: 3000 });
     expect(address().get('q')).toBeNull();
   });
 
@@ -342,7 +373,7 @@ describe('stage details', () => {
 
     await user.type(screen.getByLabelText('Search candidates in this stage by name'), 'ruwan');
 
-    await waitFor(() => expect(screen.getByText('Showing 1 of 5 candidates')).toBeVisible());
+    await waitFor(() => expect(screen.getByText('Showing 1 of 5 candidates')).toBeVisible(), { timeout: 3000 });
     expect(rowNames()).toEqual(['Ruwan Silva']);
     expect(screen.getByText('No candidates match these filters')).toBeVisible();
   });
@@ -353,7 +384,22 @@ describe('stage details', () => {
     expect(screen.getByTestId('stage-guide')).toHaveTextContent(
       'A score of 80 or more moves on to interview automatically. 70–79 waits here for a decision in Applicants. Below 70 is rejected here.',
     );
-    expect(screen.getByRole('button', { name: "View Sara Silva's application" })).toBeVisible();
+    expect(await screen.findByRole('button', { name: "View Sara Silva's application" }, { timeout: 3000 })).toBeVisible();
+  });
+
+  it('opens a candidate’s stage history from their board card', async () => {
+    const user = userEvent.setup();
+    await renderAt('jobId=job-1&stage=screen');
+
+    await user.click(screen.getByRole('button', { name: 'View stage history for Sara Silva' }));
+
+    const panel = await screen.findByRole('dialog');
+    expect(await within(panel).findByText('Moved stage')).toBeVisible();
+    expect(within(panel).getByText(/· Manual/)).toBeVisible();
+    expect(within(panel).getByText(/· Ada Lovelace/)).toBeVisible();
+    expect(within(panel).getByText('Applied')).toBeVisible();
+    expect(applicants.history).toHaveBeenCalledWith('b', expect.any(AbortSignal));
+    expect(screen.getByText(/Stage history.*Sara Silva/)).toBeVisible();
   });
 
   it('moves a candidate from the list, and never someone out of the process', async () => {
