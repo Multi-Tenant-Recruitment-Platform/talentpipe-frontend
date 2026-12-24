@@ -1,11 +1,12 @@
 import { ArrowRightOutlined, CloseOutlined, FileOutlined, UploadOutlined } from '@ant-design/icons';
-import { Checkbox, Typography } from 'antd';
-import { useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { Checkbox, Input, Typography } from 'antd';
+import { useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { submitApplication } from '../../api/applications';
+import { candidatesApi } from '../../api/candidates';
 import { apiErrorMessage } from '../../api/client';
-import type { JobApplicationResponse, JobSummary } from '../../api/types';
-import { useAuth } from '../../auth/AuthContext';
+import type { JobApplicationResponse, JobSummary, MyCandidateProfileResponse } from '../../api/types';
+import { savePhone } from '../../candidate/savePhone';
 import {
   APPLICATION_FIELDS,
   EMPTY_APPLICATION,
@@ -23,6 +24,7 @@ import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
 import { FieldError } from '../ui/FieldError';
 import { CompanyMark } from './JobParts';
+import { JobLoadError, JobLoading } from './JobStates';
 import { heroChip } from './HeroBand';
 import { employmentTypeLabel, workplaceTypeLabel } from '../../jobs/jobLabels';
 
@@ -219,15 +221,65 @@ export function ApplyHero({ job, titleAs: Title = 'h1' }: Readonly<{ job: JobSum
 }
 
 /**
- * Application form for one vacancy. Submitting locks the whole form, and a
- * second submit while one is in flight is ignored, so double clicks and Enter
- * presses cannot send the application twice.
+ * Application form for one vacancy, shown once the candidate's profile is
+ * known: their details are sent from it, and it decides whether a phone number
+ * still has to be asked for.
  */
 export function ApplicationForm({
   job,
   onSubmitted,
 }: Readonly<{ job: JobSummary; onSubmitted: (application: JobApplicationResponse) => void }>) {
-  const { user } = useAuth();
+  const [profile, setProfile] = useState<MyCandidateProfileResponse | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    candidatesApi.getMine().then(
+      (mine) => {
+        if (!cancelled) setProfile(mine);
+      },
+      () => {
+        if (!cancelled) setLoadFailed(true);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [attempt]);
+
+  if (profile) {
+    return <ApplicationFields job={job} profile={profile} onProfileSaved={setProfile} onSubmitted={onSubmitted} />;
+  }
+  if (!loadFailed) return <JobLoading />;
+  return (
+    <JobLoadError
+      message="We could not load your profile, which your application is sent with."
+      onRetry={() => {
+        setLoadFailed(false);
+        setAttempt((n) => n + 1);
+      }}
+    />
+  );
+}
+
+/**
+ * The form itself. Submitting locks the whole form, and a
+ * second submit while one is in flight is ignored, so double clicks and Enter
+ * presses cannot send the application twice.
+ */
+function ApplicationFields({
+  job,
+  profile,
+  onProfileSaved,
+  onSubmitted,
+}: Readonly<{
+  job: JobSummary;
+  profile: MyCandidateProfileResponse;
+  onProfileSaved: (profile: MyCandidateProfileResponse) => void;
+  onSubmitted: (application: JobApplicationResponse) => void;
+}>) {
+  const needsPhone = !profile.phone?.trim();
   const [values, setValues] = useState<ApplicationFormValues>(EMPTY_APPLICATION);
   const [errors, setErrors] = useState<ApplicationErrors>({});
   const [attempted, setAttempted] = useState(false);
@@ -242,14 +294,14 @@ export function ApplicationForm({
 
   const update = (next: ApplicationFormValues) => {
     setValues(next);
-    if (attempted) setErrors(validateApplication(next));
+    if (attempted) setErrors(validateApplication(next, needsPhone));
   };
 
   const setResume = (resume: File | null) => {
     const next = { ...values, resume };
     setValues(next);
     // A wrong file type or size is reported as soon as it is picked, not only on submit.
-    if (attempted) setErrors(validateApplication(next));
+    if (attempted) setErrors(validateApplication(next, needsPhone));
     else setErrors((current) => ({ ...current, resume: resume ? validateResume(resume) : undefined }));
   };
 
@@ -258,7 +310,7 @@ export function ApplicationForm({
     if (inFlight.current) return;
 
     setAttempted(true);
-    const found = validateApplication(values);
+    const found = validateApplication(values, needsPhone);
     setErrors(found);
     const firstInvalid = APPLICATION_FIELDS.find((name) => found[name]);
     if (firstInvalid) {
@@ -269,6 +321,18 @@ export function ApplicationForm({
     inFlight.current = true;
     setSubmitting(true);
     setSubmitError(null);
+    // The hiring team reads the number from the profile, so it is saved there first.
+    if (needsPhone) {
+      try {
+        onProfileSaved(await savePhone(values.phone));
+      } catch (err) {
+        const reason = apiErrorMessage(err, 'Please check your connection and try again.');
+        setSubmitError(`We could not save your phone number, so your application was not sent. ${reason}`);
+        inFlight.current = false;
+        setSubmitting(false);
+        return;
+      }
+    }
     try {
       // validateApplication guarantees a resume is present here.
       onSubmitted(await submitApplication(job.id, values.resume!));
@@ -304,14 +368,41 @@ export function ApplicationForm({
               <Link to="/profile" className="font-semibold">
                 profile
               </Link>
-              , along with your phone number.
+              .
             </p>
             <div className="ml-11 rounded-xl border border-slate-200 bg-canvas p-4">
               <p className="m-0 font-semibold text-slate-900 [overflow-wrap:anywhere]">
-                {`${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim()}
+                {profile.fullName}
               </p>
-              <p className="m-0 mt-0.5 text-small text-slate-600 [overflow-wrap:anywhere]">{user?.email}</p>
+              <p className="m-0 mt-0.5 text-small text-slate-600 [overflow-wrap:anywhere]">{profile.email}</p>
+              {!needsPhone && <p className="m-0 mt-0.5 text-small text-slate-600">{profile.phone}</p>}
             </div>
+            {needsPhone && (
+              <Field
+                id={fieldId('phone')}
+                label="Phone number"
+                required
+                error={errors.phone}
+                hint={`So ${job.companyName} can reach you. We'll add it to your profile.`}
+                className="mt-5 ml-11"
+              >
+                <Input
+                  id={fieldId('phone')}
+                  name="phone"
+                  type="tel"
+                  size="large"
+                  maxLength={20}
+                  autoComplete="tel"
+                  placeholder="+94 77 123 4567"
+                  value={values.phone}
+                  onChange={(event) => update({ ...values, phone: event.target.value })}
+                  disabled={submitting}
+                  aria-required="true"
+                  aria-invalid={errors.phone ? true : undefined}
+                  aria-describedby={describedBy('phone', true)}
+                />
+              </Field>
+            )}
           </fieldset>
 
           <StepRule />

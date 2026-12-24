@@ -1,9 +1,14 @@
+import { invalidPhone } from '../dashboard/companyProfile';
+
 /**
  * What a candidate gives when applying: a CV and their agreement. Their name,
- * email and phone come from the account they are signed in with. The backend
- * keeps nothing else, so the form does not ask for anything else.
+ * email and phone come from their profile, and the phone number is asked for
+ * only when the profile has none. The backend keeps nothing else, so the form
+ * does not ask for anything else.
  */
 export interface ApplicationFormValues {
+  /** Used only when the profile has no phone number. */
+  phone: string;
   resume: File | null;
   consent: boolean;
 }
@@ -12,9 +17,9 @@ export type ApplicationField = keyof ApplicationFormValues;
 export type ApplicationErrors = Partial<Record<ApplicationField, string>>;
 
 /** Order used to focus the first invalid field — the order they appear on the page. */
-export const APPLICATION_FIELDS: ApplicationField[] = ['resume', 'consent'];
+export const APPLICATION_FIELDS: ApplicationField[] = ['phone', 'resume', 'consent'];
 
-export const EMPTY_APPLICATION: ApplicationFormValues = { resume: null, consent: false };
+export const EMPTY_APPLICATION: ApplicationFormValues = { phone: '', resume: null, consent: false };
 
 export const MAX_RESUME_BYTES = 5 * 1024 * 1024;
 /** Checked by extension: browsers report an empty or generic MIME type for .doc on some systems. */
@@ -41,8 +46,14 @@ export function validateResume(file: File | null): string | undefined {
   return undefined;
 }
 
-export function validateApplication(values: ApplicationFormValues): ApplicationErrors {
+/** `needsPhone`: the profile has no number, so the form is asking for one. */
+export function validateApplication(values: ApplicationFormValues, needsPhone: boolean): ApplicationErrors {
   const errors: ApplicationErrors = {};
+  if (needsPhone) {
+    const phone = values.phone.trim();
+    if (!phone) errors.phone = 'Enter your phone number.';
+    else if (invalidPhone(phone)) errors.phone = 'Enter a valid phone number, like +94 77 123 4567.';
+  }
   const resumeError = validateResume(values.resume);
   if (resumeError) errors.resume = resumeError;
   if (!values.consent) errors.consent = 'Agree to this so the hiring team can review your application.';

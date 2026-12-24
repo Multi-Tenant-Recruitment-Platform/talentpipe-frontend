@@ -7,15 +7,21 @@ function makeFile(name: string, size = 1024) {
   return file;
 }
 
-const VALID: ApplicationFormValues = { resume: makeFile('ada-cv.pdf'), consent: true };
+const VALID: ApplicationFormValues = { phone: '', resume: makeFile('ada-cv.pdf'), consent: true };
 
 describe('validateApplication', () => {
   it('accepts a complete application', () => {
-    expect(validateApplication(VALID)).toEqual({});
+    expect(validateApplication(VALID, false)).toEqual({});
   });
 
   it('requires a resume and consent', () => {
-    expect(Object.keys(validateApplication({ resume: null, consent: false }))).toEqual(['resume', 'consent']);
+    expect(Object.keys(validateApplication({ phone: '', resume: null, consent: false }, false))).toEqual(['resume', 'consent']);
+  });
+
+  it('requires a valid phone number only when the profile has none', () => {
+    expect(validateApplication(VALID, true).phone).toBe('Enter your phone number.');
+    expect(validateApplication({ ...VALID, phone: '123' }, true).phone).toMatch(/valid phone number/);
+    expect(validateApplication({ ...VALID, phone: '+94 77 123 4567' }, true)).toEqual({});
   });
 });
 

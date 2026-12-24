@@ -2,15 +2,17 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { JobApplicationResponse, JobDetail } from '../api/types';
+import type { JobApplicationResponse, JobDetail, MyCandidateProfileResponse } from '../api/types';
 import { authContextMock, LocationProbe, makeUser, setAuth } from '../test/authHarness';
 
 vi.mock('../auth/AuthContext', () => authContextMock);
 vi.mock('../api/publicJobs', () => ({ getPublicJob: vi.fn(), listPublicJobs: vi.fn() }));
 vi.mock('../api/applications', () => ({ submitApplication: vi.fn() }));
+vi.mock('../api/candidates', () => ({ candidatesApi: { getMine: vi.fn(), saveMine: vi.fn() } }));
 
 const { getPublicJob } = vi.mocked(await import('../api/publicJobs'));
 const { submitApplication } = vi.mocked(await import('../api/applications'));
+const { candidatesApi } = vi.mocked(await import('../api/candidates'), { deep: true });
 const { ApplyPage } = await import('./ApplyPage');
 const { JobDetailPage } = await import('./JobDetailPage');
 
@@ -23,6 +25,16 @@ const JOB: JobDetail = {
 };
 const RESPONSE: JobApplicationResponse = { id: 'app-123', jobId: 'job-1', status: 'APPLIED', createdAt: '2026-09-30T10:00:00Z' };
 const CANDIDATE = makeUser({ role: 'CANDIDATE', firstName: 'Ada', lastName: 'Lovelace', email: 'ada@example.com' });
+const PROFILE: MyCandidateProfileResponse = {
+  id: 'c-1',
+  fullName: 'Ada Lovelace',
+  email: 'ada@example.com',
+  phone: '+94 77 123 4567',
+  identityCardNumber: '200012345678',
+  photoUrl: null,
+  inTalentPool: false,
+  cv: null,
+};
 const JOB_PATH = '/jobs/senior-frontend-engineer-demo-company';
 
 /** Shows where the login page was told to return to. */
@@ -54,6 +66,12 @@ async function openForm() {
   await screen.findByRole('heading', { level: 1, name: JOB.title });
 }
 
+/** The form appears once the profile it is sent with has loaded. */
+async function openLoadedForm() {
+  await openForm();
+  await screen.findByRole('button', { name: /submit application/i });
+}
+
 async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
   await user.upload(resumeInput(), CV);
   await user.click(consentBox());
@@ -63,6 +81,8 @@ beforeEach(() => {
   setAuth({ user: CANDIDATE, initializing: false });
   getPublicJob.mockReset().mockResolvedValue(JOB);
   submitApplication.mockReset().mockResolvedValue(RESPONSE);
+  candidatesApi.getMine.mockReset().mockResolvedValue(PROFILE);
+  candidatesApi.saveMine.mockReset();
 });
 
 describe('Apply Now entry point', () => {
@@ -79,7 +99,7 @@ describe('Apply Now entry point', () => {
 
 describe('ApplyPage', () => {
   it('shows the selected job clearly with the form and its actions', async () => {
-    await openForm();
+    await openLoadedForm();
     expect(screen.getByText('Demo Company')).toBeInTheDocument();
     expect(resumeInput()).toHaveAttribute('aria-required', 'true');
     expect(consentBox()).toHaveAttribute('aria-required', 'true');
@@ -88,9 +108,10 @@ describe('ApplyPage', () => {
   });
 
   it('applies with the details of the signed-in candidate, and asks for nothing it would not send', async () => {
-    await openForm();
+    await openLoadedForm();
     expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
     expect(screen.getByText('ada@example.com')).toBeInTheDocument();
+    expect(screen.getByText('+94 77 123 4567')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'profile' })).toHaveAttribute('href', '/profile');
     expect(screen.queryAllByRole('textbox')).toHaveLength(0);
   });
@@ -118,7 +139,7 @@ describe('ApplyPage', () => {
 
   it('shows what is missing and focuses the first problem instead of submitting', async () => {
     const user = userEvent.setup();
-    await openForm();
+    await openLoadedForm();
     await user.click(submitButton());
     expect(submitApplication).not.toHaveBeenCalled();
     expect(resumeInput()).toHaveFocus();
@@ -128,7 +149,7 @@ describe('ApplyPage', () => {
 
   it('focuses the resume when it is the only thing missing', async () => {
     const user = userEvent.setup();
-    await openForm();
+    await openLoadedForm();
     await fillRequired(user);
     await user.click(screen.getByRole('button', { name: 'Remove ada-cv.pdf' }));
     await user.click(submitButton());
@@ -138,7 +159,7 @@ describe('ApplyPage', () => {
 
   it('shows the chosen resume and lets the candidate remove it', async () => {
     const user = userEvent.setup();
-    await openForm();
+    await openLoadedForm();
     expect(resumeInput()).toHaveAccessibleDescription('PDF, DOC or DOCX, up to 5.0 MB.');
     await user.upload(resumeInput(), CV);
     expect(screen.getByText('ada-cv.pdf')).toBeInTheDocument();
@@ -151,7 +172,7 @@ describe('ApplyPage', () => {
 
   it('rejects a resume of the wrong type as soon as it is picked', async () => {
     const user = userEvent.setup({ applyAccept: false });
-    await openForm();
+    await openLoadedForm();
     await user.upload(resumeInput(), new File(['png'], 'photo.png', { type: 'image/png' }));
     expect(resumeInput()).toHaveAttribute('aria-invalid', 'true');
     expect(resumeInput()).toHaveAccessibleDescription('Upload a PDF, DOC or DOCX file.');
@@ -161,14 +182,14 @@ describe('ApplyPage', () => {
   });
 
   it('accepts a resume dropped onto the upload area', async () => {
-    await openForm();
+    await openLoadedForm();
     fireEvent.drop(screen.getByText('Choose a file'), { dataTransfer: { files: [CV] } });
     expect(await screen.findByText('ada-cv.pdf')).toBeInTheDocument();
   });
 
   it('re-checks a field as it is corrected after a failed attempt', async () => {
     const user = userEvent.setup();
-    await openForm();
+    await openLoadedForm();
     await user.click(submitButton());
     expect(consentBox()).toHaveAttribute('aria-invalid', 'true');
     await user.click(consentBox());
@@ -177,7 +198,7 @@ describe('ApplyPage', () => {
 
   it('submits once and replaces the form with the confirmation', async () => {
     const user = userEvent.setup();
-    await openForm();
+    await openLoadedForm();
     await fillRequired(user);
     await user.click(submitButton());
 
@@ -194,7 +215,7 @@ describe('ApplyPage', () => {
     const user = userEvent.setup();
     let resolve!: (value: JobApplicationResponse) => void;
     submitApplication.mockReturnValue(new Promise((r) => (resolve = r)));
-    await openForm();
+    await openLoadedForm();
     await fillRequired(user);
 
     await user.click(submitButton());
@@ -214,7 +235,7 @@ describe('ApplyPage', () => {
   it('keeps the answers and allows a retry when submission fails', async () => {
     const user = userEvent.setup();
     submitApplication.mockRejectedValueOnce(new Error('offline'));
-    await openForm();
+    await openLoadedForm();
     await fillRequired(user);
     await user.click(submitButton());
 
@@ -228,9 +249,20 @@ describe('ApplyPage', () => {
     expect(submitApplication).toHaveBeenCalledTimes(2);
   });
 
+  it('offers a retry when the profile cannot be loaded', async () => {
+    const user = userEvent.setup();
+    candidatesApi.getMine.mockRejectedValueOnce(new Error('offline'));
+    await openForm();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not load your profile/i);
+    expect(screen.queryByRole('button', { name: /submit application/i })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('+94 77 123 4567')).toBeInTheDocument();
+  });
+
   it('goes back to the job without submitting on Cancel', async () => {
     const user = userEvent.setup();
-    await openForm();
+    await openLoadedForm();
     await user.click(screen.getByRole('link', { name: 'Cancel' }));
     expect(screen.getByTestId('location')).toHaveTextContent(new RegExp(`^${JOB_PATH}$`));
     expect(submitApplication).not.toHaveBeenCalled();
@@ -241,5 +273,76 @@ describe('ApplyPage', () => {
     renderAt('/jobs/gone/apply');
     expect(await screen.findByText('This job is not available.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /submit application/i })).toBeNull();
+  });
+});
+
+describe('a candidate with no phone number on their profile', () => {
+  const NO_PHONE = { ...PROFILE, phone: null, inTalentPool: true };
+  const phoneInput = () => screen.getByRole('textbox', { name: /phone number/i });
+
+  beforeEach(() => {
+    candidatesApi.getMine.mockResolvedValue(NO_PHONE);
+    candidatesApi.saveMine.mockResolvedValue({ ...NO_PHONE, phone: '+94 71 555 0000' });
+  });
+
+  it('is asked for one before anything is sent', async () => {
+    const user = userEvent.setup();
+    await openLoadedForm();
+    await fillRequired(user);
+    await user.click(submitButton());
+
+    expect(phoneInput()).toHaveFocus();
+    expect(phoneInput()).toHaveAccessibleDescription('Enter your phone number.');
+    expect(candidatesApi.saveMine).not.toHaveBeenCalled();
+    expect(submitApplication).not.toHaveBeenCalled();
+  });
+
+  it('has it saved to the profile first, with the rest of the profile unchanged', async () => {
+    const user = userEvent.setup();
+    await openLoadedForm();
+    await user.type(phoneInput(), '+94 71 555 0000');
+    await fillRequired(user);
+    await user.click(submitButton());
+
+    expect(await screen.findByRole('heading', { name: 'Application submitted successfully!' })).toBeInTheDocument();
+    expect(Object.fromEntries(candidatesApi.saveMine.mock.calls[0][0])).toEqual({
+      fullName: 'Ada Lovelace',
+      email: 'ada@example.com',
+      phone: '+94 71 555 0000',
+      identityCardNumber: '200012345678',
+      addToTalentPool: 'true',
+    });
+    expect(candidatesApi.saveMine.mock.invocationCallOrder[0]).toBeLessThan(
+      submitApplication.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('is told the application was not sent when the number cannot be saved', async () => {
+    const user = userEvent.setup();
+    candidatesApi.saveMine.mockRejectedValue(new Error('offline'));
+    await openLoadedForm();
+    await user.type(phoneInput(), '+94 71 555 0000');
+    await fillRequired(user);
+    await user.click(submitButton());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not save your phone number, so your application was not sent/i);
+    expect(submitApplication).not.toHaveBeenCalled();
+    expect(phoneInput()).toHaveValue('+94 71 555 0000');
+    expect(submitButton()).toBeEnabled();
+  });
+
+  it('does not save the number again when only the application has to be retried', async () => {
+    const user = userEvent.setup();
+    submitApplication.mockRejectedValueOnce(new Error('offline'));
+    await openLoadedForm();
+    await user.type(phoneInput(), '+94 71 555 0000');
+    await fillRequired(user);
+    await user.click(submitButton());
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not submit your application/i);
+    expect(screen.getByText('+94 71 555 0000')).toBeInTheDocument();
+
+    await user.click(submitButton());
+    expect(await screen.findByRole('heading', { name: 'Application submitted successfully!' })).toBeInTheDocument();
+    expect(candidatesApi.saveMine).toHaveBeenCalledTimes(1);
   });
 });
