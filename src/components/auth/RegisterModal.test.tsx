@@ -207,6 +207,18 @@ describe('company registration', () => {
     expect(email).not.toHaveAttribute('aria-invalid');
   });
 
+  it('leaves the caret where the person put it when the opening animation ends', async () => {
+    renderAt('/register');
+    const form = await screen.findByRole('dialog', { name: 'Register your company' });
+    const email = within(form).getByLabelText(/^work email$/i);
+    // Someone quick is in another field before the popup has finished opening.
+    expect(form.className).toMatch(/-appear|-enter/);
+    email.focus();
+
+    await waitFor(() => expect(form.className).not.toMatch(/-appear|-enter/), { timeout: 5000 });
+    expect(email).toHaveFocus();
+  });
+
   it('shows a failure inside the popup', async () => {
     register.mockRejectedValue(axiosError(409, 'An account with this email already exists.'));
     const user = userEvent.setup();

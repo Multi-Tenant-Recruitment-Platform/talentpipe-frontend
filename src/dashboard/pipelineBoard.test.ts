@@ -1,14 +1,20 @@
+import { AxiosError, type AxiosResponse } from 'axios';
 import { describe, expect, it } from 'vitest';
-import type { BoardCard, PipelineBoard } from '../api/types';
+import type { ApplicantReview, BoardCard, PipelineBoard } from '../api/types';
 import {
+  applyMove,
   benchmarkFor,
+  boardParams,
   boardSummary,
   cardsByStage,
+  confirmMove,
   daysInStage,
+  describeMoveError,
   filterJobs,
   filterStageCards,
   formatDaysInStage,
   inactiveByStage,
+  inactiveCards,
   interviewRound,
   leftProcessText,
   markScorecardDefined,
@@ -16,6 +22,7 @@ import {
   overviewParams,
   parsePipelineView,
   parseStageQuery,
+  replaceCard,
   sortStageCards,
   stageGuide,
   stageRule,
@@ -101,6 +108,53 @@ describe('pipeline board rules', () => {
   });
 });
 
+describe('moving a candidate', () => {
+  const failed = (status: number, data: object = {}) =>
+    new AxiosError('failed', String(status), undefined, undefined, { status, data } as AxiosResponse);
+
+  it('moves the card and recounts both stages, leaving the original board alone', () => {
+    const moved = applyMove(board, 'a', 'tech', '2026-12-17T10:00:00Z');
+    expect(moved.stages.map((s) => s.count)).toEqual([1, 1, 1, 0]);
+    expect(cardsByStage(moved).get('tech')?.map((c) => c.applicationId)).toEqual(['a']);
+    expect(moved.cards[0].stageEnteredAt).toBe('2026-12-17T10:00:00Z');
+    expect(board.cards[0].stageId).toBe('applied');
+    expect(inactiveCards(moved).map((c) => c.applicationId)).toEqual(['x']);
+  });
+
+  it('puts the card back exactly as it was', () => {
+    expect(replaceCard(applyMove(board, 'a', 'tech'), board.cards[0])).toEqual(board);
+  });
+
+  it('takes the new version, stage and statuses from the application the server answers with', () => {
+    const review = {
+      application: { id: 'a', version: 3, reviewStatus: 'ADVANCED_BY_RECRUITER', status: 'SHORTLISTED' },
+      currentStageId: 'hired',
+    } as ApplicantReview;
+    const next = confirmMove(board, review);
+    expect(next.cards[0]).toMatchObject({
+      candidateName: 'Candidate a',
+      stageId: 'hired',
+      version: 3,
+      reviewStatus: 'ADVANCED_BY_RECRUITER',
+      status: 'SHORTLISTED',
+    });
+    expect(next.stages.map((s) => s.count)).toEqual([1, 1, 0, 1]);
+  });
+
+  it('reads why a move was refused', () => {
+    expect(describeMoveError(failed(422, { code: 'SCORECARD_REQUIRED', details: { stageId: 'tech' } }))).toEqual({
+      kind: 'scorecard',
+      stageId: 'tech',
+    });
+    expect(describeMoveError(failed(409, { code: 'CONCURRENT_UPDATE' })).kind).toBe('stale');
+    expect(describeMoveError(failed(422, { code: 'BUSINESS_RULE', message: "Can't move that one." }))).toEqual({
+      kind: 'error',
+      message: "Can't move that one.",
+    });
+    expect(describeMoveError(new AxiosError('offline'))).toMatchObject({ kind: 'error' });
+  });
+});
+
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse('2026-12-17T12:00:00Z');
 
@@ -165,10 +219,11 @@ describe('stage overview and stage list', () => {
   it('keeps the view, the stage and the list query in the address', () => {
     const base = new URLSearchParams('jobId=j1&tab=pipeline&applicant=x');
     expect(parsePipelineView(base)).toEqual({ kind: 'overview' });
-    // An old Kanban link opens the overview, and the next step drops its leftover.
-    const legacy = new URLSearchParams('jobId=j1&tab=pipeline&view=board');
-    expect(parsePipelineView(legacy)).toEqual({ kind: 'overview' });
-    expect(stageParams(legacy, 'tech').toString()).toBe('jobId=j1&tab=pipeline&stage=tech');
+    const onBoard = boardParams(base);
+    expect(onBoard.toString()).toBe('jobId=j1&tab=pipeline&view=board');
+    expect(parsePipelineView(onBoard)).toEqual({ kind: 'board' });
+    // Opening a stage leaves the board.
+    expect(stageParams(onBoard, 'tech').toString()).toBe('jobId=j1&tab=pipeline&stage=tech');
 
     const inStage = stageParams(base, 'tech');
     expect(parsePipelineView(inStage)).toEqual({ kind: 'stage', stageId: 'tech' });

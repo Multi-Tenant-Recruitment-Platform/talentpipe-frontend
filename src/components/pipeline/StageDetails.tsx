@@ -1,4 +1,13 @@
-import { ArrowLeftOutlined, ExportOutlined, FormOutlined, InfoCircleOutlined, LeftOutlined, RightOutlined, SearchOutlined, StopOutlined } from '@ant-design/icons';
+import {
+  ArrowLeftOutlined,
+  ExportOutlined,
+  FormOutlined,
+  InfoCircleOutlined,
+  LeftOutlined,
+  RightOutlined,
+  SearchOutlined,
+  StopOutlined,
+} from '@ant-design/icons';
 import { Breadcrumb, Grid, Input, Select } from 'antd';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -19,7 +28,7 @@ import {
 import type { JobPipelineInfo } from '../../dashboard/useJobPipeline';
 import { EmptyState } from '../dashboard/EmptyState';
 import { Button } from '../ui/Button';
-import { StageCandidateList, StageCandidatesTable } from './StageCandidates';
+import { StageCandidateList, StageCandidatesTable, type MoveControls } from './StageCandidates';
 import { ScorecardChip, StageIconTile, StageTypeBadge } from './stageVisuals';
 
 /** How long typing pauses before the list filters. */
@@ -120,6 +129,7 @@ function CandidateGroup({
   empty,
   onOpen,
   onHistory,
+  controls,
   label,
 }: Readonly<{
   cards: BoardCard[];
@@ -131,6 +141,7 @@ function CandidateGroup({
   empty: ReactNode;
   onOpen: (card: BoardCard) => void;
   onHistory: (card: BoardCard) => void;
+  controls: MoveControls;
   label: string;
 }>) {
   return wide ? (
@@ -143,6 +154,7 @@ function CandidateGroup({
       empty={empty}
       onOpen={onOpen}
       onHistory={onHistory}
+      controls={controls}
       label={label}
     />
   ) : (
@@ -153,6 +165,7 @@ function CandidateGroup({
       empty={empty}
       onOpen={onOpen}
       onHistory={onHistory}
+      controls={controls}
       label={label}
     />
   );
@@ -167,10 +180,11 @@ function CandidateGroup({
  * to the stages either side. The search, status filter and sort live in the
  * address, so a reload or a shared link shows the same list.</p>
  *
- * <p>Read-only: the server moves candidates, and the header says by which
- * rule. The candidates still in the stage come first; those rejected or
- * withdrawn here follow in a section of their own. View opens an application,
- * where a manual-review decision is taken. An interview round can have its
+ * <p>The header says by which rule the server moves candidates on; someone who
+ * may move them can also do it by hand, with "Move to" on each candidate. Those
+ * still in the stage come first; those rejected or withdrawn here follow in a
+ * section of their own. View opens an application, where a manual-review
+ * decision is taken. An interview round can have its
  * scorecard defined from its header.</p>
  */
 export function StageDetails({
@@ -189,6 +203,7 @@ export function StageDetails({
   onDefineScorecard,
   onHistory,
   onOpen,
+  controls,
 }: Readonly<{
   board: PipelineBoard;
   stageId: string;
@@ -209,6 +224,7 @@ export function StageDetails({
   onDefineScorecard: (stage: BoardColumn) => void;
   onHistory: (card: BoardCard) => void;
   onOpen: (card: BoardCard) => void;
+  controls: MoveControls;
 }>) {
   const [params] = useSearchParams();
   const screens = Grid.useBreakpoint();
@@ -368,6 +384,7 @@ export function StageDetails({
         empty={empty}
         onOpen={onOpen}
         onHistory={onHistory}
+        controls={controls}
         label={`Candidates in ${stage.name}`}
       />
 
@@ -393,6 +410,7 @@ export function StageDetails({
               empty={null}
               onOpen={onOpen}
               onHistory={onHistory}
+              controls={controls}
               label={`Rejected and withdrawn at ${stage.name}`}
             />
           ) : (

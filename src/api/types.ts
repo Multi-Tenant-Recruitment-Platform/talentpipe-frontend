@@ -1124,6 +1124,8 @@ export interface ApplicantHistoryEntry {
   reason: string | null;
   /** The score, on a screening line. */
   score: number | null;
+  /** Whether an AI auto-advance was held in screening for a missing scorecard. */
+  heldForScorecard?: boolean;
   /** Who caused this line; absent on older servers (the UI infers it). */
   origin?: HistoryOrigin;
 }
@@ -1171,7 +1173,8 @@ export interface ApplicantReview {
 
 /* --- Pipeline board -------------------------------------------------------- *
  * Mirrors of `com.talentpipe.application.dto.PipelineBoard` (GET
- * /jobs/{jobId}/board, PATCH /applications/{id}/stage).
+ * /jobs/{jobId}/board, PATCH /applications/{id}/stage) and of the interview
+ * scorecard DTOs (GET/PUT /jobs/{jobId}/stages/{stageId}/scorecard).
  */
 
 /** One stage of a vacancy's board. */
@@ -1189,7 +1192,7 @@ export interface BoardColumn {
 /** One applicant on the board. */
 export interface BoardCard {
   applicationId: string;
-  /** The candidate's name, or "Applicant #n" in blind mode. */
+  /** The candidate's name; in blind mode "Applicant #n" until they reach the Onboard stage. */
   candidateName: string;
   score: number | null;
   scoreStatus: ApplicantScoreStatus;
@@ -1220,25 +1223,17 @@ export interface PipelineBoard {
   inactiveCount: number;
 }
 
-/** `details` of a `SCORECARD_REQUIRED` error: the interview round that has no scorecard yet. */
+/** `details` of a `SCORECARD_REQUIRED` error: the interview round that lacks one. */
 export interface ScorecardRequiredDetails {
   stageId: string;
-  /** Not every server sends the name; look it up from the stages when it is missing. */
-  stageName?: string;
 }
-
-/* --- Interview scorecards ---------------------------------------------------- *
- * Mirrors of `com.talentpipe.job.dto.Scorecard*` (GET /jobs/{jobId}/scorecards,
- * GET/PUT /jobs/{jobId}/stages/{stageId}/scorecard). Every criterion is scored
- * out of 10; a scorecard has 1 to 20 of them.
- */
 
 export interface ScorecardCriterion {
   id: string;
   position: number;
   name: string;
   guidance: string | null;
-  /** Always 10. */
+  /** What the criterion is scored out of: always 10. */
   maxScore: number;
 }
 
@@ -1246,24 +1241,14 @@ export interface ScorecardCriterion {
 export interface Scorecard {
   stageId: string;
   stageName: string;
-  /** What every criterion is scored out of: 10. */
+  /** What every criterion is scored out of: always 10. */
   maxScore: number;
+  /** Up to 20, in the order interviewers see them. */
   criteria: ScorecardCriterion[];
   /** When it was last saved; null while none is defined. */
   updatedAt: string | null;
 }
 
-/** One interview round of a vacancy and whether its scorecard is defined, for the job page. */
-export interface ScorecardSummary {
-  stageId: string;
-  stageName: string;
-  position: number;
-  defined: boolean;
-  /** 0 while it is not defined. */
-  criterionCount: number;
-}
-
-/** One criterion as the editor sends it, in order. `maxScore` is left out: the server scores out of 10. */
 export interface ScorecardCriterionRequest {
   name: string;
   guidance?: string;

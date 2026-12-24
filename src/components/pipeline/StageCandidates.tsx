@@ -1,13 +1,21 @@
-import { ClockCircleOutlined, EyeOutlined, HistoryOutlined } from '@ant-design/icons';
-import { Table, Tooltip } from 'antd';
+import { ClockCircleOutlined, EyeOutlined } from '@ant-design/icons';
+import { Spin, Table, Tooltip } from 'antd';
 import type { ColumnsType, SorterResult } from 'antd/es/table/interface';
 import type { HTMLAttributes, ReactNode } from 'react';
-import type { ApplicantThresholds, BoardCard } from '../../api/types';
-import { daysInStage, formatDaysInStage, STALE_DAYS, type StageSort } from '../../dashboard/pipelineBoard';
+import type { ApplicantThresholds, BoardCard, BoardColumn } from '../../api/types';
+import {
+  daysInStage,
+  formatDaysInStage,
+  isInactive,
+  STALE_DAYS,
+  type StageSort,
+} from '../../dashboard/pipelineBoard';
 import { formatDate, formatRelativeTime } from '../../utils/format';
 import { ReviewStatusTag, ScoreBadge } from '../applicants/ApplicantsTable';
 import { Avatar } from '../dashboard/Avatar';
 import { Button } from '../ui/Button';
+import { MoveMenu } from './MoveMenu';
+import { StageHistoryButton } from './StageHistoryButton';
 
 /** Above this many candidates, the table pages. */
 const PAGE_SIZE = 25;
@@ -66,11 +74,36 @@ export function DaysValue({ card, now }: Readonly<{ card: BoardCard; now: number
   );
 }
 
-/**
- * A row's one action: open the candidate's application. The pipeline only
- * shows where people are; the server moves them, and a manual-review decision
- * is taken in the application itself.
- */
+/** What moving a candidate from a stage's list needs from the page. */
+export interface MoveControls {
+  stages: BoardColumn[];
+  /** False hides every move control. */
+  canMove: boolean;
+  /** Candidates whose move is waiting for the server. */
+  pending: ReadonlySet<string>;
+  onMove: (card: BoardCard, toStageId: string) => void;
+}
+
+/** "Move to" for one candidate. Nothing for someone who may not move them, or a candidate out of the process. */
+function MoveAction({ card, controls }: Readonly<{ card: BoardCard; controls: MoveControls }>) {
+  if (!controls.canMove || isInactive(card) || !card.stageId) return null;
+  const busy = controls.pending.has(card.applicationId);
+  return (
+    <span className="inline-flex items-center gap-2">
+      {busy && <Spin size="small" aria-label="Moving" />}
+      <MoveMenu
+        look="button"
+        stages={controls.stages}
+        currentStageId={card.stageId}
+        disabled={busy}
+        ariaLabel={`Move ${card.candidateName} to another stage`}
+        onSelect={(stageId) => controls.onMove(card, stageId)}
+      />
+    </span>
+  );
+}
+
+/** Opens the candidate's application, where a manual-review decision is taken. */
 function ViewApplication({ card, onOpen }: Readonly<{ card: BoardCard; onOpen: (card: BoardCard) => void }>) {
   return (
     <Tooltip title="View application">
@@ -80,23 +113,6 @@ function ViewApplication({ card, onOpen }: Readonly<{ card: BoardCard; onOpen: (
         icon={<EyeOutlined aria-hidden />}
         aria-label={`View ${card.candidateName}'s application`}
         onClick={() => onOpen(card)}
-      >
-        {null}
-      </Button>
-    </Tooltip>
-  );
-}
-
-/** Opens the stage history panel for this candidate, without leaving the board. */
-function HistoryAction({ card, onHistory }: Readonly<{ card: BoardCard; onHistory: (card: BoardCard) => void }>) {
-  return (
-    <Tooltip title="Stage history">
-      <Button
-        size="sm"
-        variant="ghost"
-        icon={<HistoryOutlined aria-hidden />}
-        aria-label={`View stage history for ${card.candidateName}`}
-        onClick={() => onHistory(card)}
       >
         {null}
       </Button>
@@ -163,8 +179,8 @@ const HEADER_SORT: Partial<Record<string, { sort: StageSort; order: 'ascend' | '
 
 /**
  * A stage's candidates on a wide screen: one row each, with the figures a
- * recruiter compares — AI score, semantic match, days in the stage — and View
- * at the row's end. Headers sort the same way as the Sort menu (one order,
+ * recruiter compares — AI score, semantic match, days in the stage — and "Move
+ * to" and View at the row's end. Headers sort the same way as the Sort menu (one order,
  * kept in the address).
  */
 export function StageCandidatesTable({
@@ -176,6 +192,7 @@ export function StageCandidatesTable({
   empty,
   onOpen,
   onHistory,
+  controls,
   label,
 }: Readonly<{
   cards: BoardCard[];
@@ -186,6 +203,7 @@ export function StageCandidatesTable({
   empty: ReactNode;
   onOpen: (card: BoardCard) => void;
   onHistory: (card: BoardCard) => void;
+  controls: MoveControls;
   /** Names the table for a screen reader, when a stage shows two. */
   label: string;
 }>) {
@@ -234,8 +252,9 @@ export function StageCandidatesTable({
       title: <span className="sr-only">Actions</span>,
       align: 'right',
       render: (_, card) => (
-        <span className="inline-flex items-center gap-1">
-          <HistoryAction card={card} onHistory={onHistory} />
+        <span className="inline-flex items-center justify-end gap-2">
+          <StageHistoryButton card={card} onHistory={onHistory} />
+          <MoveAction card={card} controls={controls} />
           <ViewApplication card={card} onOpen={onOpen} />
         </span>
       ),
@@ -279,6 +298,7 @@ export function StageCandidateList({
   empty,
   onOpen,
   onHistory,
+  controls,
   label,
 }: Readonly<{
   cards: BoardCard[];
@@ -287,6 +307,7 @@ export function StageCandidateList({
   empty: ReactNode;
   onOpen: (card: BoardCard) => void;
   onHistory: (card: BoardCard) => void;
+  controls: MoveControls;
   label: string;
 }>) {
   if (cards.length === 0) return <>{empty}</>;
@@ -325,9 +346,9 @@ export function StageCandidateList({
           </dl>
           <div className="mt-3 flex items-center justify-between gap-2">
             <Applied card={card} />
-            <span className="inline-flex items-center gap-1">
-              <HistoryAction card={card} onHistory={onHistory} />
-              <ViewApplication card={card} onOpen={onOpen} />
+            <span className="inline-flex items-center gap-2">
+              <StageHistoryButton card={card} onHistory={onHistory} />
+              <MoveAction card={card} controls={controls} />
             </span>
           </div>
         </li>

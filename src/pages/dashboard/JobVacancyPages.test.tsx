@@ -69,10 +69,6 @@ const api = vi.hoisted(() => ({
   replaceIdealMatching: vi.fn(),
 }));
 vi.mock('../../api/jobs', () => ({ jobsApi: api }));
-// The vacancy page's interview scorecards card; its own behaviour is tested in InterviewScorecardsCard.test.tsx.
-vi.mock('../../api/scorecards', () => ({
-  scorecardsApi: { list: () => Promise.resolve([]), get: () => new Promise(() => {}), save: () => new Promise(() => {}) },
-}));
 
 /** The company's active templates, as the job form's picker reads them. */
 const templatesApi = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn() }));
@@ -1399,9 +1395,11 @@ describe('ideal candidate matching', () => {
     openStep(/candidate requirements/i);
     expect(screen.getByRole('group', { name: /candidate requirements/i })).toHaveTextContent('Kubernetes');
 
-    await waitFor(() => expect(api.update).toHaveBeenCalled());
-    const sent = api.update.mock.calls[0][1];
-    expect(sent.toolsAndTechnologies).toEqual(['Docker', 'Kubernetes']);
+    // Not the first save: on a slow machine a pause between the steps above auto-saves a half-done draft.
+    await waitFor(() =>
+      expect(api.update.mock.lastCall?.[1].toolsAndTechnologies).toEqual(['Docker', 'Kubernetes']),
+    );
+    const sent = api.update.mock.lastCall![1];
     expect(sent.idealMatching.criteria.map((c: { name: string }) => c.name)).not.toContain('Kubernetes');
   });
 
@@ -1419,20 +1417,24 @@ describe('ideal candidate matching', () => {
     expect(screen.getByText('The weights total 100%.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /^back$/i }));
-    await waitFor(() => expect(api.update).toHaveBeenCalled());
-    const sent = api.update.mock.calls[0][1].idealMatching;
-    expect(sent.enabled).toBe(true);
-    expect(
-      sent.criteria.map((c: { category: string; name: string; weightPercent: number; requirement: string }) => [
-        c.category,
-        c.name,
-        c.weightPercent,
-        c.requirement,
+    // Not the first save: on a slow machine a pause before "Even out weights" auto-saves the empty weights.
+    await waitFor(() =>
+      expect(
+        api.update.mock.lastCall?.[1].idealMatching.criteria.map(
+          (c: { category: string; name: string; weightPercent: number; requirement: string }) => [
+            c.category,
+            c.name,
+            c.weightPercent,
+            c.requirement,
+          ],
+        ),
+      ).toEqual([
+        ['TECHNICAL_SKILL', 'Java', 50, 'MUST_HAVE'],
+        ['TECHNICAL_SKILL', 'Kafka', 50, 'PREFERRED'],
       ]),
-    ).toEqual([
-      ['TECHNICAL_SKILL', 'Java', 50, 'MUST_HAVE'],
-      ['TECHNICAL_SKILL', 'Kafka', 50, 'PREFERRED'],
-    ]);
+    );
+    const sent = api.update.mock.lastCall![1].idealMatching;
+    expect(sent.enabled).toBe(true);
     expect(sent.niceToHaveCertifications).toEqual(['AWS Solutions Architect']);
   });
 
