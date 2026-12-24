@@ -1,7 +1,7 @@
 import { ArrowLeftOutlined, EyeInvisibleOutlined, SolutionOutlined } from '@ant-design/icons';
-import { Card, Tag, Typography } from 'antd';
+import { Card, Tabs, Tag, Typography } from 'antd';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useCan } from '../../auth/useCan';
 import { EmptyState } from '../../components/dashboard/EmptyState';
 import { bannerActions, pageBanner } from '../../components/dashboard/PageHeader';
@@ -18,6 +18,7 @@ import { VacancyFeaturesCard } from '../../components/jobs/VacancyFeaturesCard';
 import { VacancyLifecycleCard } from '../../components/jobs/VacancyLifecycleCard';
 import { VacancyNotice, type VacancyNoticeValue } from '../../components/jobs/VacancyNotice';
 import { VacancyStatusTag } from '../../components/jobs/VacancyStatusTag';
+import { PipelineBoard } from '../../components/pipeline/PipelineBoard';
 import { Alert } from '../../components/ui/Alert';
 import {
   deadlineSignal,
@@ -34,6 +35,10 @@ import { formatDate } from '../../utils/format';
 
 const NOTICE_ID = 'vacancy-detail-notice';
 
+/** The search parameter that names the open tab, so a reload or a shared link keeps it. */
+export const TAB_PARAM = 'tab';
+const PIPELINE_TAB = 'pipeline';
+
 /**
  * One vacancy, read back in full, with everything that can be done to it.
  *
@@ -41,6 +46,10 @@ const NOTICE_ID = 'vacancy-detail-notice';
  * published, closed, archived — and actions that change it, and a page has a
  * URL that can be shared, reloaded and returned to with Back. Its applicants
  * have their own place — Applicants in the sidebar — reached from here too.</p>
+ *
+ * <p>A live or closed vacancy also has a Pipeline tab — its live board — for
+ * anyone who may see the pipeline. The tab is in the address (`?tab=pipeline`),
+ * so a reload stays on it.</p>
  */
 export function VacancyDetailPage() {
   const { id = '' } = useParams();
@@ -49,6 +58,7 @@ export function VacancyDetailPage() {
   const allow = useCan();
   const canManage = allow('jobs.manage');
   const { vacancy, loading, error, notFound, refresh, replace } = useJobVacancy(id);
+  const [params, setParams] = useSearchParams();
 
   const state = location.state as { notice?: VacancyNoticeValue; listSearch?: string } | null;
   const [notice, setNotice] = useState<VacancyNoticeValue | null>(state?.notice ?? null);
@@ -60,7 +70,7 @@ export function VacancyDetailPage() {
   // history — otherwise a reload would announce the same save a second time.
   useEffect(() => {
     if (state?.notice) {
-      navigate(location.pathname, { replace: true, state: { listSearch: state.listSearch } });
+      navigate(`${location.pathname}${location.search}`, { replace: true, state: { listSearch: state.listSearch } });
     }
     // Only on arrival.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -155,6 +165,34 @@ export function VacancyDetailPage() {
   ].filter(Boolean);
   const signal = deadlineSignal(vacancy);
   const blockers = vacancy.status === 'DRAFT' ? publishBlockers(vacancy) : [];
+  // Drafts have no candidates yet; the board is for anyone who may see the pipeline.
+  const showPipelineTab = vacancy.status !== 'DRAFT' && allow('pipeline.view');
+  const activeTab = showPipelineTab && params.get(TAB_PARAM) === PIPELINE_TAB ? PIPELINE_TAB : 'overview';
+
+  const overview = (
+    <>
+      <JobPipelinePanel key={vacancy.id} vacancy={vacancy} />
+
+      <div className="grid items-start gap-6 *:min-w-0 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <Card styles={{ body: { padding: space[3] } }}>
+          <VacancyDetailsBody vacancy={vacancy} />
+        </Card>
+        {/* On a narrow screen the lifecycle comes first: it says what state the
+            vacancy is in before the reader commits to scrolling its whole advert. */}
+        <aside
+          aria-label="About this vacancy"
+          className="-order-1 flex flex-col gap-5 lg:order-none"
+        >
+          <VacancyLifecycleCard vacancy={vacancy} />
+          <HiringTeamCard vacancy={vacancy} />
+          <InterviewPanelsCard vacancy={vacancy} />
+          <IdealMatchingCard vacancy={vacancy} />
+          <VacancyFeaturesCard vacancy={vacancy} onChanged={replace} />
+        </aside>
+      </div>
+    </>
+  );
+
   // Live but past its deadline: the server already refuses new applications,
   // and the recruiter should hear it in words, not only from an amber tag.
   const deadlinePassed =
@@ -259,25 +297,32 @@ export function VacancyDetailPage() {
         </Alert>
       )}
 
-      <JobPipelinePanel key={vacancy.id} vacancy={vacancy} />
-
-      <div className="grid items-start gap-6 *:min-w-0 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <Card styles={{ body: { padding: space[3] } }}>
-          <VacancyDetailsBody vacancy={vacancy} />
-        </Card>
-        {/* On a narrow screen the lifecycle comes first: it says what state the
-            vacancy is in before the reader commits to scrolling its whole advert. */}
-        <aside
-          aria-label="About this vacancy"
-          className="-order-1 flex flex-col gap-5 lg:order-none"
-        >
-          <VacancyLifecycleCard vacancy={vacancy} />
-          <HiringTeamCard vacancy={vacancy} />
-          <InterviewPanelsCard vacancy={vacancy} />
-          <IdealMatchingCard vacancy={vacancy} />
-          <VacancyFeaturesCard vacancy={vacancy} onChanged={replace} />
-        </aside>
-      </div>
+      {showPipelineTab ? (
+        <Tabs
+          activeKey={activeTab}
+          onChange={(key) => {
+            const next = new URLSearchParams(params);
+            if (key === PIPELINE_TAB) next.set(TAB_PARAM, PIPELINE_TAB);
+            else next.delete(TAB_PARAM);
+            // A tab change is not a step Back should undo one at a time.
+            setParams(next, { replace: true });
+          }}
+          items={[
+            { key: 'overview', label: 'Overview', children: overview },
+            {
+              key: PIPELINE_TAB,
+              label: 'Pipeline',
+              children: (
+                <Card styles={{ body: { padding: space[3] } }}>
+                  <PipelineBoard jobId={vacancy.id} />
+                </Card>
+              ),
+            },
+          ]}
+        />
+      ) : (
+        overview
+      )}
 
       {lifecycle.dialogs}
     </section>
