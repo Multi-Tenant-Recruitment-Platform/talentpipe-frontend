@@ -620,14 +620,6 @@ export interface JobSummary {
   industry?: string | null;
 }
 
-/** An application just sent. POST /api/v1/public/jobs/{id}/applications. */
-export interface JobApplicationResponse {
-  id: string;
-  jobId: string;
-  status: string;
-  createdAt: string;
-}
-
 /**
  * Where an application stands. The backend sends APPLIED, IN_REVIEW,
  * SHORTLISTED, REJECTED and WITHDRAWN today; INTERVIEW and OFFERED are the

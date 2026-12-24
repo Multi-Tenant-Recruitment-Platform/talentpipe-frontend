@@ -5,14 +5,16 @@ import { Link } from 'react-router-dom';
 import { submitApplication } from '../../api/applications';
 import { candidatesApi } from '../../api/candidates';
 import { apiErrorMessage } from '../../api/client';
-import type { JobApplicationResponse, JobSummary, MyCandidateProfileResponse } from '../../api/types';
+import type { CandidateApplicationResponse, JobSummary, MyCandidateProfileResponse } from '../../api/types';
 import { savePhone } from '../../candidate/savePhone';
+import { describeApplyError, type ApplyFailure } from '../../jobs/applyErrors';
 import {
   APPLICATION_FIELDS,
   EMPTY_APPLICATION,
   MAX_RESUME_BYTES,
   RESUME_ACCEPT,
   formatFileSize,
+  needsPhone,
   validateApplication,
   validateResume,
   type ApplicationErrors,
@@ -79,10 +81,11 @@ function Field({
 function ResumePicker({
   id,
   file,
+  required,
   invalid,
   describedBy,
   onChange,
-}: Readonly<{ id: string; file: File | null; invalid: boolean; describedBy?: string; onChange: (file: File | null) => void }>) {
+}: Readonly<{ id: string; file: File | null; required: boolean; invalid: boolean; describedBy?: string; onChange: (file: File | null) => void }>) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   // Inherits the surrounding fieldset's disabled state while submitting.
@@ -119,7 +122,7 @@ function ResumePicker({
         name="resume"
         type="file"
         accept={RESUME_ACCEPT}
-        aria-required="true"
+        aria-required={required}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
         onChange={(event) => choose(event.target.files?.[0] ?? null)}
@@ -228,7 +231,7 @@ export function ApplyHero({ job, titleAs: Title = 'h1' }: Readonly<{ job: JobSum
 export function ApplicationForm({
   job,
   onSubmitted,
-}: Readonly<{ job: JobSummary; onSubmitted: (application: JobApplicationResponse) => void }>) {
+}: Readonly<{ job: JobSummary; onSubmitted: (application: CandidateApplicationResponse) => void }>) {
   const [profile, setProfile] = useState<MyCandidateProfileResponse | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -277,15 +280,22 @@ function ApplicationFields({
   job: JobSummary;
   profile: MyCandidateProfileResponse;
   onProfileSaved: (profile: MyCandidateProfileResponse) => void;
-  onSubmitted: (application: JobApplicationResponse) => void;
+  onSubmitted: (application: CandidateApplicationResponse) => void;
 }>) {
-  const needsPhone = !profile.phone?.trim();
+  const askPhone = needsPhone(profile);
+  const savedCv = profile.cv;
   const [values, setValues] = useState<ApplicationFormValues>(EMPTY_APPLICATION);
   const [errors, setErrors] = useState<ApplicationErrors>({});
   const [attempted, setAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ApplyFailure | null>(null);
   const inFlight = useRef(false);
+  const errorRef = useRef<HTMLDivElement>(null);
+
+  // The message sits above the form; bring it to the candidate, who is at the button below.
+  useEffect(() => {
+    if (submitError) errorRef.current?.scrollIntoView?.({ block: 'center' });
+  }, [submitError]);
 
   const describedBy = (name: ApplicationField, hasHint = false) => {
     if (errors[name]) return `${fieldId(name)}-error`;
@@ -294,14 +304,14 @@ function ApplicationFields({
 
   const update = (next: ApplicationFormValues) => {
     setValues(next);
-    if (attempted) setErrors(validateApplication(next, needsPhone));
+    if (attempted) setErrors(validateApplication(next, profile));
   };
 
   const setResume = (resume: File | null) => {
     const next = { ...values, resume };
     setValues(next);
     // A wrong file type or size is reported as soon as it is picked, not only on submit.
-    if (attempted) setErrors(validateApplication(next, needsPhone));
+    if (attempted) setErrors(validateApplication(next, profile));
     else setErrors((current) => ({ ...current, resume: resume ? validateResume(resume) : undefined }));
   };
 
@@ -310,7 +320,7 @@ function ApplicationFields({
     if (inFlight.current) return;
 
     setAttempted(true);
-    const found = validateApplication(values, needsPhone);
+    const found = validateApplication(values, profile);
     setErrors(found);
     const firstInvalid = APPLICATION_FIELDS.find((name) => found[name]);
     if (firstInvalid) {
@@ -322,22 +332,24 @@ function ApplicationFields({
     setSubmitting(true);
     setSubmitError(null);
     // The hiring team reads the number from the profile, so it is saved there first.
-    if (needsPhone) {
+    if (askPhone) {
       try {
         onProfileSaved(await savePhone(values.phone));
       } catch (err) {
         const reason = apiErrorMessage(err, 'Please check your connection and try again.');
-        setSubmitError(`We could not save your phone number, so your application was not sent. ${reason}`);
+        setSubmitError({
+          message: `We could not save your phone number, so your application was not sent. ${reason}`,
+        });
         inFlight.current = false;
         setSubmitting(false);
         return;
       }
     }
     try {
-      // validateApplication guarantees a resume is present here.
-      onSubmitted(await submitApplication(job.id, values.resume!));
+      // Without a new file, the CV on the profile is sent; validateApplication made sure there is one.
+      onSubmitted(await submitApplication(job.id, values.resume));
     } catch (err) {
-      setSubmitError(apiErrorMessage(err, 'We could not submit your application. Please check your connection and try again.'));
+      setSubmitError(describeApplyError(err));
       inFlight.current = false;
       setSubmitting(false);
     }
@@ -352,9 +364,19 @@ function ApplicationFields({
       >
         <div className="p-6 sm:p-8">
           {submitError && (
-            <Alert tone="error" className="mb-6">
-              {submitError}
-            </Alert>
+            <div ref={errorRef} className="mb-6">
+              <Alert tone="error">
+                {submitError.message}
+                {submitError.link && (
+                  <>
+                    {' '}
+                    <Link to={submitError.link.to} className="font-semibold text-inherit underline">
+                      {submitError.link.label}
+                    </Link>
+                  </>
+                )}
+              </Alert>
+            </div>
           )}
 
         <fieldset disabled={submitting} className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0">
@@ -375,9 +397,9 @@ function ApplicationFields({
                 {profile.fullName}
               </p>
               <p className="m-0 mt-0.5 text-small text-slate-600 [overflow-wrap:anywhere]">{profile.email}</p>
-              {!needsPhone && <p className="m-0 mt-0.5 text-small text-slate-600">{profile.phone}</p>}
+              {!askPhone && <p className="m-0 mt-0.5 text-small text-slate-600">{profile.phone}</p>}
             </div>
-            {needsPhone && (
+            {askPhone && (
               <Field
                 id={fieldId('phone')}
                 label="Phone number"
@@ -416,13 +438,18 @@ function ApplicationFields({
             <Field
               id="application-resume"
               label="Resume / CV"
-              required
+              required={!savedCv}
               error={errors.resume}
-              hint={`PDF, DOC or DOCX, up to ${formatFileSize(MAX_RESUME_BYTES)}.`}
+              hint={
+                savedCv
+                  ? `We'll send ${savedCv.fileName} from your profile. To send another with this application, choose a PDF or DOCX up to ${formatFileSize(MAX_RESUME_BYTES)}.`
+                  : `PDF or DOCX, up to ${formatFileSize(MAX_RESUME_BYTES)}.`
+              }
             >
               <ResumePicker
                 id={fieldId('resume')}
                 file={values.resume}
+                required={!savedCv}
                 invalid={Boolean(errors.resume)}
                 describedBy={describedBy('resume', true)}
                 onChange={setResume}

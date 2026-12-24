@@ -1,11 +1,14 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { JobApplicationResponse, JobDetail, MyCandidateProfileResponse } from '../api/types';
+import type { CandidateApplicationResponse, JobDetail, MyCandidateProfileResponse } from '../api/types';
 import { authContextMock, LocationProbe, makeUser, setAuth } from '../test/authHarness';
+import { axiosError } from '../test/http';
+import { formatCalendarDate } from '../utils/format';
 
-vi.mock('../auth/AuthContext', () => authContextMock);
+const login = vi.fn();
+vi.mock('../auth/AuthContext', () => ({ ...authContextMock, useAuth: () => ({ ...authContextMock.useAuth(), login }) }));
 vi.mock('../api/publicJobs', () => ({ getPublicJob: vi.fn(), listPublicJobs: vi.fn() }));
 vi.mock('../api/applications', () => ({ submitApplication: vi.fn() }));
 vi.mock('../api/candidates', () => ({ candidatesApi: { getMine: vi.fn(), saveMine: vi.fn() } }));
@@ -15,6 +18,7 @@ const { submitApplication } = vi.mocked(await import('../api/applications'));
 const { candidatesApi } = vi.mocked(await import('../api/candidates'), { deep: true });
 const { ApplyPage } = await import('./ApplyPage');
 const { JobDetailPage } = await import('./JobDetailPage');
+const { LoginModal } = await import('../components/auth/LoginModal');
 
 const JOB: JobDetail = {
   id: 'job-1',
@@ -23,7 +27,17 @@ const JOB: JobDetail = {
   employmentType: 'FULL_TIME',
   workplaceType: 'HYBRID',
 };
-const RESPONSE: JobApplicationResponse = { id: 'app-123', jobId: 'job-1', status: 'APPLIED', createdAt: '2026-09-30T10:00:00Z' };
+const RESPONSE: CandidateApplicationResponse = {
+  id: 'app-123',
+  jobId: 'job-1',
+  candidateId: 'c-1',
+  tenantId: 't-1',
+  jobTitle: JOB.title,
+  status: 'APPLIED',
+  createdAt: '2026-09-30T10:00:00Z',
+  updatedAt: '2026-09-30T10:00:00Z',
+  withdrawnAt: null,
+};
 const CANDIDATE = makeUser({ role: 'CANDIDATE', firstName: 'Ada', lastName: 'Lovelace', email: 'ada@example.com' });
 const PROFILE: MyCandidateProfileResponse = {
   id: 'c-1',
@@ -37,17 +51,12 @@ const PROFILE: MyCandidateProfileResponse = {
 };
 const JOB_PATH = '/jobs/senior-frontend-engineer-demo-company';
 
-/** Shows where the login page was told to return to. */
-function LoginProbe() {
-  return <p>login, then {(useLocation().state as { from?: string } | null)?.from}</p>;
-}
-
 function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <LocationProbe />
+      <LoginModal />
       <Routes>
-        <Route path="/login" element={<LoginProbe />} />
         <Route path="/jobs" element={<p>jobs page</p>} />
         <Route path="/jobs/:jobKey" element={<JobDetailPage />} />
         <Route path="/jobs/:jobKey/apply" element={<ApplyPage />} />
@@ -95,6 +104,39 @@ describe('Apply Now entry point', () => {
     expect(await screen.findByText('Apply for')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: JOB.title })).toBeInTheDocument();
   });
+
+  it('signs a signed-out visitor in over the advert, which is still there if they close the popup', async () => {
+    setAuth({ user: null });
+    const user = userEvent.setup();
+    renderAt(JOB_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Apply Now' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Welcome back' });
+    expect(screen.getByTestId('location')).toHaveTextContent(new RegExp(`^${JOB_PATH}$`));
+
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.getByTestId('location')).toHaveTextContent(new RegExp(`^${JOB_PATH}$`));
+    expect(screen.getByRole('button', { name: 'Apply Now' })).toBeInTheDocument();
+  });
+
+  it('takes them to the form once they have signed in', async () => {
+    setAuth({ user: null });
+    const user = userEvent.setup();
+    login.mockResolvedValue(makeUser({ role: 'CANDIDATE' }));
+    renderAt(JOB_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Apply Now' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Welcome back' });
+    await user.type(within(dialog).getByLabelText(/email/i), 'ada@example.com');
+    await user.type(within(dialog).getByLabelText(/password/i), 'secret123');
+    await user.click(within(dialog).getByRole('button', { name: /^(log|sign) in$/i }));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(new RegExp(`^${JOB_PATH}/apply$`)));
+  });
+
+  it('tells a company user that only candidates can apply', async () => {
+    setAuth({ user: makeUser({ role: 'COMPANY_ADMIN' }) });
+    renderAt(JOB_PATH);
+    expect(await screen.findByText(/Only candidates can apply/)).toBeInTheDocument();
+    expect(screen.queryByText('Apply Now')).toBeNull();
+  });
 });
 
 describe('ApplyPage', () => {
@@ -114,27 +156,6 @@ describe('ApplyPage', () => {
     expect(screen.getByText('+94 77 123 4567')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'profile' })).toHaveAttribute('href', '/profile');
     expect(screen.queryAllByRole('textbox')).toHaveLength(0);
-  });
-
-  it('asks a visitor to sign in first, then brings them back to this form', async () => {
-    setAuth({ user: null });
-    renderAt(`${JOB_PATH}/apply`);
-    expect(await screen.findByText(`login, then ${JOB_PATH}/apply`)).toBeInTheDocument();
-    expect(submitApplication).not.toHaveBeenCalled();
-  });
-
-  it('waits for the session to be restored before asking anyone to sign in', async () => {
-    setAuth({ user: null, initializing: true });
-    renderAt(`${JOB_PATH}/apply`);
-    await screen.findByRole('link', { name: 'Back to job' });
-    expect(screen.queryByText(/login, then/)).toBeNull();
-  });
-
-  it('tells a company user why they cannot apply', async () => {
-    setAuth({ user: makeUser({ role: 'COMPANY_ADMIN' }) });
-    await openForm();
-    expect(screen.getByRole('status')).toHaveTextContent(/signed in with a company account/i);
-    expect(screen.queryByRole('button', { name: /submit application/i })).toBeNull();
   });
 
   it('shows what is missing and focuses the first problem instead of submitting', async () => {
@@ -160,7 +181,7 @@ describe('ApplyPage', () => {
   it('shows the chosen resume and lets the candidate remove it', async () => {
     const user = userEvent.setup();
     await openLoadedForm();
-    expect(resumeInput()).toHaveAccessibleDescription('PDF, DOC or DOCX, up to 5.0 MB.');
+    expect(resumeInput()).toHaveAccessibleDescription('PDF or DOCX, up to 5.0 MB.');
     await user.upload(resumeInput(), CV);
     expect(screen.getByText('ada-cv.pdf')).toBeInTheDocument();
     expect(screen.getByText('1 KB')).toBeInTheDocument();
@@ -175,7 +196,7 @@ describe('ApplyPage', () => {
     await openLoadedForm();
     await user.upload(resumeInput(), new File(['png'], 'photo.png', { type: 'image/png' }));
     expect(resumeInput()).toHaveAttribute('aria-invalid', 'true');
-    expect(resumeInput()).toHaveAccessibleDescription('Upload a PDF, DOC or DOCX file.');
+    expect(resumeInput()).toHaveAccessibleDescription('Upload a PDF or DOCX file.');
 
     await user.upload(resumeInput(), CV);
     expect(resumeInput()).not.toHaveAttribute('aria-invalid');
@@ -213,7 +234,7 @@ describe('ApplyPage', () => {
 
   it('ignores repeat submits while one is in flight and locks the form', async () => {
     const user = userEvent.setup();
-    let resolve!: (value: JobApplicationResponse) => void;
+    let resolve!: (value: CandidateApplicationResponse) => void;
     submitApplication.mockReturnValue(new Promise((r) => (resolve = r)));
     await openLoadedForm();
     await fillRequired(user);
@@ -258,6 +279,43 @@ describe('ApplyPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('+94 77 123 4567')).toBeInTheDocument();
+  });
+
+  it('sends the CV on the profile when no other is chosen', async () => {
+    const user = userEvent.setup();
+    candidatesApi.getMine.mockResolvedValue({
+      ...PROFILE,
+      inTalentPool: true,
+      cv: { fileName: 'saved-cv.pdf', sizeBytes: 2048, url: null },
+    });
+    await openLoadedForm();
+    expect(resumeInput()).toHaveAccessibleDescription(/We'll send saved-cv\.pdf from your profile/);
+    expect(resumeInput()).toHaveAttribute('aria-required', 'false');
+    await user.click(consentBox());
+    await user.click(submitButton());
+    expect(await screen.findByRole('heading', { name: 'Application submitted successfully!' })).toBeInTheDocument();
+    expect(submitApplication).toHaveBeenCalledWith('job-1', null);
+  });
+
+  it('sends someone who has already applied to their applications', async () => {
+    const user = userEvent.setup();
+    submitApplication.mockRejectedValue(axiosError(409));
+    await openLoadedForm();
+    await fillRequired(user);
+    await user.click(submitButton());
+    expect(await screen.findByRole('alert')).toHaveTextContent(/already applied for this job/i);
+    expect(screen.getByRole('link', { name: 'See your applied jobs' })).toHaveAttribute('href', '/applications');
+  });
+
+  it('shows a passed deadline as a readable date', async () => {
+    const user = userEvent.setup();
+    submitApplication.mockRejectedValue(axiosError(422, 'Applications for this vacancy closed on 2026-12-01.'));
+    await openLoadedForm();
+    await fillRequired(user);
+    await user.click(submitButton());
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      `Applications for this vacancy closed on ${formatCalendarDate('2026-12-01')}.`,
+    );
   });
 
   it('goes back to the job without submitting on Cancel', async () => {

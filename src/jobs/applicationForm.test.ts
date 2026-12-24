@@ -8,31 +8,40 @@ function makeFile(name: string, size = 1024) {
 }
 
 const VALID: ApplicationFormValues = { phone: '', resume: makeFile('ada-cv.pdf'), consent: true };
+const PROFILE = { phone: '+94 77 123 4567', cv: null };
+const NO_PHONE = { ...PROFILE, phone: null };
+const WITH_CV = { ...PROFILE, cv: { fileName: 'saved.pdf', sizeBytes: 10, url: null } };
 
 describe('validateApplication', () => {
   it('accepts a complete application', () => {
-    expect(validateApplication(VALID, false)).toEqual({});
+    expect(validateApplication(VALID, PROFILE)).toEqual({});
   });
 
   it('requires a resume and consent', () => {
-    expect(Object.keys(validateApplication({ phone: '', resume: null, consent: false }, false))).toEqual(['resume', 'consent']);
+    expect(Object.keys(validateApplication({ phone: '', resume: null, consent: false }, PROFILE))).toEqual(['resume', 'consent']);
   });
 
   it('requires a valid phone number only when the profile has none', () => {
-    expect(validateApplication(VALID, true).phone).toBe('Enter your phone number.');
-    expect(validateApplication({ ...VALID, phone: '123' }, true).phone).toMatch(/valid phone number/);
-    expect(validateApplication({ ...VALID, phone: '+94 77 123 4567' }, true)).toEqual({});
+    expect(validateApplication(VALID, NO_PHONE).phone).toBe('Enter your phone number.');
+    expect(validateApplication({ ...VALID, phone: '123' }, NO_PHONE).phone).toMatch(/valid phone number/);
+    expect(validateApplication({ ...VALID, phone: '+94 77 123 4567' }, NO_PHONE)).toEqual({});
+  });
+
+  it('does not ask for a CV when the profile holds one, but still checks a chosen one', () => {
+    expect(validateApplication({ ...VALID, resume: null }, WITH_CV)).toEqual({});
+    expect(validateApplication({ ...VALID, resume: makeFile('cv.png') }, WITH_CV).resume).toMatch(/PDF or DOCX/);
   });
 });
 
 describe('validateResume', () => {
-  it.each(['cv.pdf', 'CV.DOCX', 'resume.doc'])('accepts %j', (name) => {
+  it.each(['cv.pdf', 'CV.DOCX'])('accepts %j', (name) => {
     expect(validateResume(makeFile(name))).toBeUndefined();
   });
 
   it('rejects other file types', () => {
-    expect(validateResume(makeFile('cv.png'))).toMatch(/PDF, DOC or DOCX/);
-    expect(validateResume(makeFile('cv.pdf.exe'))).toMatch(/PDF, DOC or DOCX/);
+    for (const name of ['cv.png', 'cv.pdf.exe', 'resume.doc']) {
+      expect(validateResume(makeFile(name))).toMatch(/PDF or DOCX/);
+    }
   });
 
   it('rejects empty files and files over 5 MB', () => {

@@ -1,8 +1,7 @@
 import { EnvironmentOutlined, FileTextOutlined, WalletOutlined } from '@ant-design/icons';
 import { useState, type ReactNode } from 'react';
-import { Navigate, useLocation, useParams } from 'react-router-dom';
-import type { JobApplicationResponse, JobSummary } from '../api/types';
-import { useAuth } from '../auth/AuthContext';
+import { useParams } from 'react-router-dom';
+import type { CandidateApplicationResponse, JobSummary } from '../api/types';
 import { ApplicationConfirmation } from '../components/jobs/ApplicationConfirmation';
 import { ApplicationForm, ApplyHero } from '../components/jobs/ApplicationForm';
 import { HeroBand } from '../components/jobs/HeroBand';
@@ -67,7 +66,7 @@ function RoleSummary({ job }: Readonly<{ job: JobSummary }>) {
           )}
           <p className="m-0 mt-5 flex items-start gap-2 rounded-xl bg-canvas p-3 text-small leading-normal text-slate-600">
             <FileTextOutlined aria-hidden className="mt-0.5 text-[14px] text-primary-600" />
-            Have your CV ready as a PDF, DOC or DOCX file.
+            Have your CV ready as a PDF or DOCX file.
           </p>
         </div>
       </div>
@@ -76,10 +75,8 @@ function RoleSummary({ job }: Readonly<{ job: JobSummary }>) {
 }
 
 function ApplyView({ jobKey }: Readonly<{ jobKey: string }>) {
-  const { user, initializing } = useAuth();
-  const { pathname } = useLocation();
   const { state, retry } = usePublicJob(jobKey);
-  const [application, setApplication] = useState<JobApplicationResponse | null>(null);
+  const [submitted, setSubmitted] = useState<CandidateApplicationResponse | null>(null);
 
   if (state.status === 'loading') return <Shell jobKey={jobKey}><JobLoading /></Shell>;
   if (state.status === 'error') {
@@ -96,31 +93,18 @@ function ApplyView({ jobKey }: Readonly<{ jobKey: string }>) {
     );
   }
 
-  // Applying needs an account: sign in first, then come straight back here.
-  if (initializing) return <Shell jobKey={jobKey}><JobLoading /></Shell>;
-  if (!user) return <Navigate to="/login" replace state={{ from: pathname }} />;
-  if (user.role !== 'CANDIDATE') {
-    return (
-      <Shell jobKey={jobKey} hero={<ApplyHero job={job} />}>
-        <Alert tone="info">
-          You're signed in with a company account. To apply, sign out and sign in as a candidate.
-        </Alert>
-      </Shell>
-    );
-  }
-
   // Once submitted, the form is gone for good, so it cannot be sent twice.
-  if (application) {
+  if (submitted) {
     return (
       <Shell jobKey={jobKey} hero={<ApplyHero job={job} titleAs="p" />}>
-        <ApplicationConfirmation job={job} application={application} />
+        <ApplicationConfirmation job={job} application={submitted} />
       </Shell>
     );
   }
   return (
     <Shell jobKey={jobKey} hero={<ApplyHero job={job} />}>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-        <ApplicationForm job={job} onSubmitted={setApplication} />
+        <ApplicationForm job={job} onSubmitted={setSubmitted} />
         <RoleSummary job={job} />
       </div>
     </Shell>

@@ -1,5 +1,5 @@
 import { api } from './client';
-import type { CandidateApplicationResponse, JobApplicationResponse } from './types';
+import type { CandidateApplicationResponse } from './types';
 
 /**
  * The signed-in candidate's own applications with their current status.
@@ -25,14 +25,37 @@ const MOCK_LATENCY_MS = 800;
  * Applies to one vacancy as the signed-in candidate, with the CV as the
  * `resume` file part. Endpoint: POST /api/v1/public/jobs/{id}/applications
  * (CANDIDATE only); a second application to the same job answers 409.
+ *
+ * @param resume the CV to send; null to send the one on the profile
  */
-export async function submitApplication(jobId: string, resume: File): Promise<JobApplicationResponse> {
+export async function submitApplication(jobId: string, resume: File | null): Promise<CandidateApplicationResponse> {
   if (USE_MOCK) {
     await new Promise((resolve) => setTimeout(resolve, MOCK_LATENCY_MS));
-    return { id: crypto.randomUUID(), jobId, status: 'APPLIED', createdAt: new Date().toISOString() };
+    return mockApplication(jobId);
   }
-  const body = new FormData();
-  body.append('resume', resume);
-  const { data } = await api.post<JobApplicationResponse>(`/public/jobs/${encodeURIComponent(jobId)}/applications`, body);
+  let body: FormData | undefined;
+  if (resume) {
+    body = new FormData();
+    body.append('resume', resume);
+  }
+  const { data } = await api.post<CandidateApplicationResponse>(
+    `/public/jobs/${encodeURIComponent(jobId)}/applications`,
+    body,
+  );
   return data;
+}
+
+function mockApplication(jobId: string): CandidateApplicationResponse {
+  const now = new Date().toISOString();
+  return {
+    id: crypto.randomUUID(),
+    jobId,
+    candidateId: '',
+    tenantId: '',
+    jobTitle: '',
+    status: 'APPLIED',
+    createdAt: now,
+    updatedAt: now,
+    withdrawnAt: null,
+  };
 }

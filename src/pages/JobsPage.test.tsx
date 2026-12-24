@@ -352,7 +352,8 @@ describe('JobsPage', () => {
     expect(screen.getByText('The full description of the role.')).toBeInTheDocument();
     // Details show every skill, not the card's shortened list.
     expect(within(screen.getByRole('list', { name: 'Required skills' })).getByText('Git')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Apply Now' })).toHaveAttribute('href', '/jobs/senior-frontend-engineer-demo-company/apply');
+    // Signed out: a button, since it opens the login popup over the advert.
+    expect(screen.getByRole('button', { name: 'Apply Now' })).toBeInTheDocument();
   });
 });
 
@@ -404,7 +405,7 @@ describe('JobDetailPage', () => {
     renderAt('/jobs/job-1');
     await screen.findByRole('heading', { level: 1, name: FULL_JOB.title });
     expect(screen.getByText('Applications are closed')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Apply Now' })).toBeNull();
+    expect(screen.queryByText('Apply Now')).toBeNull();
   });
 
   it('explains when the vacancy does not exist or is not public', async () => {
