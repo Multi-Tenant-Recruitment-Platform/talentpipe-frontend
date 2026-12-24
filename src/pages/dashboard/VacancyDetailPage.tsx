@@ -9,6 +9,7 @@ import { HeroBackdrop } from '../../components/jobs/HeroBand';
 import { HiringTeamCard } from '../../components/jobs/HiringTeamCard';
 import { IdealMatchingCard } from '../../components/jobs/IdealMatchingCard';
 import { InterviewPanelsCard } from '../../components/jobs/InterviewPanelsCard';
+import { InterviewScorecardsCard } from '../../components/jobs/InterviewScorecardsCard';
 import { JobPipelinePanel } from '../../components/jobs/JobPipelinePanel';
 import { ErrorState, RowsSkeleton } from '../../components/dashboard/ErrorState';
 import { useVacancyLifecycle } from '../../components/jobs/useVacancyLifecycle';
@@ -186,6 +187,7 @@ export function VacancyDetailPage() {
           <VacancyLifecycleCard vacancy={vacancy} />
           <HiringTeamCard vacancy={vacancy} />
           <InterviewPanelsCard vacancy={vacancy} />
+          <InterviewScorecardsCard key={vacancy.id} vacancy={vacancy} />
           <IdealMatchingCard vacancy={vacancy} />
           <VacancyFeaturesCard vacancy={vacancy} onChanged={replace} />
         </aside>

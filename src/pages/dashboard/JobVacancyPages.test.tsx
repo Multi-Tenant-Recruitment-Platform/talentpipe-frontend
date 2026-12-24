@@ -69,6 +69,10 @@ const api = vi.hoisted(() => ({
   replaceIdealMatching: vi.fn(),
 }));
 vi.mock('../../api/jobs', () => ({ jobsApi: api }));
+// The vacancy page's interview scorecards card; its own behaviour is tested in InterviewScorecardsCard.test.tsx.
+vi.mock('../../api/scorecards', () => ({
+  scorecardsApi: { list: () => Promise.resolve([]), get: () => new Promise(() => {}), save: () => new Promise(() => {}) },
+}));
 
 /** The company's active templates, as the job form's picker reads them. */
 const templatesApi = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn() }));

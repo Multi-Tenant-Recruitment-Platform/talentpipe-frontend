@@ -11,6 +11,10 @@ vi.mock('../../dashboard/TeamSummaryContext', () => ({
 }));
 const api = vi.hoisted(() => ({ get: vi.fn(), stages: vi.fn(), hiringTeam: vi.fn(), interviewPanels: vi.fn() }));
 vi.mock('../../api/jobs', () => ({ jobsApi: api }));
+// The vacancy page's interview scorecards card; its own behaviour is tested in InterviewScorecardsCard.test.tsx.
+vi.mock('../../api/scorecards', () => ({
+  scorecardsApi: { list: () => Promise.resolve([]), get: () => new Promise(() => {}), save: () => new Promise(() => {}) },
+}));
 const { VacancyDetailPage } = await import('./VacancyDetailPage');
 
 // Deliberately out of order, with names unique to the job's snapshot.
