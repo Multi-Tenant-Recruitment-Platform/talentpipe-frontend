@@ -60,9 +60,19 @@ describe('semanticMatchOf', () => {
 });
 
 describe('orderSentence', () => {
-  it('says the list follows Semantic Match only when it does', () => {
-    expect(orderSentence('semanticMatch')).toContain('Semantic Match');
-    expect(orderSentence('default')).toBe('Ranked by review status, then AI score.');
+  it.each([
+    ['default', 'Ranked by review status, then AI score.'],
+    ['score', 'Ranked by AI score, highest first.'],
+    ['semanticMatch', 'Ranked by Semantic Match, closest first.'],
+    ['appliedAt', 'Sorted by application date, newest first.'],
+    ['name', 'Sorted by name, A to Z.'],
+  ] as const)('says what the %s order is', (sort, sentence) => {
+    expect(orderSentence(sort)).toBe(sentence);
+  });
+
+  it('does not claim a name order in blind mode, where the names are hidden', () => {
+    expect(orderSentence('name', true)).toBe('Sorted by applicant number.');
+    expect(orderSentence('score', true)).toBe('Ranked by AI score, highest first.');
   });
 });
 

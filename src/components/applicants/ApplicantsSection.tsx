@@ -1,6 +1,6 @@
 import { ArrowUpOutlined, SearchOutlined, TeamOutlined } from '@ant-design/icons';
 import { Card, Flex, Typography } from 'antd';
-import { useCallback, useMemo, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { ApplicantBand, ApplicantQuery, ApplicantSort } from '../../api/applicants';
 import type { ApplicantRow, VacancyStatus } from '../../api/types';
@@ -55,16 +55,26 @@ export function ApplicantsSection({
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const query = useMemo(() => parseApplicantQuery(params), [params]);
-  const { state, counts, newCount, showNew, retry, sortFailed } = useApplicants(jobId, query);
+  const { state, counts, newCount, showNew, retry, sortFailed, sortToRestore, clearSortFailure } = useApplicants(
+    jobId,
+    query,
+  );
 
   const update = useCallback(
     (change: Partial<ApplicantQuery>) => {
       // Any change but paging starts again from the first page.
       const next = { ...query, ...change, page: change.page ?? 0 };
+      clearSortFailure();
       setParams(writeApplicantQuery(params, next), { replace: true });
     },
-    [params, query, setParams],
+    [params, query, setParams, clearSortFailure],
   );
+
+  // An order that failed to load must not stay in the address: every later filter, search and page would fail with it.
+  useEffect(() => {
+    if (sortToRestore === null) return;
+    setParams(writeApplicantQuery(params, { ...query, sort: sortToRestore }), { replace: true });
+  }, [sortToRestore, params, query, setParams]);
 
   const onQueryChange = useCallback((q: string) => update({ q }), [update]);
   // Carried into an applicant's link, so closing the panel returns to the same filtered view.
@@ -154,7 +164,7 @@ export function ApplicantsSection({
         <div>
           {heading}
           <Typography.Paragraph type="secondary" className="m-0 mt-1 text-small">
-            {orderSentence(state.sort)} {thresholdsSentence(page.thresholds)}
+            {orderSentence(state.sort, page.blindMode)} {thresholdsSentence(page.thresholds)}
             {page.blindMode && ' Blind mode is on: names and emails are hidden.'}
           </Typography.Paragraph>
         </div>

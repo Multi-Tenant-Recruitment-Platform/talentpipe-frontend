@@ -26,7 +26,9 @@ export type ApplicantsState =
  *
  * <p>Only the first load shows a skeleton or an error; a failed background
  * check keeps what is already on screen and tries again on the next tick. An
- * order the server refuses also keeps the list, and {@link sortFailed} says so.</p>
+ * order that fails to load also keeps the list: {@link sortToRestore} is the
+ * order to go back to, so later requests stop asking for the failed one, and
+ * {@link sortFailed} stays true until {@link clearSortFailure}.</p>
  */
 export function useApplicants(jobId: string, query: ApplicantQuery) {
   const [state, setState] = useState<ApplicantsState>({ status: 'loading' });
@@ -35,7 +37,7 @@ export function useApplicants(jobId: string, query: ApplicantQuery) {
   const [reload, setReload] = useState(0);
   const [failedSort, setFailedSort] = useState<ApplicantSort | null>(null);
   // What the list on screen was loaded at, to tell whether the server has moved on.
-  const shown = useRef<{ counts: ApplicantCounts; lastChangedAt: string | null } | null>(null);
+  const shown = useRef<{ counts: ApplicantCounts; lastChangedAt: string | null; sort: ApplicantSort } | null>(null);
   const busy = useRef(false);
 
   const { band, q, sort, direction, page, size } = query;
@@ -46,16 +48,17 @@ export function useApplicants(jobId: string, query: ApplicantQuery) {
     applicantsApi
       .list(jobId, { band, q, sort, direction, page, size }, controller.signal)
       .then((result) => {
-        shown.current = { counts: result.counts, lastChangedAt: result.lastChangedAt };
+        shown.current = { counts: result.counts, lastChangedAt: result.lastChangedAt, sort };
         setCounts(result.counts);
         setNewCount(0);
-        setFailedSort(null);
+        // Going back to the previous order succeeds too; only the failed one loading settles it.
+        setFailedSort((failed) => (failed === sort ? null : failed));
         setState({ status: 'ready', page: result, sort });
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
         const plan = describeApplicantError(err);
-        setFailedSort(sort);
+        if (shown.current && shown.current.sort !== sort) setFailedSort(sort);
         setState((current) =>
           // A failed reload keeps the list already on screen, unless the failure is final.
           current.status === 'ready' && !plan.noAccess
@@ -111,8 +114,13 @@ export function useApplicants(jobId: string, query: ApplicantQuery) {
     setReload((n) => n + 1);
   }, []);
 
-  /** The order asked for could not be loaded, so the list is still in the one before. */
-  const sortFailed = state.status === 'ready' && state.sort !== sort && failedSort === sort;
+  /** Once the person has moved on to another filter, search, page or order. */
+  const clearSortFailure = useCallback(() => setFailedSort(null), []);
 
-  return { state, counts, newCount, showNew, retry, sortFailed };
+  /** The order asked for could not be loaded, so the list is still in the one before. */
+  const sortFailed = state.status === 'ready' && failedSort !== null && state.sort !== failedSort;
+  /** The order on screen, while the query still asks for the one that failed. */
+  const sortToRestore = sortFailed && failedSort === sort ? state.sort : null;
+
+  return { state, counts, newCount, showNew, retry, sortFailed, sortToRestore, clearSortFailure };
 }

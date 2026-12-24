@@ -92,11 +92,19 @@ export function semanticMatchOf(
 }
 
 /** The line above the list saying what its order is. */
-export function orderSentence(sort: ApplicantSort): string {
-  return sort === 'semanticMatch'
-    ? 'Ranked by Semantic Match, closest first.'
-    : 'Ranked by review status, then AI score.';
+export function orderSentence(sort: ApplicantSort, blindMode = false): string {
+  // Sorting hidden names would hint at who is who, so the server uses the applicant number instead.
+  if (sort === 'name' && blindMode) return 'Sorted by applicant number.';
+  return ORDER_SENTENCE[sort];
 }
+
+const ORDER_SENTENCE: Record<ApplicantSort, string> = {
+  default: 'Ranked by review status, then AI score.',
+  score: 'Ranked by AI score, highest first.',
+  semanticMatch: 'Ranked by Semantic Match, closest first.',
+  appliedAt: 'Sorted by application date, newest first.',
+  name: 'Sorted by name, A to Z.',
+};
 
 /** The stage cell: the pipeline stage, or — for a vacancy without one — where the review stands. */
 export function stageLabel(row: Pick<ApplicantRow, 'currentStage' | 'reviewStatus'>): string {

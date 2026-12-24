@@ -26,10 +26,10 @@ import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { ApplicantCvPreview } from './ApplicantCvPreview';
 import { ApplicantCvSummary } from './ApplicantCvSummary';
+import { SemanticMatchSummary } from './SemanticMatch';
 import { ApplicantEvaluation } from './ApplicantEvaluation';
 import { ApplicantHistory } from './ApplicantHistory';
 import { ReviewStatusTag } from './ApplicantsTable';
-import { SemanticMatchSummary } from './SemanticMatch';
 
 const RING: Record<Tone, string> = {
   success: statusColor.success,
@@ -233,7 +233,8 @@ function ReviewBody({ review }: Readonly<{ review: ApplicantReview }>) {
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-start gap-4">
         <Avatar firstName={candidate.name} size="lg" />
-        <div className="min-w-0 flex-1">
+        {/* The minimum width makes the scores wrap below on a phone instead of squeezing the name. */}
+        <div className="min-w-36 flex-1">
           <Typography.Title level={2} className="m-0 text-section text-slate-900">
             {candidate.name}
           </Typography.Title>

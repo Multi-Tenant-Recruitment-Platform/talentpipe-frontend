@@ -224,7 +224,10 @@ describe('ApplicantsSection', () => {
   });
 
   it('says so when an order cannot be loaded, instead of passing the old one off as it', async () => {
-    api.list.mockResolvedValueOnce(page(ranked)).mockRejectedValueOnce(axiosError(400));
+    api.list
+      .mockResolvedValueOnce(page(ranked))
+      .mockRejectedValueOnce(axiosError(400))
+      .mockResolvedValue(page(ranked));
     renderSection();
     await screen.findAllByTestId('applicant-row');
 
@@ -234,6 +237,37 @@ describe('ApplicantsSection', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/still in its previous order/);
     expect(screen.getAllByTestId('applicant-row')).toHaveLength(3);
     expect(screen.getByText(/Ranked by review status, then AI score/)).toBeInTheDocument();
+  });
+
+  it('goes back to the order on screen after a refused one, so the filters keep working', async () => {
+    const rejected = row({ candidateName: 'Ruwan Low', score: 40, reviewStatus: 'REJECTED' });
+    api.list.mockImplementation((_job: string, query: { sort: string; band: string }) =>
+      query.sort === 'semanticMatch'
+        ? Promise.reject(axiosError(400))
+        : Promise.resolve(page(query.band === 'rejected' ? [rejected] : ranked)),
+    );
+    renderSection('/dashboard/jobs/v-1?sort=score');
+    await screen.findAllByTestId('applicant-row');
+
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Sort applicants' }));
+    fireEvent.click(await screen.findByTitle('Semantic Match'));
+
+    // The address returns to the working order, that order reloads, and the warning outlives the reload.
+    expect(await screen.findByRole('alert')).toHaveTextContent(/still in its previous order/);
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(3));
+    await act(async () => {});
+    expect(screen.getByTestId('search')).toHaveTextContent('?sort=score');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('radio', { name: /^Rejected/ }));
+
+    await waitFor(() => expect(screen.getAllByTestId('applicant-row')).toHaveLength(1));
+    expect(api.list).toHaveBeenLastCalledWith(
+      'v-1',
+      expect.objectContaining({ sort: 'score', band: 'rejected' }),
+      expect.anything(),
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('offers the default order when the server cannot sort the way the address asks', async () => {

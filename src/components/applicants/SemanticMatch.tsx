@@ -35,7 +35,7 @@ export function SemanticMatchSummary({
 }: Readonly<{ semanticMatch: number | null | undefined; overallScore: number | null }>) {
   const match = semanticMatchOf(semanticMatch, overallScore);
   return (
-    <section aria-label="Semantic Match" className="flex w-48 flex-col items-start gap-1.5">
+    <section aria-label="Semantic Match" className="flex w-full flex-col items-start gap-1.5 sm:w-48">
       <span className="text-small font-semibold text-slate-800">Semantic Match</span>
       {match.kind === 'match' && (
         <>
@@ -55,7 +55,7 @@ export function SemanticMatchSummary({
       )}
       {match.kind === 'notScored' && (
         <p className="m-0 text-caption text-slate-500">
-          <span aria-hidden="true">– </span>
+          <span aria-hidden="true">–</span>{' '}
           None yet: this application hasn’t been scored.
         </p>
       )}
