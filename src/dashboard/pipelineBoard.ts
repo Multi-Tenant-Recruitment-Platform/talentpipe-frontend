@@ -368,18 +368,18 @@ export function sortStageCards(cards: BoardCard[], sort: StageSort, now: number)
 
 // ---- Which view is showing, in the address --------------------------------------------------------
 
-/** The old view switch (`?view=board`, from the removed Kanban board): ignored, and dropped on the next step. */
-const LEGACY_VIEW_PARAM = 'view';
+export const VIEW_PARAM = 'view';
 export const STAGE_PARAM = 'stage';
 export const QUERY_PARAM = 'q';
 export const REVIEW_PARAM = 'review';
 export const SORT_PARAM = 'sort';
 
-export type PipelineView = { kind: 'overview' } | { kind: 'stage'; stageId: string };
+export type PipelineView = { kind: 'overview' } | { kind: 'board' } | { kind: 'stage'; stageId: string };
 
 export function parsePipelineView(params: URLSearchParams): PipelineView {
   const stageId = params.get(STAGE_PARAM);
-  return stageId ? { kind: 'stage', stageId } : { kind: 'overview' };
+  if (stageId) return { kind: 'stage', stageId };
+  return params.get(VIEW_PARAM) === 'board' ? { kind: 'board' } : { kind: 'overview' };
 }
 
 export function parseStageQuery(params: URLSearchParams): StageQuery {
@@ -405,12 +405,18 @@ export function writeStageQuery(params: URLSearchParams, query: StageQuery): URL
 /** Everything a view adds to the address, so switching views starts clean. Job and tab stay. */
 function withoutViewState(params: URLSearchParams): URLSearchParams {
   const next = new URLSearchParams(params);
-  for (const key of [LEGACY_VIEW_PARAM, STAGE_PARAM, QUERY_PARAM, REVIEW_PARAM, SORT_PARAM, 'applicant']) next.delete(key);
+  for (const key of [VIEW_PARAM, STAGE_PARAM, QUERY_PARAM, REVIEW_PARAM, SORT_PARAM, 'applicant']) next.delete(key);
   return next;
 }
 
 export function overviewParams(params: URLSearchParams): URLSearchParams {
   return withoutViewState(params);
+}
+
+export function boardParams(params: URLSearchParams): URLSearchParams {
+  const next = withoutViewState(params);
+  next.set(VIEW_PARAM, 'board');
+  return next;
 }
 
 export function stageParams(params: URLSearchParams, stageId: string): URLSearchParams {

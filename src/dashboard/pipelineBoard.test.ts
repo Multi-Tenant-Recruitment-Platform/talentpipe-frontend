@@ -4,6 +4,7 @@ import type { ApplicantReview, BoardCard, PipelineBoard } from '../api/types';
 import {
   applyMove,
   benchmarkFor,
+  boardParams,
   boardSummary,
   cardsByStage,
   confirmMove,
@@ -218,10 +219,11 @@ describe('stage overview and stage list', () => {
   it('keeps the view, the stage and the list query in the address', () => {
     const base = new URLSearchParams('jobId=j1&tab=pipeline&applicant=x');
     expect(parsePipelineView(base)).toEqual({ kind: 'overview' });
-    // An old Kanban link opens the overview, and the next step drops its leftover.
-    const legacy = new URLSearchParams('jobId=j1&tab=pipeline&view=board');
-    expect(parsePipelineView(legacy)).toEqual({ kind: 'overview' });
-    expect(stageParams(legacy, 'tech').toString()).toBe('jobId=j1&tab=pipeline&stage=tech');
+    const onBoard = boardParams(base);
+    expect(onBoard.toString()).toBe('jobId=j1&tab=pipeline&view=board');
+    expect(parsePipelineView(onBoard)).toEqual({ kind: 'board' });
+    // Opening a stage leaves the board.
+    expect(stageParams(onBoard, 'tech').toString()).toBe('jobId=j1&tab=pipeline&stage=tech');
 
     const inStage = stageParams(base, 'tech');
     expect(parsePipelineView(inStage)).toEqual({ kind: 'stage', stageId: 'tech' });

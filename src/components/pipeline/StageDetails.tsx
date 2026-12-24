@@ -28,7 +28,7 @@ import {
 import type { JobPipelineInfo } from '../../dashboard/useJobPipeline';
 import { EmptyState } from '../dashboard/EmptyState';
 import { Button } from '../ui/Button';
-import { StageCandidateList, StageCandidatesTable } from './StageCandidates';
+import { StageCandidateList, StageCandidatesTable, type MoveControls } from './StageCandidates';
 import { ScorecardChip, StageIconTile, StageTypeBadge } from './stageVisuals';
 
 /** How long typing pauses before the list filters. */
@@ -128,6 +128,7 @@ function CandidateGroup({
   onQueryChange,
   empty,
   onOpen,
+  controls,
   label,
 }: Readonly<{
   cards: BoardCard[];
@@ -138,6 +139,7 @@ function CandidateGroup({
   onQueryChange: (query: StageQuery) => void;
   empty: ReactNode;
   onOpen: (card: BoardCard) => void;
+  controls: MoveControls;
   label: string;
 }>) {
   return wide ? (
@@ -149,10 +151,19 @@ function CandidateGroup({
       onSortChange={(sort) => onQueryChange({ ...query, sort })}
       empty={empty}
       onOpen={onOpen}
+      controls={controls}
       label={label}
     />
   ) : (
-    <StageCandidateList cards={cards} thresholds={board.thresholds} now={now} empty={empty} onOpen={onOpen} label={label} />
+    <StageCandidateList
+      cards={cards}
+      thresholds={board.thresholds}
+      now={now}
+      empty={empty}
+      onOpen={onOpen}
+      controls={controls}
+      label={label}
+    />
   );
 }
 
@@ -165,10 +176,11 @@ function CandidateGroup({
  * to the stages either side. The search, status filter and sort live in the
  * address, so a reload or a shared link shows the same list.</p>
  *
- * <p>Read-only: the server moves candidates, and the header says by which
- * rule. The candidates still in the stage come first; those rejected or
- * withdrawn here follow in a section of their own. View opens an application,
- * where a manual-review decision is taken. An interview round can have its
+ * <p>The header says by which rule the server moves candidates on; someone who
+ * may move them can also do it by hand, with "Move to" on each candidate. Those
+ * still in the stage come first; those rejected or withdrawn here follow in a
+ * section of their own. View opens an application, where a manual-review
+ * decision is taken. An interview round can have its
  * scorecard defined from its header.</p>
  */
 export function StageDetails({
@@ -186,6 +198,7 @@ export function StageDetails({
   pipeline,
   onDefineScorecard,
   onOpen,
+  controls,
 }: Readonly<{
   board: PipelineBoard;
   stageId: string;
@@ -205,6 +218,7 @@ export function StageDetails({
   pipeline: JobPipelineInfo | null;
   onDefineScorecard: (stage: BoardColumn) => void;
   onOpen: (card: BoardCard) => void;
+  controls: MoveControls;
 }>) {
   const [params] = useSearchParams();
   const screens = Grid.useBreakpoint();
@@ -363,6 +377,7 @@ export function StageDetails({
         onQueryChange={onQueryChange}
         empty={empty}
         onOpen={onOpen}
+        controls={controls}
         label={`Candidates in ${stage.name}`}
       />
 
@@ -387,6 +402,7 @@ export function StageDetails({
               onQueryChange={onQueryChange}
               empty={null}
               onOpen={onOpen}
+              controls={controls}
               label={`Rejected and withdrawn at ${stage.name}`}
             />
           ) : (
