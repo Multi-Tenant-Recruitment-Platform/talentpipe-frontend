@@ -51,5 +51,5 @@ CI runs the exact same command on every PR — red CI means the PR cannot merge.
 1. All backend calls go through `src/api/` — pages never call axios directly.
 2. Access tokens stay in memory (`tokenStore`), never in localStorage.
 3. Tenant identity at login travels via the `X-Tenant-Subdomain` header only.
-4. `mockDashboard.ts` is a stand-in — replace mock usage with real API calls as backend endpoints land; never build new features on mocks when the API exists.
+4. Never show sample data as real. Where no endpoint exists yet, leave the section out or say it isn't available.
 5. No secrets in the repo. `VITE_*` env vars are build-time config, not a place for keys.

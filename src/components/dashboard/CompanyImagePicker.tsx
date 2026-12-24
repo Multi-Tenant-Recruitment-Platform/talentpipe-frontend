@@ -119,7 +119,7 @@ export function CompanyImagePicker({
           <FieldError>{error}</FieldError>
         ) : (
           <Typography.Text type="secondary" className="mt-1.5 block text-caption">
-            PNG, JPG, SVG or WebP, up to {formatBytes(MAX_IMAGE_BYTES[kind])}. {IMAGE_HINTS[kind]}
+            PNG, JPG or WebP, up to {formatBytes(MAX_IMAGE_BYTES[kind])}. {IMAGE_HINTS[kind]}
           </Typography.Text>
         )}
       </div>

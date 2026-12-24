@@ -17,7 +17,7 @@ const TONES = {
     avatar: '',
     text: 'sm:block',
     name: 'text-slate-900',
-    role: 'text-slate-500',
+    role: 'text-slate-600',
     caret: 'text-slate-400 group-hover:text-slate-600',
   },
   // On the dark bar the avatar takes a ring so it does not sink into the

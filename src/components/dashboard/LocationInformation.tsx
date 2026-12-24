@@ -38,7 +38,7 @@ export function LocationInformation({ values }: Readonly<{ values: CompanyFormVa
           <BankOutlined aria-hidden className="text-[16px]" />
         </span>
         <div className="min-w-0">
-          <dt className="text-caption font-medium uppercase tracking-[0.03em] text-slate-400">Other branches</dt>
+          <dt className="text-caption font-medium uppercase tracking-[0.03em] text-slate-500">Other branches</dt>
           <dd className="ms-0 mt-1 min-w-0" data-testid="company-officeLocations">
             {values.officeLocations.length > 0 ? (
               <PillList items={values.officeLocations} />

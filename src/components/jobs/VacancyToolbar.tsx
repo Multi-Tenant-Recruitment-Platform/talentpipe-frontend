@@ -67,7 +67,7 @@ export function VacancyToolbar({
               label: (
                 <span className="inline-flex items-center gap-1.5">
                   {label}
-                  <span className="tabular-nums opacity-75">
+                  <span className="tabular-nums">
                     {counts[id]}
                   </span>
                 </span>

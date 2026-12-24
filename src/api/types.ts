@@ -621,17 +621,6 @@ export interface JobSummary {
 }
 
 /**
- * Application for one vacancy, sent as JSON. The server does not read this body
- * yet: it takes the candidate's details and CV from their profile.
- */
-export interface JobApplicationRequest {
-  /** The candidate agreed to the company processing their data for this application. */
-  consentGiven: true;
-  /** Their answer to "Include my CV in the Talent Pool". False unless they ticked it. */
-  includeInTalentPool: boolean;
-}
-
-/**
  * Where an application stands. The backend sends APPLIED, IN_REVIEW,
  * SHORTLISTED, REJECTED and WITHDRAWN today; INTERVIEW and OFFERED are the
  * stages the hiring pipeline adds next, and anything else is shown by name.
@@ -1160,8 +1149,12 @@ export interface ApplicantReview {
   currentStageId: string | null;
   /** Oldest first. */
   history: ApplicantHistoryEntry[];
-  /** Null when they applied without a CV. */
-  cv: { fileName: string; mimeType: string; sizeBytes: number } | null;
+  /**
+   * Null when they applied without a CV. In blind mode the file itself can't be
+   * opened: `maskedText` is its text with the identity hidden, or null while
+   * the CV has no readable text. Outside blind mode it is always null.
+   */
+  cv: { fileName: string; mimeType: string; sizeBytes: number; maskedText: string | null } | null;
 }
 
 /* --- Pipeline board -------------------------------------------------------- *

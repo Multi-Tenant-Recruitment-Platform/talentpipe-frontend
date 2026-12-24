@@ -11,7 +11,8 @@ import type { CandidateApplicationResponse, JobDetail } from '../api/types';
 
 const listMyApplications = vi.fn<() => Promise<CandidateApplicationResponse[]>>();
 const getPublicJob = vi.fn<(id: string) => Promise<JobDetail | null>>();
-vi.mock('../api/applications', () => ({ listMyApplications }));
+const withdrawApplication = vi.fn<(id: string) => Promise<void>>();
+vi.mock('../api/applications', () => ({ listMyApplications, withdrawApplication }));
 vi.mock('../api/publicJobs', () => ({ getPublicJob }));
 
 const { MyApplicationsPage } = await import('./MyApplicationsPage');
@@ -119,6 +120,33 @@ describe('MyApplicationsPage', () => {
     await user.click(screen.getByText('Active (1)'));
     expect(screen.getByRole('heading', { name: 'Data Analyst' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Front Office Executive' })).not.toBeInTheDocument();
+  });
+
+  it('withdraws an open application after asking, and offers nothing on a closed one', async () => {
+    const user = userEvent.setup();
+    withdrawApplication.mockResolvedValue(undefined);
+    renderPage();
+    await screen.findByRole('heading', { name: 'Data Analyst' });
+    expect(within(rowFor('Front Office Executive')).queryByRole('button', { name: /Withdraw/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Withdraw your application for Data Analyst' }));
+    const dialog = screen.getByRole('alertdialog', { name: 'Withdraw this application?' });
+    expect(withdrawApplication).not.toHaveBeenCalled();
+    listMyApplications.mockResolvedValue([{ ...APPLICATIONS[0], status: 'WITHDRAWN' }, APPLICATIONS[1]]);
+    await user.click(within(dialog).getByRole('button', { name: 'Withdraw application' }));
+
+    expect(withdrawApplication).toHaveBeenCalledWith('a-1');
+    expect(await screen.findByText('Withdrawn', { selector: '.ant-tag' })).toBeInTheDocument();
+  });
+
+  it('says why when an application cannot be withdrawn', async () => {
+    const user = userEvent.setup();
+    withdrawApplication.mockRejectedValue(new Error('offline'));
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Withdraw your application for Data Analyst' }));
+    await user.click(screen.getByRole('button', { name: 'Withdraw application' }));
+
+    expect(await screen.findByText(/couldn't withdraw this application/)).toBeInTheDocument();
   });
 
   it('invites a candidate with no applications to browse jobs', async () => {

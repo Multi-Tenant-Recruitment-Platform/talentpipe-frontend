@@ -237,7 +237,7 @@ export function RoleActivityPage() {
                   label: (
                     <span className="inline-flex items-center gap-1.5">
                       {label}
-                      <span className="tabular-nums opacity-75">{counts[id]}</span>
+                      <span className="tabular-nums">{counts[id]}</span>
                     </span>
                   ),
                 }))}

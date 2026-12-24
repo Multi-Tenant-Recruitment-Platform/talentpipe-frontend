@@ -78,7 +78,7 @@ export function CandidateTalentPool({
           <Typography.Text strong id={LABEL_ID} className="block">
             Add me to the Talent Pool
           </Typography.Text>
-          <Typography.Text type="secondary" id={HINT_ID} className="mt-0.5 block">
+          <Typography.Text id={HINT_ID} className="mt-0.5 block text-slate-600">
             Let companies on TalentPipe consider you for future job opportunities.
           </Typography.Text>
         </span>

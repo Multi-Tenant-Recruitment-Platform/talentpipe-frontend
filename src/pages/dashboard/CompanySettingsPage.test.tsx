@@ -120,6 +120,9 @@ describe('the plan card', () => {
     await screen.findByText('Active');
 
     expect(screen.getByText(/plan & usage/i)).toBeInTheDocument();
+    // No endpoint gives a seat limit or a billing page, so neither is claimed.
+    expect(screen.queryByText(/seats? left/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /manage plan/i })).toBeNull();
   });
 
   it('is hidden from a role without billing.view', async () => {

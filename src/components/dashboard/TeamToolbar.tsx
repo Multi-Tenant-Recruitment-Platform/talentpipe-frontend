@@ -69,7 +69,7 @@ export function TeamToolbar({
               label: (
                 <span className="inline-flex items-center gap-1.5">
                   {label}
-                  <span className="tabular-nums opacity-75">{segmentCounts[id]}</span>
+                  <span className="tabular-nums">{segmentCounts[id]}</span>
                 </span>
               ),
             }))}

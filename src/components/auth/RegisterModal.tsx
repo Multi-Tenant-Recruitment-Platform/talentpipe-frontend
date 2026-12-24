@@ -50,12 +50,14 @@ const stepMotion =
  */
 function RegisterSteps({
   step,
+  from,
   onChoose,
   candidateRef,
   companyRef,
   onBusyChange,
 }: Readonly<{
   step: RegisterStep;
+  from?: string;
   onChoose: (step: RegisterStep) => void;
   candidateRef: RefObject<InputRef>;
   companyRef: RefObject<InputRef>;
@@ -99,7 +101,7 @@ function RegisterSteps({
 
       {visited.has('candidate') && (
         <div hidden={step !== 'candidate'} className={stepMotion}>
-          <CandidateRegisterForm firstFieldRef={candidateRef} onBusyChange={onBusyChange} />
+          <CandidateRegisterForm from={from} firstFieldRef={candidateRef} onBusyChange={onBusyChange} />
         </div>
       )}
       {visited.has('company') && (
@@ -167,7 +169,7 @@ export function RegisterModal() {
   }, [open, step]);
 
   function goTo(next: RegisterStep) {
-    navigate(here, { replace: true, state: { register: { step: next } } });
+    navigate(here, { replace: true, state: { register: { step: next, from: intent?.from } } });
   }
 
   function close() {
@@ -235,6 +237,7 @@ export function RegisterModal() {
         <div ref={stepsRef}>
           <RegisterSteps
             step={step}
+            from={intent.from}
             onChoose={goTo}
             candidateRef={candidateRef}
             companyRef={companyRef}
@@ -246,7 +249,7 @@ export function RegisterModal() {
       {/* Swaps this popup for the login one, over the same page. */}
       <Typography.Paragraph className="mt-6 mb-0 border-t border-slate-100 pt-5 text-center text-slate-600">
         Already have an account?{' '}
-        <Link to={here} replace state={{ login: {} }} className="font-semibold">
+        <Link to={here} replace state={{ login: { from: intent?.from } }} className="font-semibold">
           Log in
         </Link>
       </Typography.Paragraph>

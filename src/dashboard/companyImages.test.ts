@@ -26,10 +26,10 @@ describe('validateImageFile', () => {
 
   it('rejects a file that is not one of those image types', () => {
     // A PDF renamed to .png still arrives with its real MIME type.
-    expect(validateImageFile(fakeFile('application/pdf', 1000), 'logo')).toMatch(
-      /PNG, JPG, SVG or WebP/,
-    );
-    expect(validateImageFile(fakeFile('image/gif', 1000), 'cover')).toMatch(/PNG, JPG, SVG or WebP/);
+    expect(validateImageFile(fakeFile('application/pdf', 1000), 'logo')).toMatch(/PNG, JPG or WebP/);
+    expect(validateImageFile(fakeFile('image/gif', 1000), 'cover')).toMatch(/PNG, JPG or WebP/);
+    // An SVG can carry scripts; the backend refuses it.
+    expect(validateImageFile(fakeFile('image/svg+xml', 1000), 'logo')).toMatch(/PNG, JPG or WebP/);
   });
 
   it('gives the cover more room than the logo', () => {
