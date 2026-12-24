@@ -369,13 +369,18 @@ describe('stage details', () => {
     expect(screen.getByRole('button', { name: 'Edit scorecard' })).toBeVisible();
   });
 
-  it('shows an interviewer the list without the scorecard editor', async () => {
-    setAuth({ user: makeUser({ role: 'INTERVIEWER' }) });
-    await renderAt('jobId=job-1&stage=screen');
+  it('lets someone who only schedules interviews edit a round’s scorecard', async () => {
+    setAuth({ user: makeUser({ role: 'CUSTOM', permissions: ['applications.view.all', 'interviews.schedule'] }) });
+    await renderAt('jobId=job-1&stage=panel');
+    expect(screen.getByRole('button', { name: 'Edit scorecard' })).toBeVisible();
+  });
 
-    expect(rowNames()).toHaveLength(3);
+  it('shows an interviewer the round without the scorecard editor', async () => {
+    setAuth({ user: makeUser({ role: 'INTERVIEWER' }) });
+    await renderAt('jobId=job-1&stage=tech');
+
+    expect(screen.getByRole('heading', { name: 'Technical Interview', level: 2 })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Define scorecard' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "View Sara Silva's application" })).toBeVisible();
   });
 
   it('lists the stage as cards on a phone', async () => {

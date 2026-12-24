@@ -79,7 +79,7 @@ function PipelineSkeleton() {
  */
 export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; jobTitle?: string }>) {
   const allow = useCan();
-  const canDefineScorecard = allow('jobs.manage');
+  const canDefineScorecard = allow('scorecards.edit');
   const canOpenApplicants = allow('jobs.view');
   const [params, setParams] = useSearchParams();
   const view = parsePipelineView(params);
@@ -139,7 +139,7 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
         title="This vacancy has no pipeline stages"
         description="Candidates are placed on a pipeline once the vacancy runs on a hiring pipeline."
         action={
-          canDefineScorecard ? (
+          allow('jobs.manage') ? (
             <Link to={`/dashboard/jobs/${encodeURIComponent(jobId)}/edit`}>Edit the vacancy</Link>
           ) : undefined
         }
