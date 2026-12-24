@@ -82,6 +82,8 @@ const EXPECTED: Record<Permission, Record<Role, boolean>> = {
   },
   // The company's interview schedule: whoever organises interviews.
   'interviews.viewAll': { COMPANY_ADMIN: true, HR_MANAGER: true, INTERVIEWER: false, CANDIDATE: false },
+  // What interviewers rate candidates on: whoever manages vacancies or schedules interviews.
+  'scorecards.edit': { COMPANY_ADMIN: true, HR_MANAGER: true, INTERVIEWER: false, CANDIDATE: false },
   'applications.viewOwn': {
     COMPANY_ADMIN: false,
     HR_MANAGER: false,
@@ -133,6 +135,12 @@ describe('a company member with a permission list', () => {
     expect(can(interviewer, 'jobs.viewAll')).toBe(false);
     expect(can(recruiter, 'jobs.viewAll')).toBe(true);
     expect(can(recruiter, 'jobs.publish')).toBe(true);
+  });
+
+  it('lets whoever manages vacancies or schedules interviews edit scorecards', () => {
+    expect(can(member('CUSTOM', ['interviews.schedule']), 'scorecards.edit')).toBe(true);
+    expect(can(member('CUSTOM', ['jobs.manage']), 'scorecards.edit')).toBe(true);
+    expect(can(member('CUSTOM', ['interviews.conduct', 'applications.manage']), 'scorecards.edit')).toBe(false);
   });
 
   it('opens pipeline templates by permission, as the backend now checks them', () => {
@@ -201,15 +209,15 @@ describe("the demo workspace's members, as /auth/me sends them", () => {
     [
       'Recruiter',
       DEMO_RECRUITER,
-      [...BASE, 'interviews.viewAll', 'jobs.manage', 'jobs.publish', 'jobs.viewAll', 'pipeline.manage', 'pipeline.view', 'templates.view'],
+      [...BASE, 'interviews.viewAll', 'jobs.manage', 'jobs.publish', 'jobs.viewAll', 'pipeline.manage', 'pipeline.view', 'scorecards.edit', 'templates.view'],
     ],
     ['Interviewer', DEMO_INTERVIEWER, BASE],
     [
       'Hiring Coordinator',
       DEMO_COORDINATOR,
-      [...BASE, 'interviews.viewAll', 'pipeline.view', 'roles.view', 'team.invite', 'team.invite.manage', 'team.view'],
+      [...BASE, 'interviews.viewAll', 'pipeline.view', 'roles.view', 'scorecards.edit', 'team.invite', 'team.invite.manage', 'team.view'],
     ],
-    ['Junior Recruiter', DEMO_JUNIOR_RECRUITER, [...BASE, 'jobs.manage', 'pipeline.manage', 'templates.view']],
+    ['Junior Recruiter', DEMO_JUNIOR_RECRUITER, [...BASE, 'jobs.manage', 'pipeline.manage', 'scorecards.edit', 'templates.view']],
   ])('%s gets exactly its screens', (_name, user, expected) => {
     expect([...permissionsFor(user)].sort()).toEqual([...expected].sort());
   });

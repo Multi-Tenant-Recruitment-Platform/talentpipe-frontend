@@ -1,13 +1,13 @@
 import { ArrowRightOutlined, CheckOutlined } from '@ant-design/icons';
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import type { JobApplicationResponse, JobSummary } from '../../api/types';
+import type { CandidateApplicationResponse, JobSummary } from '../../api/types';
 import { jobPath } from '../../jobs/jobPaths';
 
 export function ApplicationConfirmation({
   job,
   application,
-}: Readonly<{ job: JobSummary; application: JobApplicationResponse }>) {
+}: Readonly<{ job: JobSummary; application: CandidateApplicationResponse }>) {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   // The form this replaces had focus; move it here so the outcome is announced.

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { makeUser } from '../test/authHarness';
 import {
+  INITIAL_APPLICATION,
+  canAttachCv,
   formatFileSize,
-  initialApplicationValues,
   toApplicationRequest,
   validateApplication,
   validateResume,
@@ -15,84 +15,52 @@ function makeFile(name: string, size = 1024) {
   return file;
 }
 
-const VALID: ApplicationFormValues = {
-  fullName: 'Ada Lovelace',
-  email: 'ada@example.com',
-  phone: '+94 77 123 4567',
-  location: '',
-  resume: makeFile('ada-cv.pdf'),
-  currentTitle: '',
-  yearsOfExperience: '',
-  portfolioUrl: '',
-  coverLetter: '',
-  consent: true,
-};
+const SAVED = { fileName: 'saved.pdf', sizeBytes: 10, url: null };
+const OUTSIDER = { inTalentPool: false, cv: null };
+const MEMBER = { inTalentPool: true, cv: null };
+const MEMBER_WITH_CV = { inTalentPool: true, cv: SAVED };
+const AGREED: ApplicationFormValues = { ...INITIAL_APPLICATION, consent: true };
 
-describe('initialApplicationValues', () => {
-  it('prefills name and email for a signed-in candidate', () => {
-    const values = initialApplicationValues(makeUser({ role: 'CANDIDATE', firstName: 'Ada', lastName: 'Lovelace', email: 'ada@x.test' }));
-    expect(values).toMatchObject({ fullName: 'Ada Lovelace', email: 'ada@x.test', phone: '', resume: null, consent: false });
-  });
-
-  it('starts empty for visitors and company users', () => {
-    expect(initialApplicationValues(null).fullName).toBe('');
-    expect(initialApplicationValues(makeUser({ role: 'COMPANY_ADMIN' })).email).toBe('');
+describe('canAttachCv', () => {
+  it('needs membership or the candidate’s own tick', () => {
+    expect(canAttachCv(INITIAL_APPLICATION, OUTSIDER)).toBe(false);
+    expect(canAttachCv({ ...INITIAL_APPLICATION, includeInTalentPool: true }, OUTSIDER)).toBe(true);
+    expect(canAttachCv(INITIAL_APPLICATION, MEMBER)).toBe(true);
   });
 });
 
 describe('validateApplication', () => {
-  it('accepts a complete application', () => {
-    expect(validateApplication(VALID)).toEqual({});
+  it('starts with nothing agreed to, and requires consent', () => {
+    expect(INITIAL_APPLICATION).toEqual({ includeInTalentPool: false, resume: null, consent: false });
+    expect(validateApplication(INITIAL_APPLICATION, OUTSIDER)).toEqual({ consent: expect.any(String) });
   });
 
-  it('requires name, email, phone, a resume and consent, ignoring whitespace', () => {
-    const errors = validateApplication({ ...VALID, fullName: '  ', email: '', phone: ' ', resume: null, consent: false });
-    expect(Object.keys(errors).sort()).toEqual(['consent', 'email', 'fullName', 'phone', 'resume']);
+  it('does not ask for a CV that could not be sent', () => {
+    expect(validateApplication(AGREED, OUTSIDER)).toEqual({});
+    expect(validateApplication({ ...AGREED, resume: makeFile('cv.png') }, OUTSIDER)).toEqual({});
   });
 
-  it('leaves location, job title and experience optional', () => {
-    expect(validateApplication({ ...VALID, location: ' ', currentTitle: '', yearsOfExperience: '' })).toEqual({});
+  it('asks for a CV once one can be added', () => {
+    expect(validateApplication({ ...AGREED, includeInTalentPool: true }, OUTSIDER).resume).toBeTruthy();
+    expect(validateApplication(AGREED, MEMBER).resume).toBeTruthy();
+    expect(validateApplication({ ...AGREED, resume: makeFile('cv.pdf') }, MEMBER)).toEqual({});
   });
 
-  it.each(['0', '7', '60'])('accepts %j years of experience', (yearsOfExperience) => {
-    expect(validateApplication({ ...VALID, yearsOfExperience }).yearsOfExperience).toBeUndefined();
-  });
-
-  it.each(['-1', '2.5', '61', 'five'])('rejects %j years of experience', (yearsOfExperience) => {
-    expect(validateApplication({ ...VALID, yearsOfExperience }).yearsOfExperience).toBeTruthy();
-  });
-
-  it.each(['ada', 'ada@', 'ada@example', 'a da@example.com'])('rejects the email %j', (email) => {
-    expect(validateApplication({ ...VALID, email }).email).toBeTruthy();
-  });
-
-  it.each(['0771234567', '+94 77 123 4567', '(077) 123-4567'])('accepts the phone %j', (phone) => {
-    expect(validateApplication({ ...VALID, phone }).phone).toBeUndefined();
-  });
-
-  it.each(['12345', 'call me', '+94 77 123 4567 890 12'])('rejects the phone %j', (phone) => {
-    expect(validateApplication({ ...VALID, phone }).phone).toBeTruthy();
-  });
-
-  it('only accepts http(s) links for the portfolio', () => {
-    expect(validateApplication({ ...VALID, portfolioUrl: 'https://linkedin.com/in/ada' }).portfolioUrl).toBeUndefined();
-    expect(validateApplication({ ...VALID, portfolioUrl: 'linkedin.com/in/ada' }).portfolioUrl).toBeTruthy();
-    expect(validateApplication({ ...VALID, portfolioUrl: 'javascript:alert(1)' }).portfolioUrl).toBeTruthy();
-  });
-
-  it('limits the cover letter length', () => {
-    expect(validateApplication({ ...VALID, coverLetter: 'x'.repeat(2001) }).coverLetter).toBeTruthy();
+  it('does not ask for one when the profile already holds one, but still checks a chosen one', () => {
+    expect(validateApplication(AGREED, MEMBER_WITH_CV)).toEqual({});
+    expect(validateApplication({ ...AGREED, resume: makeFile('cv.png') }, MEMBER_WITH_CV).resume).toBeTruthy();
   });
 });
 
 describe('validateResume', () => {
-  it.each(['cv.pdf', 'CV.DOCX', 'resume.doc'])('accepts %j', (name) => {
+  it.each(['cv.pdf', 'CV.DOCX'])('accepts %j', (name) => {
     expect(validateResume(makeFile(name))).toBeUndefined();
   });
 
   it('rejects other file types', () => {
-    expect(validateResume(makeFile('cv.png'))).toMatch(/PDF, DOC or DOCX/);
-    expect(validateResume(makeFile('cv.pdf.exe'))).toMatch(/PDF, DOC or DOCX/);
+    for (const name of ['cv.png', 'cv.pdf.exe', 'resume.doc']) {
+      expect(validateResume(makeFile(name))).toMatch(/PDF or DOCX/);
+    }
   });
 
   it('rejects empty files and files over 5 MB', () => {
@@ -111,23 +79,7 @@ describe('formatFileSize', () => {
 });
 
 describe('toApplicationRequest', () => {
-  it('trims values and sends empty optional fields as null', () => {
-    expect(toApplicationRequest({ ...VALID, fullName: '  Ada Lovelace ', location: ' ', portfolioUrl: '  ', coverLetter: '' })).toEqual({
-      fullName: 'Ada Lovelace',
-      email: 'ada@example.com',
-      phone: '+94 77 123 4567',
-      location: null,
-      currentTitle: null,
-      yearsOfExperience: null,
-      portfolioUrl: null,
-      coverLetter: null,
-      consentGiven: true,
-    });
-  });
-
-  it('sends the optional career details when given', () => {
-    expect(
-      toApplicationRequest({ ...VALID, location: ' Colombo, Sri Lanka ', currentTitle: 'Engineer ', yearsOfExperience: '07' }),
-    ).toMatchObject({ location: 'Colombo, Sri Lanka', currentTitle: 'Engineer', yearsOfExperience: 7 });
+  it.each([true, false])('sends the Talent Pool choice as made: %j', (includeInTalentPool) => {
+    expect(toApplicationRequest({ ...AGREED, includeInTalentPool })).toEqual({ consentGiven: true, includeInTalentPool });
   });
 });

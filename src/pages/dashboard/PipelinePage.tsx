@@ -1,220 +1,158 @@
-import { ClockCircleOutlined, GlobalOutlined, ThunderboltOutlined } from '@ant-design/icons';
-import { Card as AntCard, Col, Flex, Row, Table, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
-import { Badge } from '../../components/dashboard/Badge';
-import { Card } from '../../components/dashboard/Card';
-import { HiringFunnel } from '../../components/dashboard/HiringFunnel';
+import { ApartmentOutlined, CalendarOutlined, EnvironmentOutlined, TeamOutlined } from '@ant-design/icons';
+import { Card } from 'antd';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { applicantsApi } from '../../api/applicants';
+import type { ApplicantVacancy } from '../../api/types';
+import { useCan } from '../../auth/useCan';
+import { EmptyState } from '../../components/dashboard/EmptyState';
+import { ErrorState, RowsSkeleton } from '../../components/dashboard/ErrorState';
 import { PageHeader } from '../../components/dashboard/PageHeader';
-import { Alert } from '../../components/ui/Alert';
-import { hiringFunnel, jobPipelines, pipelineInsights } from '../../data/mockDashboard';
-import type { JobPipeline } from '../../data/mockDashboard';
-import { dataSequence } from '../../theme/tokens';
-import type { IconComponent } from '../../components/ui/icon';
+import { JobPicker } from '../../components/pipeline/JobPicker';
+import { PipelineBoard } from '../../components/pipeline/PipelineBoard';
+import { describeApplicantError } from '../../dashboard/applicantErrors';
+import { space } from '../../theme/tokens';
+import { formatDate } from '../../utils/format';
 
-const STAGE_LABELS = ['Applied', 'Screening', 'Interview', 'Offer', 'Hired'];
-/** Ordered stages read as one measure deepening, not five categories. */
-const STAGE_COLORS = dataSequence;
+/** The search parameter that names the job on the board, so a reload or a shared link keeps it. */
+export const JOB_PARAM = 'jobId';
+
+type JobsState =
+  | { status: 'loading' }
+  | { status: 'error'; message: string }
+  | { status: 'ready'; live: ApplicantVacancy[]; closed: ApplicantVacancy[] };
+
+/** The jobs a board can be shown for: live ones first, then closed ones still interviewing. */
+function usePipelineJobs() {
+  const [state, setState] = useState<JobsState>({ status: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.all([
+      applicantsApi.vacancies('published', controller.signal),
+      applicantsApi.vacancies('closed', controller.signal),
+    ])
+      .then(([live, closed]) => setState({ status: 'ready', live, closed }))
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) setState({ status: 'error', message: describeApplicantError(err).message });
+      });
+    return () => controller.abort();
+  }, [attempt]);
+
+  const retry = useCallback(() => {
+    setState({ status: 'loading' });
+    setAttempt((n) => n + 1);
+  }, []);
+
+  return { state, retry };
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** The chosen job in one line under the page title: where it is, when it closes, who applied. */
+function JobFacts({ job, live }: Readonly<{ job: ApplicantVacancy; live: boolean }>) {
+  const facts = [
+    job.department || job.location
+      ? { icon: EnvironmentOutlined, text: [job.department, job.location].filter(Boolean).join(' · ') }
+      : null,
+    live && job.applicationDeadline
+      ? { icon: CalendarOutlined, text: `Closes ${formatDate(job.applicationDeadline)}` }
+      : !live
+        ? { icon: CalendarOutlined, text: 'Closed to new applications' }
+        : null,
+    {
+      icon: TeamOutlined,
+      text: plural(job.counts.all, 'applicant', 'applicants'),
+    },
+  ].filter((fact): fact is { icon: typeof TeamOutlined; text: string } => fact !== null);
+
+  return (
+    <ul className="m-0 flex list-none flex-wrap items-center gap-x-5 gap-y-1.5 p-0 text-small text-slate-300" data-testid="job-facts">
+      <li className="inline-flex items-center gap-1.5">
+        <span aria-hidden className={`inline-block size-2 rounded-pill ${live ? 'bg-success' : 'bg-slate-400'}`} />
+        <span className="font-medium text-white">{live ? 'Live' : 'Closed'}</span>
+      </li>
+      {facts.map(({ icon: Icon, text }) => (
+        <li key={text} className="inline-flex items-center gap-1.5">
+          <Icon aria-hidden className="text-[13px] text-slate-400" />
+          {text}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /**
- * Recruitment pipeline: the full-funnel view of how candidates move from
- * application to hire, which stage is the bottleneck, and how each open job
- * is filling its stages.
+ * The recruitment pipeline: one job's live board, chosen at the top.
+ *
+ * <p>The chosen job lives in the address (`?jobId=`), so a reload, Back and a
+ * shared link all show the same board. With no job in the address the first
+ * live one is picked, replacing the entry rather than adding one.</p>
  */
 export function PipelinePage() {
-  const totalInFunnel = hiringFunnel[0]?.count ?? 0;
-  const hired = hiringFunnel[hiringFunnel.length - 1]?.count ?? 0;
-  const overallConversion = totalInFunnel > 0 ? Math.round((hired / totalInFunnel) * 1000) / 10 : 0;
+  const allow = useCan();
+  const [params, setParams] = useSearchParams();
+  const jobId = params.get(JOB_PARAM) ?? '';
+  const { state, retry } = usePipelineJobs();
 
-  /**
-   * Explicit tint/ink pairs rather than one colour with an alpha suffix
-   * appended to its hex: that trick only works on a literal, and it produced
-   * a tint whose contrast nobody had checked. These pairs are the ones the
-   * contrast suite verifies.
-   *
-   * Two of the three carry real meaning — fastest is good, slowest is the
-   * bottleneck. The third is a fact with no valence, so it stays neutral.
-   */
-  const insights: {
-    icon: IconComponent;
-    label: string;
-    value: string;
-    hint: string;
-    chip: string;
-  }[] = [
-    {
-      icon: ThunderboltOutlined,
-      label: 'Fastest stage',
-      value: pipelineInsights.fastestStage.label,
-      hint: `~${pipelineInsights.fastestStage.days} days on average`,
-      chip: 'bg-success-bg text-success-text',
-    },
-    {
-      icon: ClockCircleOutlined,
-      label: 'Slowest stage',
-      value: pipelineInsights.slowestStage.label,
-      hint: `~${pipelineInsights.slowestStage.days} days on average`,
-      chip: 'bg-warning-bg text-warning-text',
-    },
-    {
-      icon: GlobalOutlined,
-      label: 'Top candidate source',
-      value: pipelineInsights.topSource.label,
-      hint: `${pipelineInsights.topSource.share}% of all applicants`,
-      chip: 'bg-primary-50 text-primary-600',
-    },
-  ];
+  const jobs = useMemo(
+    () => (state.status === 'ready' ? [...state.live, ...state.closed] : []),
+    [state],
+  );
 
-  const columns: ColumnsType<JobPipeline> = [
-    {
-      key: 'job',
-      title: 'Job',
-      render: (_, job) => (
-        <>
-          <Typography.Text strong className="block">
-            {job.title}
-          </Typography.Text>
-          <Typography.Text type="secondary" className="text-caption">
-            {job.department} · {job.location}
-          </Typography.Text>
-        </>
-      ),
-    },
-    {
-      key: 'daysOpen',
-      title: 'Open for',
-      render: (_, job) => <Typography.Text type="secondary">{job.daysOpen} days</Typography.Text>,
-    },
-    {
-      key: 'pipeline',
-      title: 'Pipeline',
-      width: '40%',
-      render: (_, job) => {
-        const total = job.stageCounts.reduce((sum, n) => sum + n, 0);
-        return (
-          <>
-            {/* A stacked bar rather than five separate meters: the point is the
-                proportions between stages, which only a shared track shows. */}
-            {/* Stacked proportion bar (pipeline-by-job). A single shared track, because
-                the comparison between segments is the whole point. */}
-            <div
-              className="flex h-2.5 w-full min-w-40 overflow-hidden rounded-pill bg-slate-100"
-              title={job.stageCounts.map((n, i) => `${STAGE_LABELS[i]}: ${n}`).join(' · ')}
-            >
-              {job.stageCounts.map((count, i) =>
-                count > 0 ? (
-                  <span
-                    key={STAGE_LABELS[i]}
-                    className="shadow-data-ring"
-                    style={{ width: `${(count / total) * 100}%`, background: STAGE_COLORS[i] }}
-                  />
-                ) : null,
-              )}
-            </div>
-            <Typography.Text type="secondary" className="mt-1.5 block text-caption tabular-nums">
-              {job.stageCounts.map((n, i) => `${STAGE_LABELS[i].slice(0, 1)}${n}`).join('  ')}
-            </Typography.Text>
-          </>
-        );
-      },
-    },
-    {
-      key: 'total',
-      title: 'Candidates',
-      render: (_, job) => (
-        <Typography.Text strong className="tabular-nums">
-          {job.stageCounts.reduce((sum, n) => sum + n, 0)}
-        </Typography.Text>
-      ),
-    },
-    {
-      key: 'status',
-      title: 'Status',
-      render: (_, job) => (
-        <Badge tone={job.status === 'OPEN' ? 'success' : 'warning'}>
-          {job.status === 'OPEN' ? 'Open' : 'On hold'}
-        </Badge>
-      ),
-    },
-  ];
+  // No job chosen yet: show the first one, without a Back step to an empty page.
+  useEffect(() => {
+    if (!jobId && jobs.length > 0) {
+      const next = new URLSearchParams(params);
+      next.set(JOB_PARAM, jobs[0].id);
+      setParams(next, { replace: true });
+    }
+  }, [jobId, jobs, params, setParams]);
+
+  function choose(id: string) {
+    // A new job starts clean: no candidate panel from the last one.
+    setParams(new URLSearchParams({ [JOB_PARAM]: id }));
+  }
+
+  const known = jobs.some((job) => job.id === jobId);
+
+  const picker =
+    state.status === 'ready' && jobs.length > 0 ? (
+      <JobPicker live={state.live} closed={state.closed} value={known ? jobId : undefined} onChange={choose} />
+    ) : null;
+
+  const chosen = jobs.find((job) => job.id === jobId);
+  const chosenLive = state.status === 'ready' && state.live.some((job) => job.id === jobId);
+
+  let body;
+  if (state.status === 'error') {
+    body = <ErrorState title="We couldn't load your jobs" description={state.message} onRetry={retry} />;
+  } else if (state.status === 'ready' && jobs.length === 0 && !jobId) {
+    body = (
+      <EmptyState
+        icon={ApartmentOutlined}
+        title="No live jobs yet"
+        description="Publish a vacancy and its candidates appear here, stage by stage."
+        action={allow('jobs.manage') ? <Link to="/dashboard/jobs/new">Create a vacancy</Link> : undefined}
+      />
+    );
+  } else if (jobId) {
+    body = <PipelineBoard key={jobId} jobId={jobId} jobTitle={chosen?.title} />;
+  } else {
+    body = <RowsSkeleton rows={4} label="Loading your jobs…" />;
+  }
 
   return (
     <>
       <PageHeader
-        title="Recruitment pipeline"
-        subtitle="Understand how candidates flow through your hiring process — and where they get stuck."
-      />
-
-      {/* Insight cards */}
-      <Row gutter={[20, 20]}>
-        {insights.map((insight) => (
-          <Col xs={24} sm={8} key={insight.label}>
-            <AntCard className="h-full" styles={{ body: { padding: 20 } }}>
-              <Flex align="center" gap={16}>
-                <span className={`flex size-11 shrink-0 items-center justify-center rounded-lg ${insight.chip}`}>
-                  <insight.icon aria-hidden className="text-[20px]" />
-                </span>
-                <div className="min-w-0">
-                  <Typography.Text type="secondary" className="block text-caption">
-                    {insight.label}
-                  </Typography.Text>
-                  <Typography.Text strong className="block text-lead">
-                    {insight.value}
-                  </Typography.Text>
-                  <Typography.Text type="secondary" className="text-caption">
-                    {insight.hint}
-                  </Typography.Text>
-                </div>
-              </Flex>
-            </AntCard>
-          </Col>
-        ))}
-      </Row>
-
-      {/* Company-wide funnel */}
-      <div className="mt-6">
-        <Card
-          title="Company-wide funnel"
-          subtitle={`${totalInFunnel.toLocaleString()} applications in the last 90 days · ${overallConversion}% end-to-end conversion`}
-        >
-          <HiringFunnel stages={hiringFunnel} />
-          <Alert tone="warning" role="status" className="mt-6">
-            <strong>Screening is your bottleneck.</strong> Candidates wait ~6 days on average before
-            moving forward. Consider inviting another interviewer or tightening your screening
-            criteria to keep the pipeline flowing.
-          </Alert>
-        </Card>
-      </div>
-
-      {/* Per-job pipelines */}
-      <div className="mt-6">
-        <Card
-          title="Pipeline by job"
-          subtitle="Candidates in each stage, per open role"
-          bodyClassName="tp-roster-body px-0 pt-5 pb-2"
-          action={
-            <Flex wrap align="center" gap={12}>
-              {STAGE_LABELS.map((label, i) => (
-                <Typography.Text key={label} type="secondary" className="inline-flex items-center gap-1.5 text-caption">
-                  <span
-                    aria-hidden="true"
-                    className="size-2 rounded-full shadow-data-ring"
-                    style={{ background: STAGE_COLORS[i] }}
-                  />
-                  {label}
-                </Typography.Text>
-              ))}
-            </Flex>
-          }
-        >
-          <Table<JobPipeline>
-            rowKey="id"
-            columns={columns}
-            dataSource={jobPipelines}
-            pagination={false}
-            scroll={{ x: 'max-content' }}
-          />
-        </Card>
-      </div>
+        title="Pipeline"
+        subtitle="See where every candidate is in the job's hiring pipeline."
+        meta={chosen ? <JobFacts job={chosen} live={chosenLive} /> : undefined}
+      >
+        {picker}
+      </PageHeader>
+      <Card styles={{ body: { padding: space[3] } }}>{body}</Card>
     </>
   );
 }
