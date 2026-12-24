@@ -15,8 +15,10 @@ import { authContextMock, makeUser, setAuth } from '../../test/authHarness';
  */
 
 vi.mock('../../auth/AuthContext', () => authContextMock);
-const boardApi = vi.hoisted(() => ({ board: vi.fn(), scorecard: vi.fn(), saveScorecard: vi.fn() }));
+const boardApi = vi.hoisted(() => ({ board: vi.fn() }));
 vi.mock('../../api/pipelineBoard', () => ({ pipelineBoardApi: boardApi }));
+const scorecards = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn(), save: vi.fn() }));
+vi.mock('../../api/scorecards', () => ({ scorecardsApi: scorecards }));
 const applicants = vi.hoisted(() => ({ summary: vi.fn(), review: vi.fn(), advanceToInterview: vi.fn() }));
 vi.mock('../../api/applicants', () => ({ applicantsApi: applicants }));
 const jobs = vi.hoisted(() => ({ get: vi.fn(), stages: vi.fn() }));
@@ -347,11 +349,19 @@ describe('stage details', () => {
 
   it('defines an interview round’s scorecard from its own page', async () => {
     const user = userEvent.setup();
-    boardApi.scorecard.mockResolvedValue({ stageId: 'tech', stageName: 'Technical Interview', criteria: [] });
-    boardApi.saveScorecard.mockResolvedValue({
+    scorecards.get.mockResolvedValue({
       stageId: 'tech',
       stageName: 'Technical Interview',
-      criteria: [{ id: 'k1', position: 0, name: 'Problem solving', guidance: null }],
+      maxScore: 10,
+      criteria: [],
+      updatedAt: null,
+    });
+    scorecards.save.mockResolvedValue({
+      stageId: 'tech',
+      stageName: 'Technical Interview',
+      maxScore: 10,
+      criteria: [{ id: 'k1', position: 0, name: 'Problem solving', guidance: null, maxScore: 10 }],
+      updatedAt: '2026-12-21T10:00:00Z',
     });
     await renderAt('jobId=job-1&stage=tech');
     expect(screen.getByText('No scorecard')).toBeVisible();
@@ -361,12 +371,23 @@ describe('stage details', () => {
     );
 
     await user.click(screen.getByRole('button', { name: 'Define scorecard' }));
-    await user.type(await screen.findByLabelText('Name'), 'Problem solving');
+    // The same editor as the job page.
+    expect(await screen.findByText('Each criterion is scored out of 10.', { exact: false })).toBeVisible();
+    await user.type(await screen.findByLabelText('Criterion 1 name'), 'Problem solving');
     await user.click(screen.getByRole('button', { name: 'Save scorecard' }));
+
+    await waitFor(() => expect(scorecards.save).toHaveBeenCalledWith('job-1', 'tech', [{ name: 'Problem solving' }]));
 
     expect(await screen.findByText(/Scorecard saved for/)).toHaveTextContent('Scorecard saved for Technical Interview.');
     expect(screen.getByText('Scorecard ready')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Edit scorecard' })).toBeVisible();
+  });
+
+  it('lets someone who only schedules interviews define a scorecard', async () => {
+    setAuth({ user: makeUser({ role: 'CUSTOM', permissions: ['interviews.schedule', 'applications.view.all'] }) });
+    await renderAt('jobId=job-1&stage=tech');
+
+    expect(screen.getByRole('button', { name: 'Define scorecard' })).toBeVisible();
   });
 
   it('shows an interviewer the list without the scorecard editor', async () => {

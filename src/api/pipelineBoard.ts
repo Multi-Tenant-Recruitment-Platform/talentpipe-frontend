@@ -1,9 +1,10 @@
 import { api } from './client';
-import type { PipelineBoard, Scorecard, ScorecardCriterionRequest } from './types';
+import type { PipelineBoard } from './types';
 
 /**
- * A vacancy's live pipeline board, and the scorecards of its interview rounds.
- * The board only shows where candidates are: the server moves them.
+ * A vacancy's live pipeline board. The board only shows where candidates are:
+ * the server moves them. Its interview rounds' scorecards are read and saved
+ * through `scorecardsApi`.
  *
  * <p>Tenant scope is never sent: the backend derives it from the access token.
  * A vacancy the caller may not see answers 404.</p>
@@ -15,24 +16,6 @@ export const pipelineBoardApi = {
       params: options.includeInactive ? { includeInactive: true } : undefined,
       signal,
     });
-    return data;
-  },
-
-  /** One interview round's scorecard. */
-  async scorecard(jobId: string, stageId: string, signal?: AbortSignal): Promise<Scorecard> {
-    const { data } = await api.get<Scorecard>(
-      `/jobs/${encodeURIComponent(jobId)}/stages/${encodeURIComponent(stageId)}/scorecard`,
-      { signal },
-    );
-    return data;
-  },
-
-  /** Replaces one interview round's scorecard. */
-  async saveScorecard(jobId: string, stageId: string, criteria: ScorecardCriterionRequest[]): Promise<Scorecard> {
-    const { data } = await api.put<Scorecard>(
-      `/jobs/${encodeURIComponent(jobId)}/stages/${encodeURIComponent(stageId)}/scorecard`,
-      { criteria },
-    );
     return data;
   },
 };

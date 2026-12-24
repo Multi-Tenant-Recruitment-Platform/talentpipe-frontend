@@ -31,7 +31,7 @@ import { EmptyState } from '../dashboard/EmptyState';
 import { ErrorState } from '../dashboard/ErrorState';
 import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
-import { ScorecardDrawer } from './ScorecardDrawer';
+import { ScorecardEditor } from '../scorecards/ScorecardEditor';
 import { StageDetails } from './StageDetails';
 import { StageOverview } from './StageOverview';
 
@@ -79,7 +79,9 @@ function PipelineSkeleton() {
  */
 export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; jobTitle?: string }>) {
   const allow = useCan();
-  const canDefineScorecard = allow('jobs.manage');
+  // Whoever manages vacancies or schedules interviews may define a round's scorecard.
+  const canDefineScorecard = allow('scorecards.manage');
+  const canEditVacancy = allow('jobs.manage');
   const canOpenApplicants = allow('jobs.view');
   const [params, setParams] = useSearchParams();
   const view = parsePipelineView(params);
@@ -139,7 +141,7 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
         title="This vacancy has no pipeline stages"
         description="Candidates are placed on a pipeline once the vacancy runs on a hiring pipeline."
         action={
-          canDefineScorecard ? (
+          canEditVacancy ? (
             <Link to={`/dashboard/jobs/${encodeURIComponent(jobId)}/edit`}>Edit the vacancy</Link>
           ) : undefined
         }
@@ -222,7 +224,7 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
       {body}
 
       {editing && (
-        <ScorecardDrawer
+        <ScorecardEditor
           key={editing.stageId}
           open
           jobId={jobId}
