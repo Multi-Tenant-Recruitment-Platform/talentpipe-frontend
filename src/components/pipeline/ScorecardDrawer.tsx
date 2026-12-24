@@ -5,6 +5,7 @@ import { apiErrorMessage } from '../../api/client';
 import { apiFieldErrors } from '../../api/errors';
 import { pipelineBoardApi } from '../../api/pipelineBoard';
 import type { Scorecard } from '../../api/types';
+import { ErrorState } from '../dashboard/ErrorState';
 import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
 
@@ -25,6 +26,10 @@ const EMPTY: CriterionField = { name: '', guidance: '' };
  * Defines an interview round's scorecard: the criteria its interviewers rate
  * each candidate on (1 to {@link MAX_CRITERIA}). Opens over the board, so a
  * recruiter whose move was refused for want of one fixes it without leaving.
+ *
+ * <p>Saving replaces the whole scorecard, so nothing can be written until the
+ * one the round has now is loaded: a failed load shows an error with a retry,
+ * never a blank form that would overwrite it.</p>
  */
 export function ScorecardDrawer({
   open,
@@ -43,7 +48,8 @@ export function ScorecardDrawer({
 }>) {
   const [form] = Form.useForm<{ criteria: CriterionField[] }>();
   const [initial, setInitial] = useState<CriterionField[] | null>(null);
-  const loading = initial === null;
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -61,12 +67,17 @@ export function ScorecardDrawer({
             : [EMPTY],
         );
       })
-      .catch(() => {
-        // Nothing to start from is not a reason to stop: the recruiter can still write one.
-        if (!controller.signal.aborted) setInitial([EMPTY]);
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setLoadError(apiErrorMessage(err, "We couldn't reach the server. Check your connection and try again."));
       });
     return () => controller.abort();
-  }, [open, jobId, stageId]);
+  }, [open, jobId, stageId, attempt]);
+
+  function retryLoad() {
+    setLoadError(null);
+    setAttempt((n) => n + 1);
+  }
 
   async function save(values: { criteria: CriterionField[] }) {
     setSaving(true);
@@ -102,7 +113,7 @@ export function ScorecardDrawer({
       footer={
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" loading={saving} disabled={loading} onClick={() => form.submit()}>
+          <Button variant="primary" loading={saving} disabled={initial === null} onClick={() => form.submit()}>
             Save scorecard
           </Button>
         </div>
@@ -120,9 +131,13 @@ export function ScorecardDrawer({
         </Alert>
       )}
 
-      {loading ? (
-        <Skeleton active paragraph={{ rows: 4 }} />
-      ) : (
+      {loadError !== null && (
+        <div role="alert">
+          <ErrorState title="We couldn't load this scorecard" description={loadError} onRetry={retryLoad} />
+        </div>
+      )}
+      {initial === null && loadError === null && <Skeleton active paragraph={{ rows: 4 }} />}
+      {initial !== null && (
         <Form
           form={form}
           layout="vertical"

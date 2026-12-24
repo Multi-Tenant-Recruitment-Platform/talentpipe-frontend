@@ -55,4 +55,23 @@ describe('scorecard editor', () => {
     expect(await screen.findByText('20 of 20')).toBeVisible();
     expect(add).toBeDisabled();
   });
+
+  it('shows an error with a retry when the scorecard fails to load, never a blank form', async () => {
+    const user = userEvent.setup();
+    boardApi.scorecard.mockRejectedValueOnce(new Error('offline'));
+    renderDrawer();
+
+    expect(await screen.findByText("We couldn't load this scorecard")).toBeVisible();
+    // Saving would replace the scorecard nobody could read, so there is nothing to save.
+    expect(screen.queryByLabelText('Name')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save scorecard' })).toBeDisabled();
+
+    boardApi.scorecard.mockResolvedValueOnce(scorecard(['Problem solving']));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByLabelText('Name')).toHaveValue('Problem solving');
+    expect(screen.queryByText("We couldn't load this scorecard")).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save scorecard' })).toBeEnabled();
+    expect(boardApi.saveScorecard).not.toHaveBeenCalled();
+  });
 });
