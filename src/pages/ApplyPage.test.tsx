@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JobApplicationResponse, JobDetail } from '../api/types';
 import { authContextMock, LocationProbe, makeUser, setAuth } from '../test/authHarness';
@@ -21,14 +21,21 @@ const JOB: JobDetail = {
   employmentType: 'FULL_TIME',
   workplaceType: 'HYBRID',
 };
-const RESPONSE: JobApplicationResponse = { id: 'app-123', jobId: 'job-1', status: 'SUBMITTED', submittedAt: '2026-09-30T10:00:00Z' };
+const RESPONSE: JobApplicationResponse = { id: 'app-123', jobId: 'job-1', status: 'APPLIED', createdAt: '2026-09-30T10:00:00Z' };
+const CANDIDATE = makeUser({ role: 'CANDIDATE', firstName: 'Ada', lastName: 'Lovelace', email: 'ada@example.com' });
 const JOB_PATH = '/jobs/senior-frontend-engineer-demo-company';
+
+/** Shows where the login page was told to return to. */
+function LoginProbe() {
+  return <p>login, then {(useLocation().state as { from?: string } | null)?.from}</p>;
+}
 
 function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <LocationProbe />
       <Routes>
+        <Route path="/login" element={<LoginProbe />} />
         <Route path="/jobs" element={<p>jobs page</p>} />
         <Route path="/jobs/:jobKey" element={<JobDetailPage />} />
         <Route path="/jobs/:jobKey/apply" element={<ApplyPage />} />
@@ -37,9 +44,6 @@ function renderAt(path: string) {
   );
 }
 
-const nameInput = () => screen.getByLabelText(/full name/i);
-const emailInput = () => screen.getByLabelText(/^email/i);
-const phoneInput = () => screen.getByLabelText(/phone number/i);
 const resumeInput = () => screen.getByLabelText(/resume \/ cv/i);
 const consentBox = () => screen.getByRole('checkbox', { name: /I agree to Demo Company/ });
 const CV = new File(['%PDF-1.7'], 'ada-cv.pdf', { type: 'application/pdf' });
@@ -51,15 +55,12 @@ async function openForm() {
 }
 
 async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(nameInput(), '  Ada Lovelace ');
-  await user.type(emailInput(), 'ada@example.com');
-  await user.type(phoneInput(), '+94 77 123 4567');
   await user.upload(resumeInput(), CV);
   await user.click(consentBox());
 }
 
 beforeEach(() => {
-  setAuth({ user: null });
+  setAuth({ user: CANDIDATE, initializing: false });
   getPublicJob.mockReset().mockResolvedValue(JOB);
   submitApplication.mockReset().mockResolvedValue(RESPONSE);
 });
@@ -80,24 +81,39 @@ describe('ApplyPage', () => {
   it('shows the selected job clearly with the form and its actions', async () => {
     await openForm();
     expect(screen.getByText('Demo Company')).toBeInTheDocument();
-    expect(nameInput()).toBeRequired();
-    expect(emailInput()).toBeRequired();
-    expect(phoneInput()).toBeRequired();
     expect(resumeInput()).toHaveAttribute('aria-required', 'true');
     expect(consentBox()).toHaveAttribute('aria-required', 'true');
-    expect(screen.getByLabelText(/current location/i)).not.toBeRequired();
-    expect(screen.getByLabelText(/current job title/i)).not.toBeRequired();
-    expect(screen.getByLabelText(/years of experience/i)).not.toBeRequired();
-    expect(screen.getByLabelText(/cover letter/i)).not.toBeRequired();
     expect(submitButton()).toHaveTextContent('Submit Application');
     expect(screen.getByRole('link', { name: 'Cancel' })).toHaveAttribute('href', JOB_PATH);
   });
 
-  it('prefills name and email for a signed-in candidate', async () => {
-    setAuth({ user: makeUser({ role: 'CANDIDATE', firstName: 'Ada', lastName: 'Lovelace', email: 'ada@example.com' }) });
+  it('applies with the details of the signed-in candidate, and asks for nothing it would not send', async () => {
     await openForm();
-    expect(nameInput()).toHaveValue('Ada Lovelace');
-    expect(emailInput()).toHaveValue('ada@example.com');
+    expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
+    expect(screen.getByText('ada@example.com')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'profile' })).toHaveAttribute('href', '/profile');
+    expect(screen.queryAllByRole('textbox')).toHaveLength(0);
+  });
+
+  it('asks a visitor to sign in first, then brings them back to this form', async () => {
+    setAuth({ user: null });
+    renderAt(`${JOB_PATH}/apply`);
+    expect(await screen.findByText(`login, then ${JOB_PATH}/apply`)).toBeInTheDocument();
+    expect(submitApplication).not.toHaveBeenCalled();
+  });
+
+  it('waits for the session to be restored before asking anyone to sign in', async () => {
+    setAuth({ user: null, initializing: true });
+    renderAt(`${JOB_PATH}/apply`);
+    await screen.findByRole('link', { name: 'Back to job' });
+    expect(screen.queryByText(/login, then/)).toBeNull();
+  });
+
+  it('tells a company user why they cannot apply', async () => {
+    setAuth({ user: makeUser({ role: 'COMPANY_ADMIN' }) });
+    await openForm();
+    expect(screen.getByRole('status')).toHaveTextContent(/signed in with a company account/i);
+    expect(screen.queryByRole('button', { name: /submit application/i })).toBeNull();
   });
 
   it('shows what is missing and focuses the first problem instead of submitting', async () => {
@@ -105,10 +121,7 @@ describe('ApplyPage', () => {
     await openForm();
     await user.click(submitButton());
     expect(submitApplication).not.toHaveBeenCalled();
-    expect(nameInput()).toHaveFocus();
-    expect(nameInput()).toHaveAccessibleDescription('Enter your full name.');
-    expect(emailInput()).toHaveAttribute('aria-invalid', 'true');
-    expect(phoneInput()).toHaveAttribute('aria-invalid', 'true');
+    expect(resumeInput()).toHaveFocus();
     expect(resumeInput()).toHaveAccessibleDescription('Upload your resume or CV.');
     expect(consentBox()).toHaveAttribute('aria-invalid', 'true');
   });
@@ -156,41 +169,22 @@ describe('ApplyPage', () => {
   it('re-checks a field as it is corrected after a failed attempt', async () => {
     const user = userEvent.setup();
     await openForm();
-    await user.type(emailInput(), 'ada');
     await user.click(submitButton());
-    expect(emailInput()).toHaveAccessibleDescription(/valid email/i);
-    await user.type(emailInput(), '@example.com');
-    expect(emailInput()).not.toHaveAttribute('aria-invalid');
+    expect(consentBox()).toHaveAttribute('aria-invalid', 'true');
+    await user.click(consentBox());
+    expect(consentBox()).not.toHaveAttribute('aria-invalid');
   });
 
   it('submits once and replaces the form with the confirmation', async () => {
     const user = userEvent.setup();
     await openForm();
     await fillRequired(user);
-    await user.type(screen.getByLabelText(/current location/i), 'Colombo, Sri Lanka');
-    await user.type(screen.getByLabelText(/current job title/i), 'Frontend Engineer');
-    await user.type(screen.getByLabelText(/years of experience/i), '6');
-    await user.type(screen.getByLabelText(/cover letter/i), 'I love accessible UI.');
     await user.click(submitButton());
 
     const heading = await screen.findByRole('heading', { name: 'Application submitted successfully!' });
     expect(heading).toHaveFocus();
     expect(submitApplication).toHaveBeenCalledTimes(1);
-    expect(submitApplication).toHaveBeenCalledWith(
-      'job-1',
-      {
-        fullName: 'Ada Lovelace',
-        email: 'ada@example.com',
-        phone: '+94 77 123 4567',
-        location: 'Colombo, Sri Lanka',
-        currentTitle: 'Frontend Engineer',
-        yearsOfExperience: 6,
-        portfolioUrl: null,
-        coverLetter: 'I love accessible UI.',
-        consentGiven: true,
-      },
-      CV,
-    );
+    expect(submitApplication).toHaveBeenCalledWith('job-1', CV);
     expect(screen.getByText('app-123')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /submit application/i })).toBeNull();
     expect(screen.getByRole('link', { name: 'Browse more jobs' })).toHaveAttribute('href', '/');
@@ -206,7 +200,6 @@ describe('ApplyPage', () => {
     await user.click(submitButton());
     expect(submitButton()).toBeDisabled();
     expect(submitButton()).toHaveTextContent('Submitting…');
-    expect(nameInput()).toBeDisabled();
     expect(resumeInput()).toBeDisabled();
     expect(consentBox()).toBeDisabled();
     await user.dblClick(submitButton());
@@ -226,7 +219,8 @@ describe('ApplyPage', () => {
     await user.click(submitButton());
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not submit your application/i);
-    expect(nameInput()).toHaveValue('  Ada Lovelace ');
+    expect(screen.getByText('ada-cv.pdf')).toBeInTheDocument();
+    expect(consentBox()).toBeChecked();
     expect(submitButton()).toBeEnabled();
 
     await user.click(submitButton());
@@ -237,7 +231,6 @@ describe('ApplyPage', () => {
   it('goes back to the job without submitting on Cancel', async () => {
     const user = userEvent.setup();
     await openForm();
-    await user.type(nameInput(), 'Ada');
     await user.click(screen.getByRole('link', { name: 'Cancel' }));
     expect(screen.getByTestId('location')).toHaveTextContent(new RegExp(`^${JOB_PATH}$`));
     expect(submitApplication).not.toHaveBeenCalled();

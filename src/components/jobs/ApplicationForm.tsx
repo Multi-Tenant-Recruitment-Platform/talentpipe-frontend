@@ -1,6 +1,6 @@
 import { ArrowRightOutlined, CloseOutlined, FileOutlined, UploadOutlined } from '@ant-design/icons';
-import { Checkbox, ConfigProvider, Input, Typography, type ThemeConfig } from 'antd';
-import { useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { Checkbox, Typography } from 'antd';
+import { useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { submitApplication } from '../../api/applications';
 import { apiErrorMessage } from '../../api/client';
@@ -8,53 +8,25 @@ import type { JobApplicationResponse, JobSummary } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
 import {
   APPLICATION_FIELDS,
-  MAX_COVER_LETTER,
-  MAX_EMAIL,
-  MAX_LOCATION,
-  MAX_NAME,
+  EMPTY_APPLICATION,
   MAX_RESUME_BYTES,
-  MAX_TITLE,
-  MAX_URL,
-  MAX_YEARS,
   RESUME_ACCEPT,
   formatFileSize,
-  initialApplicationValues,
-  toApplicationRequest,
   validateApplication,
   validateResume,
   type ApplicationErrors,
   type ApplicationField,
   type ApplicationFormValues,
-  type ApplicationTextField,
 } from '../../jobs/applicationForm';
 import { jobPath } from '../../jobs/jobPaths';
 import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
 import { FieldError } from '../ui/FieldError';
 import { CompanyMark } from './JobParts';
-import { detailGrid, detailGrid3 } from '../ui/classes';
 import { heroChip } from './HeroBand';
 import { employmentTypeLabel, workplaceTypeLabel } from '../../jobs/jobLabels';
-import { primary, radius, slate, space } from '../../theme/tokens';
 
 const fieldId = (name: ApplicationField) => `application-${name}`;
-
-/**
- * Roomier, softer fields for a form people fill in once and care about: a
- * taller control, a larger radius, and a placeholder at slate-500 so example
- * text stays legible (antd's default fails 4.5:1).
- */
-const FORM_THEME: ThemeConfig = {
-  components: {
-    Input: {
-      controlHeight: 44,
-      borderRadius: radius.lg,
-      paddingInline: space[1.5] + 2,
-      hoverBorderColor: primary[500],
-      colorTextPlaceholder: slate[500],
-    },
-  },
-};
 
 function RequiredMark() {
   return (
@@ -256,7 +228,7 @@ export function ApplicationForm({
   onSubmitted,
 }: Readonly<{ job: JobSummary; onSubmitted: (application: JobApplicationResponse) => void }>) {
   const { user } = useAuth();
-  const [values, setValues] = useState(() => initialApplicationValues(user));
+  const [values, setValues] = useState<ApplicationFormValues>(EMPTY_APPLICATION);
   const [errors, setErrors] = useState<ApplicationErrors>({});
   const [attempted, setAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -272,18 +244,6 @@ export function ApplicationForm({
     setValues(next);
     if (attempted) setErrors(validateApplication(next));
   };
-
-  const field = (name: ApplicationTextField, hasHint = false) => ({
-    id: fieldId(name),
-    name,
-    value: values[name],
-    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => update({ ...values, [name]: event.target.value }),
-    // The fieldset below already disables the control; antd needs telling too, to draw it disabled.
-    disabled: submitting,
-    status: errors[name] ? ('error' as const) : undefined,
-    'aria-invalid': errors[name] ? true : undefined,
-    'aria-describedby': describedBy(name, hasHint),
-  });
 
   const setResume = (resume: File | null) => {
     const next = { ...values, resume };
@@ -311,7 +271,7 @@ export function ApplicationForm({
     setSubmitError(null);
     try {
       // validateApplication guarantees a resume is present here.
-      onSubmitted(await submitApplication(job.id, toApplicationRequest(values), values.resume!));
+      onSubmitted(await submitApplication(job.id, values.resume!));
     } catch (err) {
       setSubmitError(apiErrorMessage(err, 'We could not submit your application. Please check your connection and try again.'));
       inFlight.current = false;
@@ -320,7 +280,6 @@ export function ApplicationForm({
   }
 
   return (
-    <ConfigProvider theme={FORM_THEME}>
       <form
         noValidate
         onSubmit={(e) => void handleSubmit(e)}
@@ -341,21 +300,17 @@ export function ApplicationForm({
               Your details
             </legend>
             <p className={stepNote}>
-              Fields marked <RequiredMark /> are required.
+              These come from your{' '}
+              <Link to="/profile" className="font-semibold">
+                profile
+              </Link>
+              , along with your phone number.
             </p>
-            <div className={detailGrid}>
-              <Field id="application-fullName" label="Full name" required error={errors.fullName} className="col-span-full">
-                <Input {...field('fullName')} required maxLength={MAX_NAME} autoComplete="name" />
-              </Field>
-              <Field id="application-email" label="Email" required error={errors.email}>
-                <Input {...field('email')} type="email" required maxLength={MAX_EMAIL} autoComplete="email" />
-              </Field>
-              <Field id="application-phone" label="Phone number" required error={errors.phone}>
-                <Input {...field('phone')} type="tel" required maxLength={25} autoComplete="tel" placeholder="+94 77 123 4567" />
-              </Field>
-              <Field id="application-location" label="Current location" error={errors.location} className="col-span-full">
-                <Input {...field('location')} maxLength={MAX_LOCATION} autoComplete="address-level2" placeholder="City, country" />
-              </Field>
+            <div className="ml-11 rounded-xl border border-slate-200 bg-canvas p-4">
+              <p className="m-0 font-semibold text-slate-900 [overflow-wrap:anywhere]">
+                {`${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim()}
+              </p>
+              <p className="m-0 mt-0.5 text-small text-slate-600 [overflow-wrap:anywhere]">{user?.email}</p>
             </div>
           </fieldset>
 
@@ -364,81 +319,24 @@ export function ApplicationForm({
           <fieldset className={step}>
             <legend className={stepLegend}>
               <StepNumber n={2} />
-              Experience
+              Your CV
             </legend>
-            <p className={stepNote}>Your CV and where you are in your career today.</p>
-            <div className={detailGrid3}>
-              <Field
-                id="application-resume"
-                label="Resume / CV"
-                required
-                error={errors.resume}
-                hint={`PDF, DOC or DOCX, up to ${formatFileSize(MAX_RESUME_BYTES)}.`}
-                className="col-span-full"
-              >
-                <ResumePicker
-                  id={fieldId('resume')}
-                  file={values.resume}
-                  invalid={Boolean(errors.resume)}
-                  describedBy={describedBy('resume', true)}
-                  onChange={setResume}
-                />
-              </Field>
-              <Field id="application-currentTitle" label="Current job title" error={errors.currentTitle} className="sm:col-span-2">
-                <Input
-                  {...field('currentTitle')}
-                  maxLength={MAX_TITLE}
-                  autoComplete="organization-title"
-                  placeholder="e.g. Frontend Engineer"
-                />
-              </Field>
-              <Field id="application-yearsOfExperience" label="Years of experience" error={errors.yearsOfExperience}>
-                <Input
-                  {...field('yearsOfExperience')}
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={MAX_YEARS}
-                  step={1}
-                  placeholder="0"
-                />
-              </Field>
-            </div>
-          </fieldset>
-
-          <StepRule />
-
-          <fieldset className={step}>
-            <legend className={stepLegend}>
-              <StepNumber n={3} />
-              Additional information
-            </legend>
-            <p className={stepNote}>Optional, but it helps the hiring team get to know you.</p>
-            <div className={detailGrid3}>
-              <Field
-                id="application-portfolioUrl"
-                label="LinkedIn or portfolio link"
-                error={errors.portfolioUrl}
-                hint="A full link, e.g. https://linkedin.com/in/your-name"
-                className="col-span-full"
-              >
-                <Input {...field('portfolioUrl', true)} type="url" maxLength={MAX_URL} autoComplete="url" placeholder="https://" />
-              </Field>
-              <Field
-                id="application-coverLetter"
-                label="Cover letter"
-                error={errors.coverLetter}
-                hint={`${values.coverLetter.length} / ${MAX_COVER_LETTER} characters`}
-                className="col-span-full"
-              >
-                <Input.TextArea
-                  {...field('coverLetter', true)}
-                  rows={6}
-                  maxLength={MAX_COVER_LETTER}
-                  placeholder="Tell the hiring team why you're a great fit for this role."
-                />
-              </Field>
-            </div>
+            <p className={stepNote}>This is what your application is assessed on.</p>
+            <Field
+              id="application-resume"
+              label="Resume / CV"
+              required
+              error={errors.resume}
+              hint={`PDF, DOC or DOCX, up to ${formatFileSize(MAX_RESUME_BYTES)}.`}
+            >
+              <ResumePicker
+                id={fieldId('resume')}
+                file={values.resume}
+                invalid={Boolean(errors.resume)}
+                describedBy={describedBy('resume', true)}
+                onChange={setResume}
+              />
+            </Field>
           </fieldset>
 
           <div className="rounded-xl border border-slate-200 bg-canvas p-4">
@@ -478,6 +376,5 @@ export function ApplicationForm({
           </Button>
         </div>
       </form>
-    </ConfigProvider>
   );
 }

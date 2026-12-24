@@ -1,7 +1,8 @@
 import { EnvironmentOutlined, FileTextOutlined, WalletOutlined } from '@ant-design/icons';
 import { useState, type ReactNode } from 'react';
-import { useParams } from 'react-router-dom';
+import { Navigate, useLocation, useParams } from 'react-router-dom';
 import type { JobApplicationResponse, JobSummary } from '../api/types';
+import { useAuth } from '../auth/AuthContext';
 import { ApplicationConfirmation } from '../components/jobs/ApplicationConfirmation';
 import { ApplicationForm, ApplyHero } from '../components/jobs/ApplicationForm';
 import { HeroBand } from '../components/jobs/HeroBand';
@@ -75,6 +76,8 @@ function RoleSummary({ job }: Readonly<{ job: JobSummary }>) {
 }
 
 function ApplyView({ jobKey }: Readonly<{ jobKey: string }>) {
+  const { user, initializing } = useAuth();
+  const { pathname } = useLocation();
   const { state, retry } = usePublicJob(jobKey);
   const [application, setApplication] = useState<JobApplicationResponse | null>(null);
 
@@ -89,6 +92,19 @@ function ApplyView({ jobKey }: Readonly<{ jobKey: string }>) {
     return (
       <Shell jobKey={jobKey} hero={<ApplyHero job={job} />}>
         <Alert tone="info">{job.title} is no longer accepting applications.</Alert>
+      </Shell>
+    );
+  }
+
+  // Applying needs an account: sign in first, then come straight back here.
+  if (initializing) return <Shell jobKey={jobKey}><JobLoading /></Shell>;
+  if (!user) return <Navigate to="/login" replace state={{ from: pathname }} />;
+  if (user.role !== 'CANDIDATE') {
+    return (
+      <Shell jobKey={jobKey} hero={<ApplyHero job={job} />}>
+        <Alert tone="info">
+          You're signed in with a company account. To apply, sign out and sign in as a candidate.
+        </Alert>
       </Shell>
     );
   }
