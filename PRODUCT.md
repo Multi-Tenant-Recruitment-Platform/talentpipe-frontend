@@ -77,15 +77,15 @@ Interview → Offer → Hired**; a **job pipeline** is one open role's candidate
 **Shipped and API-backed:** registration (company and candidate), login with
 in-memory access tokens plus `localStorage` refresh-token session restore,
 email verification, password reset, team listing and invitations (invite,
-resend, revoke), the company profile record, and AI scoring of applicants against
-their vacancy.
+resend, revoke), the company profile record, AI scoring of applicants against
+their vacancy, and the live pipeline board, where people with `pipeline.manage`
+move candidates between stages.
 
 **No endpoint yet, so not shown:** hiring funnel, recruitment health, pipeline
 insights, upcoming interviews, activity feed, notifications, global search and
-seat limits. The pipeline page says it isn't available.
+seat limits.
 
-**Not yet built:** funnel and recruitment-health analytics; moving candidates
-between stages (`pipeline.manage` is defined but unimplemented); `PATCH /tenant`
+**Not yet built:** funnel and recruitment-health analytics; `PATCH /tenant`
 for editing settings; any public, candidate-facing company page.
 
 **Technical constraints:**
