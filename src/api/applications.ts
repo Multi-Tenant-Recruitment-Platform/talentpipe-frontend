@@ -1,5 +1,5 @@
 import { buildCandidatePayload, toCandidateFormState, validateCandidateValues } from '../candidate/candidateProfile';
-import { ApplyError } from '../jobs/applyErrors';
+import { ApplyError, type ProfileChange } from '../jobs/applyErrors';
 import { candidatesApi } from './candidates';
 import { api } from './client';
 import { apiErrorCode, apiErrorStatus } from './errors';
@@ -20,63 +20,49 @@ export const MOCK_APPLICATIONS = import.meta.env.VITE_PUBLIC_JOBS_SOURCE === 'mo
 
 const MOCK_LATENCY_MS = 800;
 
-export interface SubmittedApplication {
-  application: CandidateApplicationResponse;
-  /**
-   * The candidate did not choose the Talent Pool, but taking them back out of
-   * it failed after the upload. They must be told, so they can do it themselves.
-   */
-  leftInTalentPool: boolean;
-}
-
 /**
  * Applies for one vacancy: uploads the CV if a new one was chosen, then sends
  * the application with the Talent Pool choice.
  * Endpoint: POST /api/v1/applications/jobs/{jobId} (CANDIDATE only).
  *
- * <p>The server attaches the CV on the candidate's profile to the application
- * and keeps that copy, whatever happens to the profile afterwards. It only
- * accepts a CV from a Talent Pool member, though. So for someone who is not
- * one, the upload joins them and, unless they ticked the box and the
- * application went through, they are taken straight back out.</p>
+ * <p>The server attaches the CV on the candidate's profile to the application,
+ * and only lets Talent Pool members have one there. So a new CV is taken only
+ * from a member or from someone who ticked the box: nobody is ever put in the
+ * pool, even for a moment, without having chosen it.</p>
  *
- * @param resume a newly chosen CV; null to apply with the one on the profile
+ * <p>The upload changes the profile before the server decides on the
+ * application. If the application is then refused, the error says what changed.</p>
+ *
+ * @param resume a newly chosen CV; null to apply with the one on the profile, if any
  */
 export async function submitApplication(
   jobId: string,
   request: JobApplicationRequest,
   resume: File | null,
-): Promise<SubmittedApplication> {
+): Promise<CandidateApplicationResponse> {
   if (MOCK_APPLICATIONS) {
     await new Promise((resolve) => setTimeout(resolve, MOCK_LATENCY_MS));
-    return { application: mockApplication(jobId), leftInTalentPool: false };
+    return mockApplication(jobId);
   }
-  if (!resume) {
-    return { application: await sendApplication(jobId, request), leftInTalentPool: false };
-  }
+  if (!resume) return sendApplication(jobId, request);
 
-  // Checked first, so an application that will be refused never touches the profile's CV.
+  // Spares the profile's CV when they have already applied. A vacancy that closed
+  // while the form was open is only found out below, after the upload.
   if ((await listMyApplications()).some((application) => application.jobId === jobId)) {
     throw new ApplyError('already-applied');
   }
   const profile = await candidatesApi.getMine();
+  if (!profile.inTalentPool && !request.includeInTalentPool) throw new ApplyError('cv-needs-talent-pool');
   if (Object.keys(validateCandidateValues(toCandidateFormState(profile).values)).length > 0) {
     throw new ApplyError('profile-incomplete');
   }
 
   await uploadCv(profile, resume);
-  let application: CandidateApplicationResponse;
   try {
-    application = await sendApplication(jobId, request);
+    return await sendApplication(jobId, request);
   } catch (err) {
-    // They did not apply, so they have not joined anything either.
-    if (!profile.inTalentPool && !(await leaveTalentPool(profile))) {
-      throw new ApplyError('left-in-talent-pool', err);
-    }
-    throw err;
+    throw new ApplyError('refused-after-upload', err, profile.inTalentPool ? 'cv-saved' : 'cv-saved-and-joined');
   }
-  const mustLeave = !profile.inTalentPool && !request.includeInTalentPool;
-  return { application, leftInTalentPool: mustLeave && !(await leaveTalentPool(profile)) };
 }
 
 async function sendApplication(jobId: string, request: JobApplicationRequest): Promise<CandidateApplicationResponse> {
@@ -92,12 +78,13 @@ async function sendApplication(jobId: string, request: JobApplicationRequest): P
 }
 
 /**
- * Puts the CV on the candidate's profile. Everything else is sent back as it
- * is stored: what they typed for this one application never edits the profile.
+ * Puts the CV on the profile of a Talent Pool member, or of someone who ticked
+ * the box to become one. The rest of the profile is sent back as it is stored.
  */
 async function uploadCv(profile: MyCandidateProfileResponse, cvFile: File): Promise<void> {
   const state = { ...toCandidateFormState(profile), addToTalentPool: true };
   const upload = () => candidatesApi.saveMine(buildCandidatePayload({ ...state, cvFile }));
+  let oldCvRemoved = false;
   try {
     try {
       await upload();
@@ -106,27 +93,15 @@ async function uploadCv(profile: MyCandidateProfileResponse, cvFile: File): Prom
       // index answers 409): take the old one off first, then add the new one.
       if (!profile.cv || apiErrorCode(err) !== 'CONFLICT') throw err;
       await candidatesApi.saveMine(buildCandidatePayload({ ...state, removeExistingCv: true }));
+      oldCvRemoved = true;
       await upload();
     }
   } catch (err) {
-    // No answer at all: the save may still have gone through, so undo it if we can.
-    if (!profile.inTalentPool && apiErrorStatus(err) === null) await leaveTalentPool(profile);
-    throw new ApplyError('cv-upload', err);
+    let change: ProfileChange | undefined = oldCvRemoved ? 'cv-removed' : undefined;
+    // No answer at all: the save may still have gone through.
+    if (apiErrorStatus(err) === null) change = 'unknown';
+    throw new ApplyError('cv-upload', err, change);
   }
-}
-
-/** Takes the candidate back out of the Talent Pool; answers whether that worked. */
-async function leaveTalentPool(profile: MyCandidateProfileResponse): Promise<boolean> {
-  const payload = () => buildCandidatePayload({ ...toCandidateFormState(profile), addToTalentPool: false });
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      await candidatesApi.saveMine(payload());
-      return true;
-    } catch {
-      // One more try: leaving someone in the pool against their choice is worth a second request.
-    }
-  }
-  return false;
 }
 
 function mockApplication(jobId: string): CandidateApplicationResponse {

@@ -17,6 +17,7 @@ vi.mock('./components/Layout', async () => {
   };
 });
 vi.mock('./pages/JobsPage', () => ({ JobsPage: () => <p>the job board</p> }));
+vi.mock('./pages/JobDetailPage', () => ({ JobDetailPage: () => <p>the job advert</p> }));
 
 const { default: App } = await import('./App');
 
@@ -39,5 +40,12 @@ describe('/jobs/:jobKey/apply', () => {
     renderApply();
     await waitFor(() => expect(screen.getByTestId('path')).not.toHaveTextContent('/apply'));
     expect(screen.queryByText('the application form')).not.toBeInTheDocument();
+  });
+
+  it('sends a company user to the advert, which explains why they cannot apply', async () => {
+    setAuth({ user: makeUser({ role: 'COMPANY_ADMIN' }) });
+    renderApply();
+    expect(await screen.findByText('the job advert')).toBeInTheDocument();
+    expect(screen.getByTestId('path')).toHaveTextContent(/^\/jobs\/some-job$/);
   });
 });
