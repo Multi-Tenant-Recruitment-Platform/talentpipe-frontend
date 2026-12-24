@@ -1199,7 +1199,7 @@ export interface BoardColumn {
 /** One applicant on the board. */
 export interface BoardCard {
   applicationId: string;
-  /** The candidate's name, or "Applicant #n" in blind mode. */
+  /** The candidate's name; in blind mode "Applicant #n" until they reach the Onboard stage. */
   candidateName: string;
   score: number | null;
   scoreStatus: ApplicantScoreStatus;
@@ -1230,10 +1230,9 @@ export interface PipelineBoard {
   inactiveCount: number;
 }
 
-/** `details` of a `SCORECARD_REQUIRED` error. */
+/** `details` of a `SCORECARD_REQUIRED` error: the interview round that lacks one. */
 export interface ScorecardRequiredDetails {
   stageId: string;
-  stageName: string;
 }
 
 export interface ScorecardCriterion {
