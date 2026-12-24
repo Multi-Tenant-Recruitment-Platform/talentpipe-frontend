@@ -35,9 +35,12 @@ function SectionLabel({ children }: Readonly<{ children: ReactNode }>) {
  * at it.</p>
  */
 export function CandidateRegisterForm({
+  from,
   firstFieldRef,
   onBusyChange,
 }: Readonly<{
+  /** Where to go after signing in, e.g. the job they were applying to. */
+  from?: string;
   /** Lets the popup put focus in the first field when this step appears. */
   firstFieldRef?: Ref<InputRef>;
   /** Reports an in-flight request, so the popup can refuse to close mid-way. */
@@ -83,7 +86,7 @@ export function CandidateRegisterForm({
       const request: CandidateRegisterRequest = fields;
       await api.post('/public/candidates/register', request);
       // Registration issues no tokens: continue at the candidate login tab.
-      navigate('/login', { state: { registered: 'candidate', email: fields.email } });
+      navigate('/login', { state: { registered: 'candidate', email: fields.email, from } });
     } catch (err: unknown) {
       const found = knownFieldErrors(values, apiFieldErrorMap(err));
       if (Object.keys(found).length > 0) {

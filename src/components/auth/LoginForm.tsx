@@ -294,10 +294,11 @@ export function LoginForm({
       </form>
 
       {/* Swaps this popup for the registration one, over the same page. It
-          opens on the job seeker / company choice, so one link serves everyone. */}
+          opens on the job seeker / company choice, so one link serves everyone,
+          and keeps `from`, so someone who came to apply still gets to the job. */}
       <Typography.Paragraph className="mt-6 mb-0 border-t border-slate-100 pt-5 text-center text-slate-600">
         New to TalentPipe?{' '}
-        <Link to={here} replace state={{ register: { step: 'choose' } }} className="font-semibold">
+        <Link to={here} replace state={{ register: { step: 'choose', from: intent.from } }} className="font-semibold">
           Create an account
         </Link>
       </Typography.Paragraph>
