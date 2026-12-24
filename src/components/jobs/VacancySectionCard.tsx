@@ -43,7 +43,7 @@ export function VacancySectionCard({
         <legend className="mb-1.5 flex w-full items-center gap-3 p-0">
           <span
             aria-hidden="true"
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm bg-slate-100 text-small font-semibold tabular-nums tracking-[0.02em] text-slate-500 data-[state=done]:bg-primary-50 data-[state=done]:text-primary-700"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm bg-slate-100 text-small font-semibold tabular-nums tracking-[0.02em] text-slate-600 data-[state=done]:bg-primary-50 data-[state=done]:text-primary-700"
             data-state={done ? 'done' : 'todo'}
           >
             {section.index}

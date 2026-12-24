@@ -155,6 +155,7 @@ export const antdTheme: ThemeConfig = {
       borderRadiusLG: radius.xl,
     },
     Segmented: {
+      itemColor: slate[600],
       itemSelectedBg: surface.base,
       trackBg: slate[100],
     },

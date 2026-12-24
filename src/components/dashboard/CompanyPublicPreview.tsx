@@ -35,7 +35,7 @@ import { CompanyStoryInformation } from './CompanyStoryInformation';
 function Fact({ label, value }: Readonly<{ label: string; value: string }>) {
   return (
     <div className="min-w-0">
-      <dt className="text-caption font-medium uppercase tracking-[0.03em] text-slate-400">{label}</dt>
+      <dt className="text-caption font-medium uppercase tracking-[0.03em] text-slate-500">{label}</dt>
       {/* Wraps rather than truncates: "Information Technol…" in the one place
           a candidate looks for the industry is worse than a second line. */}
       <dd className="ms-0 mt-0.5 font-medium wrap-break-word">
