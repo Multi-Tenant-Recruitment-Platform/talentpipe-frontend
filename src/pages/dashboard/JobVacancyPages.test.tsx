@@ -69,6 +69,8 @@ const api = vi.hoisted(() => ({
   replaceIdealMatching: vi.fn(),
 }));
 vi.mock('../../api/jobs', () => ({ jobsApi: api }));
+const matching = vi.hoisted(() => ({ rankCvs: vi.fn(() => Promise.resolve({ jobId: 'v-1', matches: [] })) }));
+vi.mock('../../api/matching', () => ({ matchingApi: matching }));
 
 /** The company's active templates, as the job form's picker reads them. */
 const templatesApi = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn() }));
@@ -1548,6 +1550,24 @@ describe('the AI switches', () => {
 
     expect(api.switchFeatures).toHaveBeenCalledWith('v-1', { aiScreeningEnabled: true });
     await waitFor(() => expect(screen.getByRole('switch', { name: 'AI screening' })).toBeChecked());
+  });
+
+  it('suggests talent-pool candidates only while the vacancy is live and matching is on', async () => {
+    api.get.mockResolvedValue(makeVacancy({ id: 'v-1', status: 'PUBLISHED', candidateMatchingEnabled: true }));
+    const live = render(<VacancyRoutes path="/dashboard/jobs/v-1" />);
+    expect(await screen.findByRole('heading', { name: 'Suggested candidates' })).toBeInTheDocument();
+    live.unmount();
+
+    // The server refuses to match a draft or an ended vacancy, so nothing is asked for.
+    matching.rankCvs.mockClear();
+    for (const over of [{ status: 'PUBLISHED', candidateMatchingEnabled: false }, { status: 'CLOSED', candidateMatchingEnabled: true }] as const) {
+      api.get.mockResolvedValue(makeVacancy({ id: 'v-1', ...over }));
+      const view = render(<VacancyRoutes path="/dashboard/jobs/v-1" />);
+      await screen.findByRole('switch', { name: 'Candidate matching' });
+      expect(screen.queryByRole('heading', { name: 'Suggested candidates' })).not.toBeInTheDocument();
+      view.unmount();
+    }
+    expect(matching.rankCvs).not.toHaveBeenCalled();
   });
 
   it('puts a refused switch back and says why', async () => {
