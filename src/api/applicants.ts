@@ -7,8 +7,8 @@ import type {
   ApplicantVacancy,
 } from './types';
 
-/** Which applicants the list shows; `all` includes pending and withdrawn ones. */
-export type ApplicantBand = 'all' | 'auto' | 'manual' | 'rejected';
+/** Which applicants the list shows; `all` includes withdrawn ones. */
+export type ApplicantBand = 'all' | 'pending' | 'manual' | 'auto' | 'rejected';
 
 /** `default`: advanced, then manual review, then pending, then rejected — highest score first within each. */
 export type ApplicantSort = 'default' | 'score' | 'appliedAt' | 'name';
@@ -61,7 +61,7 @@ export const applicantsApi = {
     return data;
   },
 
-  /** One application in full: the candidate, the score and why, the stages, the history. */
+  /** One application in full: the candidate, the match score, the stages, the history. */
   async review(applicationId: string, signal?: AbortSignal): Promise<ApplicantReview> {
     const { data } = await api.get<ApplicantReview>(`/applications/${encodeURIComponent(applicationId)}/review`, {
       signal,
@@ -70,7 +70,7 @@ export const applicantsApi = {
   },
 
   /**
-   * Sends an applicant waiting for manual review to the vacancy's interview
+   * Sends an applicant waiting for a decision to the vacancy's interview
    * stage. `version` is the one on screen: if someone else changed the
    * application since, the server refuses with 409.
    */

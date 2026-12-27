@@ -77,15 +77,8 @@ function review(id: string, name: string, over: Partial<ApplicantReview> = {}): 
       outcome: 'AUTO_REJECTED',
       autoThresholdUsed: 80,
       manualThresholdUsed: 70,
-      summary: 'Strong on Java, light on Kafka.',
-      strengths: ['Shows Java'],
-      gaps: ['No evidence of Kafka'],
-      matchedSkills: ['Java'],
-      missingSkills: ['Kafka'],
-      criteria: [{ name: 'Java', score: 90, rationale: 'Mentioned in the CV.', weight: 0.75, mustHave: true }],
-      modelVersion: 'stub-v1',
+      modelVersion: 'gemini-embedding-001',
       scoredAt: '2026-11-20T09:05:00Z',
-      failureReason: null,
     },
     thresholds: { auto: 80, manual: 70, fromPipeline: true },
     stages: [
@@ -166,10 +159,11 @@ describe('the applicant panel', () => {
     expect(within(panel).getByText('Advanced by recruiter')).toBeInTheDocument();
     // The steps, with Screening as the current one.
     expect(within(panel).getByText('Technical interview')).toBeInTheDocument();
-    expect(within(panel).getByText(/A recruiter has since advanced them/)).toBeInTheDocument();
-    expect(within(panel).getByText('Demo score — not an AI assessment')).toBeInTheDocument();
-    expect(within(panel).getByLabelText('Java: 90 out of 100')).toBeInTheDocument();
-    expect(within(panel).getByText('Must-have')).toBeInTheDocument();
+    expect(within(panel).getByRole('heading', { name: 'CV match' })).toBeInTheDocument();
+    expect(within(panel).getByText('Low match')).toBeInTheDocument();
+    expect(within(panel).getByText('Scored 54, a low match: below 70. A recruiter has advanced them.')).toBeInTheDocument();
+    expect(within(panel).getByText(/Model gemini-embedding-001/)).toBeInTheDocument();
+    expect(within(panel).queryByText('Demo score — not an AI assessment')).not.toBeInTheDocument();
   });
 
   it('lists the history, newest first, with who did what', async () => {
@@ -291,6 +285,16 @@ describe('sending to interview', () => {
     expect(within(panel).queryByRole('button', { name: /Send to interview/ })).not.toBeInTheDocument();
   });
 
+  it('offers it for a new applicant, whatever their score', async () => {
+    applicants.review.mockResolvedValue(manualReview({ reviewStatus: 'PENDING_SCREENING' }));
+    renderAt('/dashboard/applicants/v-1/a-1');
+    const panel = await screen.findByRole('dialog', {}, { timeout: 5000 });
+    await within(panel).findByRole('heading', { name: 'Ashan Gunasekara' });
+
+    expect(within(panel).getByText('Awaiting review')).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: /Send to interview/ })).toBeEnabled();
+  });
+
   it('is not offered once an applicant is advanced or rejected', async () => {
     renderAt('/dashboard/applicants/v-1/a-1');
     const panel = await screen.findByRole('dialog', {}, { timeout: 5000 });
@@ -400,22 +404,26 @@ describe('rejecting', () => {
 });
 
 describe('the overview', () => {
-  it('puts the AI’s CV summary above the AI evaluation', async () => {
+  it('labels a score from the local stand-in as a demo', async () => {
+    const base = review('a-1', 'Ashan Gunasekara');
+    applicants.review.mockResolvedValue({ ...base, score: { ...base.score!, modelVersion: 'stub-v1' } });
     renderAt('/dashboard/applicants/v-1/a-1');
     const panel = await screen.findByRole('dialog', {}, { timeout: 5000 });
-    await within(panel).findByRole('heading', { name: 'Ashan Gunasekara' });
 
-    const headings = within(panel).getAllByRole('heading', { level: 4 }).map((h) => h.textContent);
-    expect(headings.indexOf('CV summary')).toBeLessThan(headings.indexOf('AI evaluation'));
-    expect(within(panel).getByText('Strong on Java, light on Kafka.')).toBeInTheDocument();
+    expect(await within(panel).findByText('Demo score — not an AI assessment')).toBeInTheDocument();
   });
 
-  it('says so when the AI has not summarised the CV yet', async () => {
-    applicants.review.mockResolvedValue(review('a-1', 'Ashan Gunasekara', { score: null }));
+  it('says so when there is no match score yet', async () => {
+    const base = review('a-1', 'Ashan Gunasekara', { score: null });
+    applicants.review.mockResolvedValue({
+      ...base,
+      application: { ...base.application, reviewStatus: 'PENDING_SCREENING', decidedAt: null },
+    });
     renderAt('/dashboard/applicants/v-1/a-1');
     const panel = await screen.findByRole('dialog', {}, { timeout: 5000 });
 
-    expect(await within(panel).findByText(/hasn’t summarised this CV yet/)).toBeInTheDocument();
+    expect(await within(panel).findByText(/There is no match score yet/)).toBeInTheDocument();
+    expect(within(panel).getByText('Match pending')).toBeInTheDocument();
   });
 
   it('lists applicants without an email column', async () => {

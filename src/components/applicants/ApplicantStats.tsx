@@ -1,5 +1,6 @@
 import { CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, TeamOutlined } from '@ant-design/icons';
 import type { ApplicantCounts } from '../../api/types';
+import { needReview } from '../../dashboard/applicants';
 import { StatCard } from '../dashboard/StatCard';
 
 /**
@@ -10,8 +11,8 @@ import { StatCard } from '../dashboard/StatCard';
 export function ApplicantStats({ counts }: Readonly<{ counts: ApplicantCounts }>) {
   const cards = [
     { label: 'Total applicants', value: counts.all, icon: TeamOutlined },
-    { label: 'Auto-advanced', value: counts.autoAdvanced, icon: CheckCircleOutlined },
-    { label: 'Manual review', value: counts.manualReview, icon: EyeOutlined },
+    { label: 'Need review', value: needReview(counts), icon: EyeOutlined },
+    { label: 'Advanced', value: counts.autoAdvanced, icon: CheckCircleOutlined },
     { label: 'Rejected', value: counts.rejected, icon: CloseCircleOutlined },
   ];
   return (

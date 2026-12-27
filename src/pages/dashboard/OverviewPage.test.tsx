@@ -20,8 +20,8 @@ vi.mock('../../api/team', () => ({ teamApi: { list: teamList, invite: vi.fn() } 
 
 const vacancies = vi.fn(() =>
   Promise.resolve([
-    { id: 'v-1', title: 'Backend Engineer', counts: { all: 7, manualReview: 2 } },
-    { id: 'v-2', title: 'QA Engineer', counts: { all: 4, manualReview: 0 } },
+    { id: 'v-1', title: 'Backend Engineer', counts: { all: 7, pending: 3, manualReview: 2 } },
+    { id: 'v-2', title: 'QA Engineer', counts: { all: 4, pending: 0, manualReview: 0 } },
   ]),
 );
 vi.mock('../../api/applicants', () => ({ applicantsApi: { vacancies } }));
@@ -97,9 +97,9 @@ describe('the overview', () => {
     expect(await screen.findByText('11')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Backend Engineer' })).toHaveAttribute(
       'href',
-      '/dashboard/applicants/v-1?band=manual',
+      '/dashboard/applicants/v-1?band=pending',
     );
-    expect(screen.getByText('2 to review')).toBeInTheDocument();
+    expect(screen.getByText('5 to review')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'QA Engineer' })).not.toBeInTheDocument();
   });
 

@@ -14,7 +14,7 @@ export interface SendTarget {
 }
 
 /**
- * The "Send to interview" decision for a manual-review applicant — the one
+ * The "Send to interview" decision for an applicant waiting to be decided on — the one
  * flow behind the button in the applicant panel, the pipeline's stage list and
  * its cards on a phone, so all of them ask the same question and read the
  * server's answer the same way.

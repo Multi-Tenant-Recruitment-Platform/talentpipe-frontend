@@ -23,6 +23,7 @@ import { PageHeader } from '../../components/dashboard/PageHeader';
 import { StatCard } from '../../components/dashboard/StatCard';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
+import { needReview } from '../../dashboard/applicants';
 import { describeTeamError, type TeamErrorPlan } from '../../dashboard/teamErrors';
 import { useTeamSummary } from '../../dashboard/TeamSummaryContext';
 
@@ -198,7 +199,7 @@ export function OverviewPage() {
           <Col xs={kpiXs} xl={kpiXl}>
             <StatCard
               label="Waiting for your review"
-              value={total((vacancy) => vacancy.counts.manualReview)}
+              value={total((vacancy) => needReview(vacancy.counts))}
               icon={AuditOutlined}
             />
           </Col>
@@ -273,7 +274,7 @@ export function OverviewPage() {
   );
 }
 
-/** The live roles with applicants in manual review, the longest queue first. */
+/** The live roles with applicants waiting for a decision, the longest queue first. */
 function ReviewList({ vacancies }: Readonly<{ vacancies: ApplicantVacancy[] | 'failed' | null }>) {
   if (vacancies === null) {
     return <RowsSkeleton rows={3} label="Loading applicants…" />;
@@ -282,8 +283,8 @@ function ReviewList({ vacancies }: Readonly<{ vacancies: ApplicantVacancy[] | 'f
     return <Alert tone="error">We couldn&rsquo;t load your applicants. Reload the page to try again.</Alert>;
   }
   const waiting = vacancies
-    .filter((vacancy) => vacancy.counts.manualReview > 0)
-    .sort((a, b) => b.counts.manualReview - a.counts.manualReview)
+    .filter((vacancy) => needReview(vacancy.counts) > 0)
+    .sort((a, b) => needReview(b.counts) - needReview(a.counts))
     .slice(0, REVIEW_ROWS);
   if (waiting.length === 0) {
     return (
@@ -298,11 +299,14 @@ function ReviewList({ vacancies }: Readonly<{ vacancies: ApplicantVacancy[] | 'f
     <ul className="m-0 list-none divide-y divide-slate-100 p-0">
       {waiting.map((vacancy) => (
         <li key={vacancy.id} className="flex items-center justify-between gap-4 py-3">
-          <Link to={`/dashboard/applicants/${vacancy.id}?band=manual`} className="min-w-0 truncate font-semibold">
+          <Link
+            to={`/dashboard/applicants/${vacancy.id}?band=${vacancy.counts.pending > 0 ? 'pending' : 'manual'}`}
+            className="min-w-0 truncate font-semibold"
+          >
             {vacancy.title}
           </Link>
           <span className="shrink-0 text-small tabular-nums text-slate-600">
-            {vacancy.counts.manualReview} to review
+            {needReview(vacancy.counts)} to review
           </span>
         </li>
       ))}
