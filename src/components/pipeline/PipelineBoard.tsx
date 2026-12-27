@@ -32,6 +32,7 @@ import { useJobPipeline } from '../../dashboard/useJobPipeline';
 import { usePipelineActions } from '../../dashboard/usePipelineActions';
 import { usePipelineBoard } from '../../dashboard/usePipelineBoard';
 import { ApplicantReviewDrawer } from '../applicants/ApplicantReviewDrawer';
+import { StageHistoryDrawer } from '../applicants/StageHistoryDrawer';
 import { EmptyState } from '../dashboard/EmptyState';
 import { ErrorState } from '../dashboard/ErrorState';
 import { Button } from '../ui/Button';
@@ -99,6 +100,7 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
   const actions = usePipelineActions({ board, move, scorecardSaved });
   const { editing } = actions;
   const [showInactive, setShowInactive] = useState(false);
+  const [historyFor, setHistoryFor] = useState<BoardCard | null>(null);
   // When "days in stage" is counted to. Fixed while the page is open, so a list doesn't reorder on its own.
   const [now] = useState(() => Date.now());
 
@@ -174,6 +176,7 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
         showInactive={showInactive}
         onShowInactiveChange={setShowInactive}
         onMove={onMove}
+        onHistory={setHistoryFor}
         onOpen={openApplicant}
         onDragging={setDragging}
       />
@@ -208,6 +211,7 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
         canOpenApplicants={canOpenApplicants}
         pipeline={pipeline}
         onDefineScorecard={(stage) => actions.defineScorecard(stage.id)}
+        onHistory={setHistoryFor}
         onOpen={openApplicant}
         controls={{ stages: data.stages, canMove, pending, onMove }}
       />
@@ -280,6 +284,15 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
           stageName={editing.stageName}
           onClose={actions.closeScorecard}
           onSaved={() => actions.onScorecardSaved(editing.stageId)}
+        />
+      )}
+
+      {historyFor && (
+        <StageHistoryDrawer
+          applicationId={historyFor.applicationId}
+          candidateName={historyFor.candidateName}
+          open
+          onClose={() => setHistoryFor(null)}
         />
       )}
 

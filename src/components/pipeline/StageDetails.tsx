@@ -128,6 +128,7 @@ function CandidateGroup({
   onQueryChange,
   empty,
   onOpen,
+  onHistory,
   controls,
   label,
 }: Readonly<{
@@ -139,6 +140,7 @@ function CandidateGroup({
   onQueryChange: (query: StageQuery) => void;
   empty: ReactNode;
   onOpen: (card: BoardCard) => void;
+  onHistory: (card: BoardCard) => void;
   controls: MoveControls;
   label: string;
 }>) {
@@ -151,6 +153,7 @@ function CandidateGroup({
       onSortChange={(sort) => onQueryChange({ ...query, sort })}
       empty={empty}
       onOpen={onOpen}
+      onHistory={onHistory}
       controls={controls}
       label={label}
     />
@@ -161,6 +164,7 @@ function CandidateGroup({
       now={now}
       empty={empty}
       onOpen={onOpen}
+      onHistory={onHistory}
       controls={controls}
       label={label}
     />
@@ -197,6 +201,7 @@ export function StageDetails({
   canOpenApplicants,
   pipeline,
   onDefineScorecard,
+  onHistory,
   onOpen,
   controls,
 }: Readonly<{
@@ -217,6 +222,7 @@ export function StageDetails({
   /** The job's saved pipeline, for a round's benchmark; null while it loads or when it can't be read. */
   pipeline: JobPipelineInfo | null;
   onDefineScorecard: (stage: BoardColumn) => void;
+  onHistory: (card: BoardCard) => void;
   onOpen: (card: BoardCard) => void;
   controls: MoveControls;
 }>) {
@@ -377,6 +383,7 @@ export function StageDetails({
         onQueryChange={onQueryChange}
         empty={empty}
         onOpen={onOpen}
+        onHistory={onHistory}
         controls={controls}
         label={`Candidates in ${stage.name}`}
       />
@@ -402,6 +409,7 @@ export function StageDetails({
               onQueryChange={onQueryChange}
               empty={null}
               onOpen={onOpen}
+              onHistory={onHistory}
               controls={controls}
               label={`Rejected and withdrawn at ${stage.name}`}
             />

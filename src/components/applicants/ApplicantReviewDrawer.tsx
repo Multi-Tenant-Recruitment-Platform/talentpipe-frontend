@@ -28,7 +28,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { ApplicantCvPreview } from './ApplicantCvPreview';
 import { ApplicantCvSummary } from './ApplicantCvSummary';
 import { ApplicantEvaluation } from './ApplicantEvaluation';
-import { ApplicantHistory } from './ApplicantHistory';
+import { StageHistoryPanel } from './StageHistoryPanel';
 import { ReviewStatusTag } from './ApplicantsTable';
 import { SendToInterviewDialog } from './SendToInterviewDialog';
 
@@ -379,7 +379,7 @@ function ReviewBody({ review }: Readonly<{ review: ApplicantReview }>) {
           {
             key: 'history',
             label: `History (${review.history.length})`,
-            children: <ApplicantHistory history={review.history} />,
+            children: <StageHistoryPanel applicationId={application.id} initialHistory={review.history} />,
           },
         ]}
       />
