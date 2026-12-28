@@ -47,8 +47,8 @@ signals and candidate scoring are the mechanism meant to separate TalentPipe
 from a conventional ATS or a spreadsheet.
 
 **AI scoring is shipped; analytics is a committed direction, not a capability.**
-Applicants are scored against each vacancy, but nothing implements funnel or
-recruitment-health analytics yet. Future work may build toward this claim and
+Applicants are scored against each vacancy, and the overview counts where they
+are now, but nothing implements conversion or recruitment-health analytics yet. Future work may build toward this claim and
 may state it as intent, but must not present it as something the product
 demonstrably does until the capability exists.
 
@@ -78,14 +78,17 @@ Interview → Offer → Hired**; a **job pipeline** is one open role's candidate
 in-memory access tokens plus `localStorage` refresh-token session restore,
 email verification, password reset, team listing and invitations (invite,
 resend, revoke), the company profile record, AI scoring of applicants against
-their vacancy, and the live pipeline board, where people with `pipeline.manage`
-move candidates between stages.
+their vacancy, the live pipeline board, where people with `pipeline.manage`
+move candidates between stages, and the overview (`GET /overview`): open jobs,
+applicants per stage, top candidates, people in interviews and recent activity,
+narrowed to the jobs each member may see.
 
-**No endpoint yet, so not shown:** hiring funnel, recruitment health, pipeline
-insights, upcoming interviews, activity feed, notifications, global search and
-seat limits.
+**No endpoint yet, so not shown:** interview dates (the overview lists who is in
+an interview round, not when they meet), recruitment health, pipeline insights,
+notifications, global search and seat limits.
 
-**Not yet built:** funnel and recruitment-health analytics; `PATCH /tenant`
+**Not yet built:** conversion and recruitment-health analytics (offers and hire
+dates are not recorded); `PATCH /tenant`
 for editing settings; any public, candidate-facing company page.
 
 **Technical constraints:**
@@ -117,7 +120,8 @@ for editing settings; any public, candidate-facing company page.
 ## Evidence on Hand
 
 **Pre-launch: real product intent, no customers yet.** Nothing in the repository
-is real usage data — every number on the dashboard is fixture content.
+is real usage data. The dashboard shows each workspace's own figures from the
+API and no sample ones.
 
 Therefore no surface may display customer names, logos, testimonials, case
 studies, press mentions, user counts, hiring metrics, or pricing as though they
