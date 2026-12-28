@@ -155,7 +155,7 @@ describe('the applicant panel', () => {
 
     expect(await within(panel).findByRole('heading', { name: 'Ashan Gunasekara' })).toBeInTheDocument();
     expect(within(panel).getByText('a-1@mail.test')).toBeInTheDocument();
-    expect(within(panel).getByLabelText('AI score 54 out of 100')).toBeInTheDocument();
+    expect(within(panel).getByLabelText('Semantic Match 54 out of 100')).toBeInTheDocument();
     expect(within(panel).getByText('Advanced by recruiter')).toBeInTheDocument();
     // The steps, with Screening as the current one.
     expect(within(panel).getByText('Technical interview')).toBeInTheDocument();
@@ -164,6 +164,22 @@ describe('the applicant panel', () => {
     expect(within(panel).getByText('Scored 54, a low match: below 70. A recruiter has advanced them.')).toBeInTheDocument();
     expect(within(panel).getByText(/Model gemini-embedding-001/)).toBeInTheDocument();
     expect(within(panel).queryByText('Demo score — not an AI assessment')).not.toBeInTheDocument();
+  });
+
+  it('shows a single Semantic Match score and never claims rubric-only scoring', async () => {
+    renderAt('/dashboard/applicants/v-1/a-1');
+    const panel = await screen.findByRole('dialog', {}, { timeout: 5000 });
+    expect(await within(panel).findByLabelText('Semantic Match 54 out of 100')).toBeInTheDocument();
+    expect(within(panel).getByText('Semantic Match')).toBeInTheDocument();
+    expect(within(panel).queryByText(/Rubric only/)).not.toBeInTheDocument();
+  });
+
+  it('shows pending copy instead of rubric-only when the application has not been scored', async () => {
+    applicants.review.mockResolvedValue(review('a-1', 'Ashan Gunasekara', { score: null }));
+    renderAt('/dashboard/applicants/v-1/a-1');
+    const panel = await screen.findByRole('dialog', {}, { timeout: 5000 });
+    expect(await within(panel).findByText('No score')).toBeInTheDocument();
+    expect(within(panel).queryByText(/Rubric only/)).not.toBeInTheDocument();
   });
 
   it('lists the history, newest first, with who did what', async () => {
