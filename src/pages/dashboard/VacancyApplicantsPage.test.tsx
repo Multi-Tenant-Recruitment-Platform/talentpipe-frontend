@@ -273,6 +273,57 @@ describe('the applicant panel', () => {
   });
 });
 
+describe('someone hired', () => {
+  function hiredReview(blindMode: boolean): ApplicantReview {
+    const base = review('a-1', 'Ashan Gunasekara');
+    return {
+      ...base,
+      application: {
+        ...base.application,
+        status: 'HIRED',
+        reviewStatus: 'HIRED',
+        hiredAt: '2026-12-20T09:00:00Z',
+        vacancy: { ...base.application.vacancy, blindMode },
+      },
+      stages: [...base.stages, { id: 's-3', name: 'Onboard', type: 'ONBOARD', position: 3 }],
+      currentStageId: 's-3',
+      history: [
+        ...base.history,
+        { type: 'HIRED', at: '2026-12-10T09:00:00Z', fromStage: 'Technical interview', toStage: 'Onboard', fromReviewStatus: 'ADVANCED_BY_RECRUITER', toReviewStatus: 'HIRED', actorName: 'Kasun Perera', reason: null, score: null },
+        { type: 'STAGE_CHANGED', at: '2026-12-11T09:00:00Z', fromStage: 'Onboard', toStage: 'Technical interview', fromReviewStatus: 'HIRED', toReviewStatus: 'ADVANCED_BY_RECRUITER', actorName: 'Kasun Perera', reason: null, score: null },
+        { type: 'HIRED', at: '2026-12-20T09:00:00Z', fromStage: 'Technical interview', toStage: 'Onboard', fromReviewStatus: 'ADVANCED_BY_RECRUITER', toReviewStatus: 'HIRED', actorName: 'Nadia Fernando', reason: null, score: null },
+      ],
+    };
+  }
+
+  it('shows the hire date, who hired them, and no way to reject them', async () => {
+    applicants.review.mockResolvedValue(hiredReview(false));
+    renderAt('/dashboard/applicants/v-1/a-1');
+    const panel = await screen.findByRole('dialog', {}, { timeout: 5000 });
+    await within(panel).findByRole('heading', { name: 'Ashan Gunasekara' });
+
+    expect(within(panel).getByText('Hired on')).toBeInTheDocument();
+    expect(within(panel).getByText('Dec 20, 2026')).toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: /Send to interview/ })).not.toBeInTheDocument();
+
+    fireEvent.click(within(panel).getByRole('tab', { name: 'History (6)' }));
+    const history = await within(panel).findByRole('tabpanel', { name: 'History (6)' });
+    const lines = Array.from(history.querySelectorAll('[data-origin]')).map((line) => line.textContent);
+    expect(lines[0]).toMatch(/^Hired · Manual · Nadia FernandoOn Dec 20, 2026/);
+    expect(lines[1]).toMatch(/^Hire undone · Manual · Kasun PereraNow in Technical interview/);
+  });
+
+  it('shows who they are and how to reach them, even on a blind-mode job', async () => {
+    applicants.review.mockResolvedValue(hiredReview(true));
+    renderAt('/dashboard/applicants/v-1/a-1');
+    const panel = await screen.findByRole('dialog', {}, { timeout: 5000 });
+
+    expect(await within(panel).findByRole('link', { name: 'a-1@mail.test' })).toBeInTheDocument();
+    expect(within(panel).queryByText(/Blind mode is on/)).not.toBeInTheDocument();
+  });
+});
+
 describe('sending to interview', () => {
   function manualReview(over: Partial<ApplicantReview['application']> = {}) {
     const base = review('a-1', 'Ashan Gunasekara');

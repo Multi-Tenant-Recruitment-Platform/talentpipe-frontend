@@ -105,7 +105,7 @@ describe('ApplicantsSection', () => {
     expect(api.list).toHaveBeenCalledWith('v-1', expect.objectContaining({ band: 'all', sort: 'default', page: 0 }), expect.anything());
   });
 
-  it('shows the four figures and the thresholds the bands follow', async () => {
+  it('shows the figures and the thresholds the bands follow', async () => {
     api.list.mockResolvedValue(page(ranked));
     renderSection();
 
