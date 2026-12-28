@@ -69,6 +69,7 @@ export function RouterHarness({
         <Route path="/login" element={<p>login page</p>} />
         <Route path="/" element={<p>jobs page</p>} />
         <Route path="/dashboard/*" element={children} />
+        <Route path="/platform/*" element={children} />
       </Routes>
     </MemoryRouter>
   );

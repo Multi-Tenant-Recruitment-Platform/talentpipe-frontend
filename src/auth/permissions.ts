@@ -53,6 +53,7 @@ export const PERMISSIONS = [
   'scorecards.edit', // PUT /jobs/{id}/stages/{stageId}/scorecard — an interview round's scorecard
   'applications.viewOwn',
   'profile.manageOwn', // a candidate's own My profile page
+  'platform.companies', // the platform owner's company list and suspend/reactivate controls
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -157,6 +158,13 @@ export type PermissionSubject =
 
 const EMPTY: ReadonlySet<Permission> = new Set<Permission>();
 
+/**
+ * Platform operators are not company members: their account has no tenant, and
+ * the server's SUPER_ADMIN role allows only the platform-company endpoints.
+ */
+export const PLATFORM_ADMIN_ROLE = 'SUPER_ADMIN';
+const PLATFORM_ADMIN_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>(['platform.companies']);
+
 /** Narrows the backend's free-form role string to a role we know about. */
 export function isRole(value: string | null | undefined): value is Role {
   return typeof value === 'string' && (ROLES as readonly string[]).includes(value);
@@ -199,9 +207,12 @@ export function permissionsFor(subject: PermissionSubject): ReadonlySet<Permissi
     return EMPTY;
   }
   if (typeof subject === 'string') {
-    return roleMatrix(subject);
+    return subject === PLATFORM_ADMIN_ROLE ? PLATFORM_ADMIN_PERMISSIONS : roleMatrix(subject);
   }
   const { role, permissions, tenantId } = subject;
+  if (role === PLATFORM_ADMIN_ROLE) {
+    return PLATFORM_ADMIN_PERMISSIONS;
+  }
   // Only company members carry company permissions; a candidate's empty list
   // means "no company role", not "a company role with nothing in it".
   if (Array.isArray(permissions) && tenantId) {
@@ -216,6 +227,9 @@ export function can(subject: PermissionSubject, permission: Permission): boolean
 
 /** Where a subject belongs when it lands somewhere it may not be. */
 export function homeRouteFor(subject: PermissionSubject): string {
+  if (can(subject, 'platform.companies')) {
+    return '/platform';
+  }
   return can(subject, 'dashboard.view') ? '/dashboard' : '/';
 }
 
