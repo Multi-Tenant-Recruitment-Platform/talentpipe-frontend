@@ -141,6 +141,8 @@ export function NotificationBell({ tone = 'light' }: Readonly<{ tone?: 'light' |
       onOpenChange={setOpen}
       trigger={['click']}
       placement="bottomRight"
+      // The account menu sits to its right, so on a phone the panel slides along to stay on the screen.
+      align={{ overflow: { shiftX: true, adjustY: true } }}
       // Read again each time it opens.
       destroyOnHidden
       popupRender={() => <NotificationsPanel triggerRef={triggerRef} onClose={close} />}
