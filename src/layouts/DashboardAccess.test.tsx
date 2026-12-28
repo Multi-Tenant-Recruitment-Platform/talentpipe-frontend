@@ -46,6 +46,7 @@ const ROUTE_GUARDS: Record<string, Permission> = {
   'jobs/:id/edit': 'jobs.manage',
   applicants: 'jobs.view',
   'applicants/:jobId': 'jobs.view',
+  interviews: 'interviews.conduct',
   'pipeline-templates': 'templates.view',
   'pipeline-templates/new': 'templates.manage',
   'pipeline-templates/:id': 'templates.view',
@@ -71,7 +72,7 @@ const OPENS: Record<DemoMemberName, string[]> = {
     'pipeline-templates/:id',
     'profile',
   ],
-  Interviewer: ['', 'jobs', 'jobs/:id', 'applicants', 'applicants/:jobId', 'profile'],
+  Interviewer: ['', 'jobs', 'jobs/:id', 'applicants', 'applicants/:jobId', 'interviews', 'profile'],
   'Hiring Coordinator': [
     '',
     'team',
@@ -138,6 +139,7 @@ const NAV: Record<DemoMemberName, string[]> = {
     'Overview',
     'Job Vacancies',
     'Applicants',
+    'My interviews',
     'Pipeline Templates',
     'Pipeline',
     'Team',
@@ -145,7 +147,7 @@ const NAV: Record<DemoMemberName, string[]> = {
     'Company Settings',
   ],
   Recruiter: ['Overview', 'Job Vacancies', 'Applicants', 'Pipeline Templates', 'Pipeline', 'Profile Management'],
-  Interviewer: ['Overview', 'Job Vacancies', 'Applicants', 'Profile Management'],
+  Interviewer: ['Overview', 'Job Vacancies', 'Applicants', 'My interviews', 'Profile Management'],
   'Hiring Coordinator': ['Overview', 'Job Vacancies', 'Applicants', 'Pipeline', 'Team', 'Profile Management'],
   'Junior Recruiter': ['Overview', 'Job Vacancies', 'Applicants', 'Pipeline Templates', 'Profile Management'],
 };
