@@ -74,6 +74,12 @@ describe('interviewIcs', () => {
     expect(ics).toContain('END:VEVENT\r\nEND:VCALENDAR\r\n');
   });
 
+  it('names the candidate, as given, in an interviewer’s calendar', () => {
+    const ics = interviewIcs({ ...interview(), panel: undefined, candidateName: 'Applicant #3' });
+    expect(ics).toContain('SUMMARY:Interview: Applicant #3 - Backend Engineer - Technical interview');
+    expect(ics).toContain('DESCRIPTION:Technical interview with Applicant #3. Online.');
+  });
+
   it('describes in-person places without a meeting URL', () => {
     const ics = interviewIcs(
       interview({ locationType: 'IN_PERSON', location: 'Colombo office, floor 3' }),

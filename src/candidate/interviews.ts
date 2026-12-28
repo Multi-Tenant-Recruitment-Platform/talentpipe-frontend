@@ -99,9 +99,18 @@ function icsFold(line: string): string {
   return parts.join('\r\n ');
 }
 
+/** What the calendar file needs. A candidate's interview names its panel, an interviewer's its candidate. */
+export type CalendarInterview = Pick<
+  CandidateInterview,
+  'id' | 'jobTitle' | 'roundName' | 'startAt' | 'endAt' | 'locationType' | 'location'
+> & { panel?: CandidateInterview['panel']; candidateName?: string };
+
 /** A standards-compliant iCalendar file for an interview; opens in Google and Outlook calendars. */
-export function interviewIcs(interview: CandidateInterview, now: Date = new Date()): string {
-  const title = `Interview: ${interview.jobTitle ?? 'Job'} - ${interview.roundName}`;
+export function interviewIcs(interview: CalendarInterview, now: Date = new Date()): string {
+  const job = `${interview.jobTitle ?? 'Job'} - ${interview.roundName}`;
+  const title = `Interview: ${interview.candidateName ? `${interview.candidateName} - ${job}` : job}`;
+  const withWhom =
+    interview.candidateName ?? (interview.panel?.map((member) => member.name).join(', ') || 'the interview panel');
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -114,7 +123,7 @@ export function interviewIcs(interview: CandidateInterview, now: Date = new Date
     `DTEND:${icsUtc(interview.endAt)}`,
     `SUMMARY:${icsEscape(title)}`,
     `LOCATION:${icsEscape(interview.location)}`,
-    `DESCRIPTION:${icsEscape(`${interview.roundName} with ${interview.panel.map((member) => member.name).join(', ') || 'the interview panel'}. ${locationKindLabel(interview.locationType)}.`)}`,
+    `DESCRIPTION:${icsEscape(`${interview.roundName} with ${withWhom}. ${locationKindLabel(interview.locationType)}.`)}`,
     'STATUS:CONFIRMED',
   ];
   if (interview.locationType === 'ONLINE' && /^https?:\/\//i.test(interview.location)) {
@@ -125,7 +134,7 @@ export function interviewIcs(interview: CandidateInterview, now: Date = new Date
 }
 
 /** Downloads the interview as an .ics file the browser hands to the calendar app. */
-export function downloadInterviewIcs(interview: CandidateInterview): void {
+export function downloadInterviewIcs(interview: CalendarInterview): void {
   const blob = new Blob([interviewIcs(interview)], { type: 'text/calendar;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
