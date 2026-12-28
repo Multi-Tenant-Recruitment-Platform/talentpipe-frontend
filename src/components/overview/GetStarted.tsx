@@ -41,7 +41,7 @@ export function GetStarted({ hasTeam, onInvite }: Readonly<{ hasTeam: boolean; o
       title: 'Create a hiring pipeline',
       text: 'The stages every applicant goes through. Each job is built from one.',
       done: hasTemplate,
-      action: <Link to="/dashboard/pipeline-templates/new">Create a pipeline</Link>,
+      action: <Link to="/dashboard/pipeline-templates/new" className="font-semibold">Create a pipeline</Link>,
     });
   }
   if (allow('jobs.manage')) {
@@ -49,7 +49,7 @@ export function GetStarted({ hasTeam, onInvite }: Readonly<{ hasTeam: boolean; o
       title: 'Post your first job',
       text: 'Once it is published, candidates can find it and apply.',
       done: false,
-      action: <Link to="/dashboard/jobs/new">Post your first job</Link>,
+      action: <Link to="/dashboard/jobs/new" className="font-semibold">Post your first job</Link>,
     });
   }
   if (allow('team.invite')) {
