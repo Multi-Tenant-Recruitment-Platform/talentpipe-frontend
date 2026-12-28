@@ -372,7 +372,7 @@ export function TemplateForm({
       <>
         <Row gutter={[space[2.5], space[2.5]]}>
           <Col xs={24} sm={12}>
-            {label('Auto-advance threshold', 'autoThreshold')}
+            {label('Strong-match threshold', 'autoThreshold')}
             <InputNumber
               {...templateFieldAria('autoThreshold', visibleErrors.autoThreshold, true)}
               value={values.autoThreshold}
@@ -383,10 +383,10 @@ export function TemplateForm({
               onChange={(next) => change({ ...values, autoThreshold: typeof next === 'number' ? next : null })}
               onBlur={() => touch('autoThreshold')}
             />
-            {below('autoThreshold', 'Scores at or above this move on automatically.')}
+            {below('autoThreshold', 'AI scores at or above this show as a strong match.')}
           </Col>
           <Col xs={24} sm={12}>
-            {label('Manual-review threshold', 'manualThreshold')}
+            {label('Possible-match threshold', 'manualThreshold')}
             <InputNumber
               {...templateFieldAria('manualThreshold', visibleErrors.manualThreshold, true)}
               value={values.manualThreshold}
@@ -399,7 +399,7 @@ export function TemplateForm({
             />
             {below(
               'manualThreshold',
-              'Scores from here up to the auto threshold wait for a person to decide. Lower scores are rejected.',
+              'From here up to the strong-match threshold is a possible match. A recruiter decides every application.',
             )}
           </Col>
         </Row>
@@ -409,7 +409,7 @@ export function TemplateForm({
           ) : (
             <p className="m-0 flex items-center gap-2 text-small text-slate-600">
               <WarningOutlined aria-hidden className="text-[14px]" />
-              Fix the thresholds above to preview how applicants are sorted.
+              Fix the thresholds above to preview what scores mean.
             </p>
           )}
         </div>

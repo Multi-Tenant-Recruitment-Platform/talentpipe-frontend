@@ -155,8 +155,8 @@ describe('creating a template', () => {
     expect(stages).toHaveTextContent(/screening/i);
     expect(stages).toHaveTextContent(/onboard.*fixed · always last/i);
     expect(screen.getByLabelText(/round name/i)).toHaveValue('Interview round 1');
-    expect(screen.getByLabelText(/auto-advance threshold/i)).toHaveValue('80');
-    expect(screen.getByLabelText(/manual-review threshold/i)).toHaveValue('70');
+    expect(screen.getByLabelText(/strong-match threshold/i)).toHaveValue('80');
+    expect(screen.getByLabelText(/possible-match threshold/i)).toHaveValue('70');
     expect(screen.getByRole('switch', { name: /allow ideal-person matching/i })).not.toBeChecked();
   });
 
@@ -210,9 +210,9 @@ describe('creating a template', () => {
   it('flags a manual threshold that is not below the auto threshold straight away', () => {
     render(<TemplateRoutes path="/dashboard/pipeline-templates/new" />);
 
-    fill(/manual-review threshold/i, '80');
+    fill(/possible-match threshold/i, '80');
     expect(
-      screen.getByText('Manual-review threshold must be lower than the auto-advance threshold.'),
+      screen.getByText('Possible-match threshold must be lower than the strong-match threshold.'),
     ).toBeInTheDocument();
   });
 
@@ -279,9 +279,9 @@ describe('creating a template', () => {
     await user.click(saveButton());
 
     expect(
-      await screen.findByText('Manual-review threshold must be lower than the auto-advance threshold.'),
+      await screen.findByText('Possible-match threshold must be lower than the strong-match threshold.'),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText(/manual-review threshold/i)).toHaveFocus();
+    expect(screen.getByLabelText(/possible-match threshold/i)).toHaveFocus();
   });
 
   it('places bean-validation errors (400) on the fields they name', async () => {
@@ -400,7 +400,7 @@ describe('the stage builder', () => {
     await user.click(screen.getByRole('button', { name: /remove screening/i }));
 
     expect(screen.getByRole('button', { name: /add screening stage/i })).toHaveFocus();
-    expect(screen.queryByLabelText(/auto-advance threshold/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/strong-match threshold/i)).not.toBeInTheDocument();
     expect(screen.getByText(/thresholds apply only when the pipeline includes screening/i)).toBeInTheDocument();
   });
 });
@@ -615,7 +615,7 @@ describe('a saved template', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Engineering hiring' })).toBeInTheDocument();
     expect(screen.getByText('Technical interview')).toBeInTheDocument();
     expect(screen.getByText('70 / 100')).toBeInTheDocument();
-    expect(screen.getAllByText(/scores 80 and above advance automatically/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/scores 80 and above are a strong match/i).length).toBeGreaterThan(0);
     expect(screen.getByText('Not available')).toBeInTheDocument();
   });
 

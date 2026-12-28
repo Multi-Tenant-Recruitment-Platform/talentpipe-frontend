@@ -2,7 +2,7 @@ import type { useSendToInterview } from '../../dashboard/useSendToInterview';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 /**
- * The confirmation before a manual-review applicant is sent to interview, in
+ * The confirmation before an applicant is sent to interview, in
  * the same words wherever the decision is made.
  */
 export function SendToInterviewDialog({
@@ -19,7 +19,7 @@ export function SendToInterviewDialog({
       title="Send to the interview stage?"
       description={
         <>
-          <strong>{flow.target?.name}</strong> moves out of manual review and on to interview. The candidate will see
+          <strong>{flow.target?.name}</strong> moves on to interview. The candidate will see
           their application as shortlisted.
         </>
       }

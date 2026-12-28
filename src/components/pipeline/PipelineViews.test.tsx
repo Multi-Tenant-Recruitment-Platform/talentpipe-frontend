@@ -64,11 +64,10 @@ function makeBoard(over: Partial<PipelineBoardData> = {}): PipelineBoardData {
       card('b', 'Sara Silva', 'screen', {
         reviewStatus: 'MANUAL_REVIEW',
         score: 74,
-        semanticMatch: 81,
         stageEnteredAt: daysAgo(2),
       }),
-      card('c', 'Kamal Fernando', 'screen', { score: 92, semanticMatch: null, stageEnteredAt: daysAgo(20) }),
-      card('d', 'Amal Jayasuriya', 'screen', { score: 60, semanticMatch: 55, stageEnteredAt: null }),
+      card('c', 'Kamal Fernando', 'screen', { score: 92, stageEnteredAt: daysAgo(20) }),
+      card('d', 'Amal Jayasuriya', 'screen', { score: 60, stageEnteredAt: null }),
     ],
     inactiveCount: 0,
     ...over,
@@ -220,7 +219,7 @@ describe('stage overview', () => {
       'Technical Interview',
       'Panel Interview',
     ]);
-    expect(within(screen.getByTestId('stage-card-screen')).getByTestId('stage-rule')).toHaveTextContent('Auto-advance ≥ 80Manual review ≥ 70');
+    expect(within(screen.getByTestId('stage-card-screen')).getByTestId('stage-rule')).toHaveTextContent('Strong match ≥ 80Possible match ≥ 70');
     expect(within(screen.getByTestId('stage-card-tech')).getByText('Benchmark 60 / 100')).toBeVisible();
     expect(within(screen.getByTestId('stage-card-panel')).getByText('Benchmark 70 / 100')).toBeVisible();
     expect(within(screen.getByTestId('stage-card-applied')).queryByTestId('stage-rule')).not.toBeInTheDocument();
@@ -233,7 +232,7 @@ describe('stage overview', () => {
     ).toBeVisible();
     expect(
       screen.getByRole('link', {
-        name: 'AI Screening, Screening, step 2 of 4, 3 candidates, 1 need review, auto-advance at 80, manual review at 70',
+        name: 'AI Screening, Screening, step 2 of 4, 3 candidates, 1 need review, strong match from 80, possible match from 70',
       }),
     ).toBeVisible();
   });
@@ -245,7 +244,7 @@ describe('stage overview', () => {
     expect(screen.getByRole('heading', { name: 'Hiring pipeline' })).toBeVisible();
     expect(screen.queryByRole('link', { name: /View template/ })).not.toBeInTheDocument();
     // The board's own thresholds still show; the benchmarks only the job knows don't.
-    expect(within(screen.getByTestId('stage-card-screen')).getByTestId('stage-rule')).toHaveTextContent('Auto-advance ≥ 80Manual review ≥ 70');
+    expect(within(screen.getByTestId('stage-card-screen')).getByTestId('stage-rule')).toHaveTextContent('Strong match ≥ 80Possible match ≥ 70');
     expect(screen.queryByText(/Benchmark/)).not.toBeInTheDocument();
     expect(screen.getByTestId('stage-card-tech')).toBeVisible();
   });
@@ -306,27 +305,22 @@ describe('switching views', () => {
 });
 
 describe('stage details', () => {
-  it('lists the stage with AI score, semantic match and days in stage, best score first', async () => {
+  it('lists the stage with AI score and days in stage, best score first', async () => {
     await renderAt('jobId=job-1&stage=screen');
 
     expect(rowNames()).toEqual(['Kamal Fernando', 'Sara Silva', 'Amal Jayasuriya']);
     const [kamal, sara, amal] = screen.getAllByTestId('stage-row');
-    expect(within(sara).getByText('81%')).toBeVisible();
     expect(within(sara).getByText('2 days')).toBeVisible();
     // Waiting long is flagged; what the server hasn't sent says so.
     expect(within(kamal).getByText('20 days')).toBeVisible();
     expect(within(kamal).getByText(', waiting a long time')).toBeInTheDocument();
-    expect(within(kamal).getByText('Not available')).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Match' })).not.toBeInTheDocument();
     expect(within(amal).getByText('Not available')).toBeInTheDocument();
   });
 
   it('sorts as the address says, with unknown values last', async () => {
     await renderAt('jobId=job-1&stage=screen&sort=days');
     expect(rowNames()).toEqual(['Kamal Fernando', 'Sara Silva', 'Amal Jayasuriya']);
-
-    cleanup();
-    await renderAt('jobId=job-1&stage=screen&sort=match');
-    expect(rowNames()).toEqual(['Sara Silva', 'Amal Jayasuriya', 'Kamal Fernando']);
   });
 
   it('searches by name, keeping the search in the address', async () => {
@@ -382,7 +376,7 @@ describe('stage details', () => {
     await renderAt('jobId=job-1&stage=screen');
 
     expect(screen.getByTestId('stage-guide')).toHaveTextContent(
-      'A score of 80 or more moves on to interview automatically. 70–79 waits here for a decision in Applicants. Below 70 is rejected here.',
+      'A score of 80 or more is a strong match, 70–79 a possible one. The score is advice: a recruiter sends each candidate on or rejects them.',
     );
     expect(await screen.findByRole('button', { name: "View Sara Silva's application" }, { timeout: 3000 })).toBeVisible();
   });

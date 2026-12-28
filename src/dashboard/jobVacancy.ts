@@ -227,8 +227,8 @@ export const FIELD_LABELS: Record<JobVacancyField, string> = {
   screeningQuestions: 'Screening questions',
   pipelineTemplateId: 'Pipeline template',
   pipelineTemplateName: 'Pipeline template',
-  autoThreshold: 'Auto-advance threshold',
-  manualThreshold: 'Manual-review threshold',
+  autoThreshold: 'Strong-match threshold',
+  manualThreshold: 'Possible-match threshold',
   blindModeEnabled: 'Blind screening',
   interviewPanels: 'Interview panels',
   idealMatchingAvailable: 'Ideal candidate matching',
@@ -394,7 +394,7 @@ export const VACANCY_SECTIONS: VacancySection[] = [
     id: 'pipeline',
     index: '05',
     title: 'Pipeline & screening',
-    summary: 'The stages applicants move through, and how AI screening sorts them.',
+    summary: 'The stages applicants move through, and what their match scores mean.',
     fields: ['pipelineTemplateId', 'autoThreshold', 'manualThreshold', 'blindModeEnabled', 'interviewPanels'],
     // Empty on purpose. The template is required to create a vacancy, which
     // validatePipelineChoice enforces in the two modes that create one; listing
@@ -406,7 +406,7 @@ export const VACANCY_SECTIONS: VacancySection[] = [
     id: 'matching',
     index: '06',
     title: 'Ideal candidate matching',
-    summary: 'Who the best applicant is, and how much each skill, tool and experience counts in AI screening.',
+    summary: 'Who the best applicant is, and how much each skill counts when people review.',
     fields: ['idealMatching'],
     required: [],
   },
@@ -533,13 +533,13 @@ export function validateVacancy(values: JobVacancyFormValues): JobVacancyFieldEr
   return errors;
 }
 
-/** The sentences the backend answers with, so the form and the server say the same thing. */
+/** What the form says when the pipeline settings break one of the server's rules. */
 export const PIPELINE_MESSAGES = {
   templateRequired: 'Pipeline template is required.',
-  autoRequired: 'Enter the auto-advance threshold.',
-  manualRequired: 'Enter the manual-review threshold.',
+  autoRequired: 'Enter the strong-match threshold.',
+  manualRequired: 'Enter the possible-match threshold.',
   thresholdRange: 'Set the threshold between 0 and 100.',
-  thresholdOrder: 'The manual threshold must be lower than the auto threshold.',
+  thresholdOrder: 'The possible-match threshold must be lower than the strong-match threshold.',
 } as const;
 
 /**

@@ -28,11 +28,14 @@ export const SESSION_EXPIRED_EVENT = 'talentpipe:session-expired';
  */
 export const ACCESS_DENIED_EVENT = 'talentpipe:access-denied';
 
+const REFRESH_PATH = '/auth/refresh';
+
 export const api = axios.create({ baseURL: BASE_URL, withCredentials: true });
 
 api.interceptors.request.use((config) => {
   const accessToken = tokenStore.getAccessToken();
-  if (accessToken) {
+  // A refresh is made because the access token is no longer good, so it goes without.
+  if (accessToken && config.url !== REFRESH_PATH) {
     config.headers.Authorization = `Bearer ${accessToken}`;
   }
   return config;
@@ -44,47 +47,71 @@ interface RetriableConfig extends InternalAxiosRequestConfig {
 }
 
 /**
+ * What became of a refresh. `rejected` means the server said the session is
+ * over; `unavailable` means nobody could say — offline, a restart, a rate
+ * limit — so the session is kept for another try.
+ */
+export type RefreshOutcome =
+  | { status: 'ok'; auth: AuthResponse }
+  | { status: 'rejected' }
+  | { status: 'unavailable' };
+
+/**
  * Single-flight guard: concurrent refreshes (a burst of 401s, or React
  * StrictMode invoking the startup restore effect twice) share ONE request.
  * That matters because refresh tokens rotate: a second parallel request with
  * the same cookie would be rejected and would sign the user back out.
  */
-let refreshInFlight: Promise<AuthResponse | null> | null = null;
+let refreshInFlight: Promise<RefreshOutcome> | null = null;
 
-/** Rotates the HttpOnly refresh cookie once and returns the new session, or null. */
-export function refreshSession(): Promise<AuthResponse | null> {
-  if (!refreshInFlight) {
-    refreshInFlight = api
-      .post<AuthResponse>('/auth/refresh')
-      .then(({ data }) => {
-        tokenStore.setAccessToken(data.accessToken);
-        return data;
-      })
-      .catch(() => {
-        tokenStore.clear();
-        return null;
-      })
-      .finally(() => {
-        refreshInFlight = null;
-      });
-  }
+/** Rotates the HttpOnly refresh cookie once, however many callers ask. */
+export function refreshSession(): Promise<RefreshOutcome> {
+  refreshInFlight ??= oneTabAtATime(requestRefresh).finally(() => {
+    refreshInFlight = null;
+  });
   return refreshInFlight;
+}
+
+/**
+ * Every tab shares the same rotating cookie, so two tabs refreshing together
+ * would have one rejected. The lock makes the second tab wait for the first
+ * rotation to land in the shared cookie jar.
+ */
+function oneTabAtATime(work: () => Promise<RefreshOutcome>): Promise<RefreshOutcome> {
+  return 'locks' in navigator ? navigator.locks.request('talentpipe.refresh', work) : work();
+}
+
+async function requestRefresh(): Promise<RefreshOutcome> {
+  try {
+    const { data } = await api.post<AuthResponse>(REFRESH_PATH);
+    tokenStore.setAccessToken(data.accessToken);
+    return { status: 'ok', auth: data };
+  } catch (err: unknown) {
+    const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+    if (status === 400 || status === 401 || status === 403) {
+      tokenStore.clear();
+      return { status: 'rejected' };
+    }
+    return { status: 'unavailable' };
+  }
 }
 
 api.interceptors.response.use(undefined, async (error: AxiosError) => {
   const original = error.config as RetriableConfig | undefined;
 
   const isAuthAttempt =
-    original?.url?.includes('/auth/login') || original?.url?.includes('/auth/refresh');
+    original?.url?.includes('/auth/login') || original?.url === REFRESH_PATH;
 
   if (error.response?.status === 401 && original && !original._retried && !isAuthAttempt) {
     original._retried = true;
     const refreshed = await refreshSession();
-    if (refreshed) {
-      original.headers.Authorization = `Bearer ${refreshed.accessToken}`;
+    if (refreshed.status === 'ok') {
+      original.headers.Authorization = `Bearer ${refreshed.auth.accessToken}`;
       return api(original);
     }
-    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    if (refreshed.status === 'rejected') {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    }
   }
 
   if (

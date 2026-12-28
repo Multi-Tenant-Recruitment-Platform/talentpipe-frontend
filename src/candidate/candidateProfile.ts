@@ -85,7 +85,7 @@ export const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 
 export function validatePhotoFile(file: File): string | null {
   if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) {
-    return 'Choose a PNG, JPG, SVG or WebP image.';
+    return 'Choose a PNG, JPG or WebP image.';
   }
   if (file.size > MAX_PHOTO_BYTES) {
     return `That image is ${formatBytes(file.size)}. Choose one under ${formatBytes(MAX_PHOTO_BYTES)}.`;

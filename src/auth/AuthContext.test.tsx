@@ -83,8 +83,12 @@ describe('the session', () => {
     const [first, second] = await Promise.all([refreshSession(), refreshSession()]);
 
     expect(calls).toBe(1);
-    expect(first?.accessToken).toBe('a-1');
-    expect(second?.accessToken).toBe('a-1');
+    expect(first.status).toBe('ok');
+    expect(second.status).toBe('ok');
+    if (first.status === 'ok' && second.status === 'ok') {
+      expect(first.auth.accessToken).toBe('a-1');
+      expect(second.auth.accessToken).toBe('a-1');
+    }
     expect(tokenStore.getAccessToken()).toBe('a-1');
   });
 
@@ -118,6 +122,47 @@ describe('the session', () => {
 
     await waitFor(() => expect(screen.getByTestId('permissions')).toHaveTextContent('team.view,roles.manage'));
     expect(meCalls).toBe(1);
+  });
+
+  it('keeps the saved session when the server cannot be asked, and drops it when refused', async () => {
+    let status = 502;
+    serve(() => ({ status, data: {} }));
+    tokenStore.setAccessToken('cached');
+    const first = render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('permissions')).toHaveTextContent('signed out'));
+    expect(tokenStore.getAccessToken()).toBe('cached');
+    first.unmount();
+
+    status = 401;
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+    await waitFor(() => expect(tokenStore.getAccessToken()).toBeNull());
+  });
+
+  it('spends the refresh token once, however many requests find the access token expired', async () => {
+    let refreshes = 0;
+    serve((config) => {
+      if (config.url === '/auth/refresh') {
+        refreshes += 1;
+        expect(config.headers.Authorization).toBeUndefined();
+        return { status: 200, data: { accessToken: 'new', tokenType: 'Bearer', user: signedIn([]) } };
+      }
+      return config.headers.Authorization === 'Bearer new' ? { status: 200, data: 'ok' } : { status: 401, data: {} };
+    });
+    tokenStore.setAccessToken('old');
+
+    const answers = await Promise.all([api.get('/jobs'), api.get('/team'), api.get('/roles')]);
+
+    expect(answers.map((answer) => answer.data as string)).toEqual(['ok', 'ok', 'ok']);
+    expect(refreshes).toBe(1);
+    expect(tokenStore.getAccessToken()).toBe('new');
   });
 
   it('does nothing for a refusal while signed out', async () => {

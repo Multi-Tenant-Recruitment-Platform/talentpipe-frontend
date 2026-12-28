@@ -34,7 +34,7 @@ const TeamSummaryContext = createContext<TeamSummary | null>(null);
 
 /**
  * Single fetch of GET /team shared by every dashboard surface that needs it —
- * the sidebar's seat gauge, the overview's pending-invite KPI and the team
+ * the sidebar's seat gauge, the overview's pending-invite link and the team
  * page's tables. Before this, the sidebar and the team page each issued their
  * own request for the same list on every navigation.
  *

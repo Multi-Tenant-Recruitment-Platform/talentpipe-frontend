@@ -11,7 +11,7 @@ import { Button } from '../ui/Button';
 
 /**
  * The vacancy's ideal candidate at a glance: what each skill counts for,
- * which are must-haves, and the unweighted context screening also reads —
+ * which are must-haves, and the unweighted context beside them —
  * tools, minimum experience, education, degree types and certifications.
  * Company-side only — candidates never see it.
  *
@@ -46,7 +46,7 @@ export function IdealMatchingCard({ vacancy }: Readonly<{ vacancy: JobVacancyRes
   } else if (profile && !profile.enabled) {
     body = (
       <Typography.Text type="secondary" className="text-small">
-        Off. AI screening uses its general criteria for this vacancy.
+        Off. This vacancy has no weighted scorecard.
       </Typography.Text>
     );
   } else if (profile) {

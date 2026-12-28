@@ -110,7 +110,7 @@ describe('ApplicantsSection', () => {
     renderSection();
 
     expect(await screen.findByText('Total applicants')).toBeInTheDocument();
-    expect(screen.getByText(/Auto-advance from 80, manual review from 70/)).toBeInTheDocument();
+    expect(screen.getByText(/80 or more is a strong match, 70 or more a possible one/)).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Manual Review 1/ })).toBeInTheDocument();
   });
 
@@ -123,6 +123,19 @@ describe('ApplicantsSection', () => {
 
     await waitFor(() => expect(screen.getByTestId('search')).toHaveTextContent('?band=manual'));
     expect(api.list).toHaveBeenLastCalledWith('v-1', expect.objectContaining({ band: 'manual' }), expect.anything());
+  });
+
+  it('filters to the applicants nobody has decided on yet', async () => {
+    api.list.mockResolvedValue(page(ranked, { counts: { ...EMPTY_COUNTS, all: 5, pending: 2, manualReview: 1 } }));
+    renderSection();
+    await screen.findAllByTestId('applicant-row');
+
+    fireEvent.click(screen.getByRole('radio', { name: /Awaiting Review 2/ }));
+
+    await waitFor(() => expect(screen.getByTestId('search')).toHaveTextContent('?band=pending'));
+    expect(api.list).toHaveBeenLastCalledWith('v-1', expect.objectContaining({ band: 'pending' }), expect.anything());
+    // The figure above the list counts everyone still waiting, whichever way they got there.
+    expect(screen.getByText('Need review').parentElement?.parentElement).toHaveTextContent('3');
   });
 
   it('opens on the view the address names', async () => {
@@ -175,7 +188,7 @@ describe('ApplicantsSection', () => {
     );
     renderSection();
 
-    expect(await screen.findByText('Scoring…')).toBeInTheDocument();
+    expect(await screen.findByText('Match pending')).toBeInTheDocument();
     expect(screen.getByText('Not scored')).toBeInTheDocument();
   });
 

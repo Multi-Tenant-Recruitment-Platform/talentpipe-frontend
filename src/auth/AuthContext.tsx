@@ -81,22 +81,17 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   useEffect(() => {
     let cancelled = false;
     async function restore() {
-      try {
-        // refreshSession is single-flight, so StrictMode's second mount (or a
-        // cookie rotation racing another call) never spends the cookie twice.
-        const data = await refreshSession();
-        if (!cancelled) {
-          if (data) {
-            applyAuth(data);
-          } else {
-            clearAuth();
-          }
-        }
-      } finally {
-        if (!cancelled) {
-          setInitializing(false);
-        }
+      // refreshSession is single-flight, so StrictMode's second mount (or a
+      // cookie rotation racing another call) never spends the cookie twice.
+      const refreshed = await refreshSession();
+      if (cancelled) return;
+      if (refreshed.status === 'ok') {
+        applyAuth(refreshed.auth);
+      } else if (refreshed.status === 'rejected') {
+        clearAuth();
       }
+      // Unavailable: nothing was cleared, so a later refresh can restore the session.
+      setInitializing(false);
     }
     void restore();
     return () => {
