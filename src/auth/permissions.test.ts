@@ -82,6 +82,8 @@ const EXPECTED: Record<Permission, Record<Role, boolean>> = {
   },
   // The company's interview schedule: whoever organises interviews.
   'interviews.viewAll': { COMPANY_ADMIN: true, HR_MANAGER: true, INTERVIEWER: false, CANDIDATE: false },
+  'interviews.schedule': { COMPANY_ADMIN: true, HR_MANAGER: true, INTERVIEWER: false, CANDIDATE: false },
+  'interviews.conduct': { COMPANY_ADMIN: true, HR_MANAGER: false, INTERVIEWER: true, CANDIDATE: false },
   // What interviewers rate candidates on: whoever manages vacancies or schedules interviews.
   'scorecards.edit': { COMPANY_ADMIN: true, HR_MANAGER: true, INTERVIEWER: false, CANDIDATE: false },
   'applications.viewOwn': {
@@ -209,13 +211,13 @@ describe("the demo workspace's members, as /auth/me sends them", () => {
     [
       'Recruiter',
       DEMO_RECRUITER,
-      [...BASE, 'interviews.viewAll', 'jobs.manage', 'jobs.publish', 'jobs.viewAll', 'pipeline.manage', 'pipeline.view', 'scorecards.edit', 'templates.view'],
+      [...BASE, 'interviews.viewAll', 'interviews.schedule', 'jobs.manage', 'jobs.publish', 'jobs.viewAll', 'pipeline.manage', 'pipeline.view', 'scorecards.edit', 'templates.view'],
     ],
-    ['Interviewer', DEMO_INTERVIEWER, BASE],
+    ['Interviewer', DEMO_INTERVIEWER, [...BASE, 'interviews.conduct']],
     [
       'Hiring Coordinator',
       DEMO_COORDINATOR,
-      [...BASE, 'interviews.viewAll', 'pipeline.view', 'roles.view', 'scorecards.edit', 'team.invite', 'team.invite.manage', 'team.view'],
+      [...BASE, 'interviews.viewAll', 'interviews.schedule', 'pipeline.view', 'roles.view', 'scorecards.edit', 'team.invite', 'team.invite.manage', 'team.view'],
     ],
     ['Junior Recruiter', DEMO_JUNIOR_RECRUITER, [...BASE, 'jobs.manage', 'pipeline.manage', 'scorecards.edit', 'templates.view']],
   ])('%s gets exactly its screens', (_name, user, expected) => {

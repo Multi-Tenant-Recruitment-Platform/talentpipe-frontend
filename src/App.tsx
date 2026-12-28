@@ -25,6 +25,7 @@ const DashboardLayout = lazy(() => import('./layouts/DashboardLayout').then((m) 
 const AcceptInvitePage = lazy(() => import('./pages/AcceptInvitePage').then((m) => ({ default: m.AcceptInvitePage })));
 const ApplyPage = lazy(() => import('./pages/ApplyPage').then((m) => ({ default: m.ApplyPage })));
 const MyApplicationsPage = lazy(() => import('./pages/MyApplicationsPage').then((m) => ({ default: m.MyApplicationsPage })));
+const MyInterviewsPage = lazy(() => import('./pages/MyInterviewsPage').then((m) => ({ default: m.MyInterviewsPage })));
 const CandidateProfilePage = lazy(() => import('./pages/CandidateProfilePage').then((m) => ({ default: m.CandidateProfilePage })));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
@@ -62,6 +63,12 @@ const VacancyApplicantsPage = lazy(() =>
 );
 const ApplicantPanelRoute = lazy(() =>
   import('./pages/dashboard/VacancyApplicantsPage').then((m) => ({ default: m.ApplicantPanelRoute })),
+);
+const InterviewerInterviewsPage = lazy(() =>
+  import('./pages/dashboard/InterviewerInterviewsPage').then((m) => ({ default: m.InterviewerInterviewsPage })),
+);
+const InterviewFeedbackRoute = lazy(() =>
+  import('./pages/dashboard/InterviewerInterviewsPage').then((m) => ({ default: m.InterviewFeedbackRoute })),
 );
 const VacancyDetailPage = lazy(() => import('./pages/dashboard/VacancyDetailPage').then((m) => ({ default: m.VacancyDetailPage })));
 
@@ -115,6 +122,15 @@ export default function App() {
             element={
               <ProtectedRoute requires="applications.viewOwn">
                 <MyApplicationsPage />
+              </ProtectedRoute>
+            }
+          />
+          {/* My interviews: only the candidate's own interviews, with calendar files. */}
+          <Route
+            path="/interviews"
+            element={
+              <ProtectedRoute requires="applications.viewOwn">
+                <MyInterviewsPage />
               </ProtectedRoute>
             }
           />
@@ -210,6 +226,19 @@ export default function App() {
             }
           >
             <Route path=":applicationId" element={<ApplicantPanelRoute />} />
+          </Route>
+          {/* An interviewer's own interviews, and the feedback form for one of
+              them as a child route over the list. Only for members who conduct
+              interviews. */}
+          <Route
+            path="interviews"
+            element={
+              <RequirePermission permission="interviews.conduct">
+                <InterviewerInterviewsPage />
+              </RequirePermission>
+            }
+          >
+            <Route path=":interviewId/feedback" element={<InterviewFeedbackRoute />} />
           </Route>
           <Route
             path="pipeline"

@@ -21,8 +21,8 @@ function Waiting({ since, now }: Readonly<{ since: string; now: number }>) {
 
 /**
  * Who is in an interview round now, the member's own rounds first. Not a
- * schedule: interview dates are not stored, and the card says so rather than
- * leave people looking for them.
+ * schedule: it shows how long people have waited, and the dates are on the
+ * interviewer's own page.
  */
 export function InterviewList({
   interviews,
@@ -63,10 +63,11 @@ export function InterviewList({
           />
         ))}
       </PersonList>
-      <p className="m-0 mt-4 text-small text-slate-500">
-        {total > interviews.length && `Showing ${interviews.length} of ${total}. `}
-        Interview dates can&rsquo;t be planned in TalentPipe yet, so this shows the time in the round.
-      </p>
+      {total > interviews.length && (
+        <p className="m-0 mt-4 text-small text-slate-500">
+          Showing {interviews.length} of {total}.
+        </p>
+      )}
     </>
   );
 }

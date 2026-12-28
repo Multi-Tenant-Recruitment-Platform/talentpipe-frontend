@@ -25,7 +25,7 @@ const applicants = vi.hoisted(() => ({
   history: vi.fn(),
 }));
 vi.mock('../../api/applicants', () => ({ applicantsApi: applicants }));
-const jobs = vi.hoisted(() => ({ get: vi.fn(), stages: vi.fn() }));
+const jobs = vi.hoisted(() => ({ get: vi.fn(), stages: vi.fn(), interviewPanels: vi.fn() }));
 vi.mock('../../api/jobs', () => ({ jobsApi: jobs }));
 const { PipelineBoard } = await import('./PipelineBoard');
 
@@ -147,6 +147,7 @@ beforeEach(() => {
   setAuth({ user: makeUser({ role: 'COMPANY_ADMIN' }), initializing: false });
   boardApi.board.mockResolvedValue(makeBoard());
   jobs.get.mockResolvedValue(savedJob());
+  jobs.interviewPanels.mockResolvedValue([]);
   applicants.summary.mockResolvedValue({ counts: {}, lastChangedAt: '2026-12-01T10:00:00Z' });
   applicants.history.mockResolvedValue([
     {
@@ -475,6 +476,28 @@ describe('stage details', () => {
   it('shows a round’s benchmark in its header', async () => {
     await renderAt('jobId=job-1&stage=tech');
     expect(await screen.findByText('Benchmark 60 / 100')).toBeVisible();
+  });
+
+  it('opens the scheduling form from an interview candidate on the pipeline board', async () => {
+    const user = userEvent.setup();
+    boardApi.board.mockResolvedValue(makeBoard({
+      cards: [card('i', 'Interview Candidate', 'tech', { reviewStatus: 'ADVANCED_BY_RECRUITER' })],
+    }));
+    jobs.interviewPanels.mockResolvedValue([
+      {
+        stageId: 'tech',
+        position: 2,
+        name: 'Technical Interview',
+        benchmark: 60,
+        interviewerCount: 1,
+        interviewers: [{ id: 'u-1', firstName: 'Ada', lastName: 'Lovelace', email: 'ada@acme.test', roleName: 'Owner', status: 'ACTIVE' }],
+      },
+    ]);
+    await renderAt('jobId=job-1&stage=tech');
+
+    await user.click(screen.getByRole('button', { name: 'Schedule interview for Interview Candidate' }));
+    expect(await screen.findByText(/Interview with Interview Candidate/)).toBeVisible();
+    expect(jobs.interviewPanels).toHaveBeenCalledWith('job-1');
   });
 });
 

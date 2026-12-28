@@ -2,6 +2,7 @@ import {
   AppstoreOutlined,
   ArrowLeftOutlined,
   BankOutlined,
+  CalendarOutlined,
   ContactsOutlined,
   FunnelPlotOutlined,
   LogoutOutlined,
@@ -80,6 +81,8 @@ const NAV_ITEMS: {
   // The people who applied, beside the vacancies they applied to. Open to every
   // member: the server lists only the vacancies whose applicants they may see.
   { to: '/dashboard/applicants', label: 'Applicants', icon: ContactsOutlined, permission: 'jobs.view' },
+  // An interviewer's own interviews and the feedback they owe, for those who conduct interviews.
+  { to: '/dashboard/interviews', label: 'My interviews', icon: CalendarOutlined, permission: 'interviews.conduct' },
   // Templates sit beside vacancies: a job is opened from one.
   {
     to: '/dashboard/pipeline-templates',

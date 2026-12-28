@@ -238,6 +238,7 @@ export const HISTORY_LABEL: Record<ApplicationEventType, { label: string; tone: 
   REJECTED: { label: 'Rejected', tone: 'error' },
   HIRED: { label: 'Hired', tone: 'success' },
   WITHDRAWN: { label: 'Withdrew', tone: 'neutral' },
+  INTERVIEW_RESULT: { label: 'Interview result', tone: 'highlight' },
 };
 
 /** How each history origin reads on the timeline. */
