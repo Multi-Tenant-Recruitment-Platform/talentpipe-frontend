@@ -254,13 +254,11 @@ export function ScheduleInterviewModal({
       )}
 
       {loadError ? (
-        <div role="alert">
-          <ErrorState
-            title="We couldn't load the interview panels"
-            description={loadError}
-            onRetry={() => setAttempt((n) => n + 1)}
-          />
-        </div>
+        <ErrorState
+          title="We couldn't load the interview panels"
+          description={loadError}
+          onRetry={() => setAttempt((n) => n + 1)}
+        />
       ) : panels === null ? (
         <Skeleton active paragraph={{ rows: 5 }} />
       ) : (

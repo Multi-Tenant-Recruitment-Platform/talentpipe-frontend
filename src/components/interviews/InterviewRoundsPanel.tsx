@@ -159,9 +159,7 @@ export function InterviewRoundsPanel({
       </div>
 
       {error && (
-        <div role="alert" className="flex items-center gap-3">
-          <ErrorState title="We couldn't load interviews" description={error} onRetry={() => setAttempt((n) => n + 1)} />
-        </div>
+        <ErrorState title="We couldn't load interviews" description={error} onRetry={() => setAttempt((n) => n + 1)} />
       )}
       {!error && interviews === null && (
         <div className="rounded-xl border border-slate-200 p-4">

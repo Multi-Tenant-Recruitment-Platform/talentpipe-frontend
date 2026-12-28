@@ -152,13 +152,11 @@ export function InterviewFeedbackModal({
       )}
 
       {loadError ? (
-        <div role="alert">
-          <ErrorState
-            title="We couldn't load the scorecard"
-            description={loadError}
-            onRetry={() => setAttempt((n) => n + 1)}
-          />
-        </div>
+        <ErrorState
+          title="We couldn't load the scorecard"
+          description={loadError}
+          onRetry={() => setAttempt((n) => n + 1)}
+        />
       ) : scorecard === null ? (
         <Skeleton active paragraph={{ rows: 5 }} />
       ) : criteria.length === 0 ? (
