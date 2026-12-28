@@ -1,6 +1,6 @@
 import { CalendarOutlined, CheckCircleOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import { Drawer, Flex, Grid, Radio, Select } from 'antd';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Outlet, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import type { InterviewerInterview } from '../../api/types';
 import { Card } from '../../components/dashboard/Card';
@@ -18,6 +18,7 @@ import {
   groupInterviewerInterviews,
   jobsOf,
   MY_INTERVIEWS_PATH,
+  type InterviewerGroups,
 } from '../../dashboard/interviewerInterviews';
 import { useInterviewerInterviews, useJobRounds, useNow } from '../../dashboard/useInterviewerInterviews';
 
@@ -30,6 +31,74 @@ interface FeedbackContext {
   interviews: InterviewerInterview[] | null;
   now: number;
   onSent: (interview: InterviewerInterview) => void;
+}
+
+type RenderCard = (interview: InterviewerInterview) => ReactNode;
+
+function CompletedList({ interviews, card }: Readonly<{ interviews: InterviewerInterview[]; card: RenderCard }>) {
+  return (
+    <Card title="Completed" subtitle="Interviews you've sent feedback for, latest first">
+      {interviews.length > 0 ? (
+        <ul className={LIST}>{interviews.map(card)}</ul>
+      ) : (
+        <EmptyState
+          icon={CheckCircleOutlined}
+          title="Nothing completed yet"
+          description="Interviews move here once you've sent your feedback."
+        />
+      )}
+    </Card>
+  );
+}
+
+/** Feedback owed, then what is coming up day by day; or that there is nothing left to do. */
+function ToDoLists({
+  groups,
+  now,
+  oneJob,
+  card,
+}: Readonly<{
+  groups: InterviewerGroups;
+  now: number;
+  /** The list is narrowed to one job, so "nothing" is only true of that job. */
+  oneJob: boolean;
+  card: RenderCard;
+}>) {
+  const scope = oneJob ? ' for this job' : '';
+  if (groups.owed.length === 0 && groups.upcoming.length === 0) {
+    return (
+      <Card>
+        <EmptyState
+          icon={CheckCircleOutlined}
+          title="You're all caught up"
+          description={`You owe no feedback and have no interviews coming up${scope}.`}
+        />
+      </Card>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-6">
+      {groups.owed.length > 0 && (
+        <Card title={`Feedback you owe (${groups.owed.length})`} subtitle="Finished interviews, longest waiting first">
+          <ul className={LIST}>{groups.owed.map(card)}</ul>
+        </Card>
+      )}
+      <Card title={`Upcoming (${countActive(groups.upcoming)})`} subtitle="Times are in your own time zone">
+        {groups.upcoming.length > 0 ? (
+          <div className="flex flex-col gap-6">
+            {groupByDay(groups.upcoming, now).map((day) => (
+              <section key={day.label} aria-label={day.label}>
+                <h3 className="m-0 mb-3 text-small font-semibold text-slate-500">{day.label}</h3>
+                <ul className={LIST}>{day.interviews.map(card)}</ul>
+              </section>
+            ))}
+          </div>
+        ) : (
+          <p className="m-0 text-slate-600">You have no interviews coming up{scope}.</p>
+        )}
+      </Card>
+    </div>
+  );
 }
 
 /**
@@ -97,53 +166,9 @@ export function InterviewerInterviewsPage() {
       </Card>
     );
   } else if (completedTab) {
-    body = (
-      <Card title="Completed" subtitle="Interviews you've sent feedback for, latest first">
-        {groups.completed.length > 0 ? (
-          <ul className={LIST}>{groups.completed.map(card)}</ul>
-        ) : (
-          <EmptyState
-            icon={CheckCircleOutlined}
-            title="Nothing completed yet"
-            description="Interviews move here once you've sent your feedback."
-          />
-        )}
-      </Card>
-    );
-  } else if (groups.owed.length === 0 && groups.upcoming.length === 0) {
-    body = (
-      <Card>
-        <EmptyState
-          icon={CheckCircleOutlined}
-          title="You're all caught up"
-          description={`You owe no feedback and have no interviews coming up${jobId ? ' for this job' : ''}.`}
-        />
-      </Card>
-    );
+    body = <CompletedList interviews={groups.completed} card={card} />;
   } else {
-    body = (
-      <div className="flex flex-col gap-6">
-        {groups.owed.length > 0 && (
-          <Card title={`Feedback you owe (${groups.owed.length})`} subtitle="Finished interviews, longest waiting first">
-            <ul className={LIST}>{groups.owed.map(card)}</ul>
-          </Card>
-        )}
-        <Card title={`Upcoming (${countActive(groups.upcoming)})`} subtitle="Times are in your own time zone">
-          {groups.upcoming.length > 0 ? (
-            <div className="flex flex-col gap-6">
-              {groupByDay(groups.upcoming, now).map((day) => (
-                <section key={day.label} aria-label={day.label}>
-                  <h3 className="m-0 mb-3 text-small font-semibold text-slate-500">{day.label}</h3>
-                  <ul className={LIST}>{day.interviews.map(card)}</ul>
-                </section>
-              ))}
-            </div>
-          ) : (
-            <p className="m-0 text-slate-600">You have no interviews coming up{jobId ? ' for this job' : ''}.</p>
-          )}
-        </Card>
-      </div>
-    );
+    body = <ToDoLists groups={groups} now={now} oneJob={!!jobId} card={card} />;
   }
 
   const context: FeedbackContext = {

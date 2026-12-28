@@ -74,7 +74,7 @@ export function useNow(): number {
  */
 export function useJobRounds(interviews: readonly InterviewerInterview[]): ReadonlyMap<string, ScorecardSummary[]> {
   const [rounds, setRounds] = useState<ReadonlyMap<string, ScorecardSummary[]>>(new Map());
-  const jobIds = useMemo(() => jobsOf(interviews).map((job) => job.id).sort().join(','), [interviews]);
+  const jobIds = useMemo(() => jobsOf(interviews).map((job) => job.id).sort((a, b) => a.localeCompare(b)).join(','), [interviews]);
 
   useEffect(() => {
     if (!jobIds) return;

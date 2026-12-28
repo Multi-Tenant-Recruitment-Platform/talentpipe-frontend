@@ -108,9 +108,11 @@ export type CalendarInterview = Pick<
 /** A standards-compliant iCalendar file for an interview; opens in Google and Outlook calendars. */
 export function interviewIcs(interview: CalendarInterview, now: Date = new Date()): string {
   const job = `${interview.jobTitle ?? 'Job'} - ${interview.roundName}`;
-  const title = `Interview: ${interview.candidateName ? `${interview.candidateName} - ${job}` : job}`;
+  const subject = interview.candidateName ? `${interview.candidateName} - ${job}` : job;
+  const title = `Interview: ${subject}`;
   const withWhom =
     interview.candidateName ?? (interview.panel?.map((member) => member.name).join(', ') || 'the interview panel');
+  const description = `${interview.roundName} with ${withWhom}. ${locationKindLabel(interview.locationType)}.`;
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -123,7 +125,7 @@ export function interviewIcs(interview: CalendarInterview, now: Date = new Date(
     `DTEND:${icsUtc(interview.endAt)}`,
     `SUMMARY:${icsEscape(title)}`,
     `LOCATION:${icsEscape(interview.location)}`,
-    `DESCRIPTION:${icsEscape(`${interview.roundName} with ${withWhom}. ${locationKindLabel(interview.locationType)}.`)}`,
+    `DESCRIPTION:${icsEscape(description)}`,
     'STATUS:CONFIRMED',
   ];
   if (interview.locationType === 'ONLINE' && /^https?:\/\//i.test(interview.location)) {
