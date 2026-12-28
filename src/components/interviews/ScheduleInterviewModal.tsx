@@ -1,5 +1,5 @@
 import { CalendarOutlined } from '@ant-design/icons';
-import { Drawer, Form, Input, Radio, Select, Skeleton } from 'antd';
+import { Drawer, Form, Grid, Input, Radio, Select, Skeleton } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { apiErrorMessage } from '../../api/client';
 import { jobsApi } from '../../api/jobs';
@@ -94,6 +94,7 @@ export function ScheduleInterviewModal({
   onClose: () => void;
   onSaved?: (saved: Interview) => void;
 }>) {
+  const screens = Grid.useBreakpoint();
   const [form] = Form.useForm<ScheduleValues>();
   const [panels, setPanels] = useState<InterviewPanelResponse[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -217,8 +218,10 @@ export function ScheduleInterviewModal({
     <Drawer
       open={open}
       onClose={onClose}
+      placement="right"
       destroyOnHidden
-      size={520}
+      size={screens.md ? 520 : '100%'}
+      closable={{ 'aria-label': 'Close' }}
       title={title}
       footer={
         <div className="flex justify-end gap-2">

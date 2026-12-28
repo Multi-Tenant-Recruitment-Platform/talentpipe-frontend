@@ -13,47 +13,52 @@ import type {
  * "my own interviews" lists. Tenant scope always comes from the access token.
  */
 export const interviewsApi = {
-  listForApplication(applicationId: string, signal?: AbortSignal): Promise<Interview[]> {
-    return api
-      .get<Interview[]>(`/applications/${encodeURIComponent(applicationId)}/interviews`, { signal })
-      .then(({ data }) => data);
+  async listForApplication(applicationId: string, signal?: AbortSignal): Promise<Interview[]> {
+    const { data } = await api.get<Interview[]>(
+      `/applications/${encodeURIComponent(applicationId)}/interviews`,
+      { signal },
+    );
+    return data;
   },
 
-  schedule(applicationId: string, request: ScheduleInterviewRequest): Promise<Interview> {
-    return api
-      .post<Interview>(`/applications/${encodeURIComponent(applicationId)}/interviews`, request)
-      .then(({ data }) => data);
+  async schedule(applicationId: string, request: ScheduleInterviewRequest): Promise<Interview> {
+    const { data } = await api.post<Interview>(
+      `/applications/${encodeURIComponent(applicationId)}/interviews`,
+      request,
+    );
+    return data;
   },
 
-  detail(interviewId: string, signal?: AbortSignal): Promise<Interview> {
-    return api
-      .get<Interview>(`/interviews/${encodeURIComponent(interviewId)}`, { signal })
-      .then(({ data }) => data);
+  async detail(interviewId: string, signal?: AbortSignal): Promise<Interview> {
+    const { data } = await api.get<Interview>(`/interviews/${encodeURIComponent(interviewId)}`, { signal });
+    return data;
   },
 
-  reschedule(interviewId: string, request: RescheduleInterviewRequest): Promise<Interview> {
-    return api
-      .patch<Interview>(`/interviews/${encodeURIComponent(interviewId)}`, request)
-      .then(({ data }) => data);
+  async reschedule(interviewId: string, request: RescheduleInterviewRequest): Promise<Interview> {
+    const { data } = await api.patch<Interview>(`/interviews/${encodeURIComponent(interviewId)}`, request);
+    return data;
   },
 
-  cancel(interviewId: string): Promise<Interview> {
-    return api
-      .post<Interview>(`/interviews/${encodeURIComponent(interviewId)}/cancel`)
-      .then(({ data }) => data);
+  async cancel(interviewId: string): Promise<Interview> {
+    const { data } = await api.post<Interview>(`/interviews/${encodeURIComponent(interviewId)}/cancel`);
+    return data;
   },
 
-  submitFeedback(interviewId: string, request: InterviewFeedbackRequest): Promise<Interview> {
-    return api
-      .post<Interview>(`/interviews/${encodeURIComponent(interviewId)}/feedback`, request)
-      .then(({ data }) => data);
+  async submitFeedback(interviewId: string, request: InterviewFeedbackRequest): Promise<Interview> {
+    const { data } = await api.post<Interview>(
+      `/interviews/${encodeURIComponent(interviewId)}/feedback`,
+      request,
+    );
+    return data;
   },
 
-  mineForCandidate(signal?: AbortSignal): Promise<CandidateInterview[]> {
-    return api.get<CandidateInterview[]>('/candidates/me/interviews', { signal }).then(({ data }) => data);
+  async mineForCandidate(signal?: AbortSignal): Promise<CandidateInterview[]> {
+    const { data } = await api.get<CandidateInterview[]>('/candidates/me/interviews', { signal });
+    return data;
   },
 
-  mineForInterviewer(signal?: AbortSignal): Promise<InterviewerInterview[]> {
-    return api.get<InterviewerInterview[]>('/interviews/mine', { signal }).then(({ data }) => data);
+  async mineForInterviewer(signal?: AbortSignal): Promise<InterviewerInterview[]> {
+    const { data } = await api.get<InterviewerInterview[]>('/interviews/mine', { signal });
+    return data;
   },
 };

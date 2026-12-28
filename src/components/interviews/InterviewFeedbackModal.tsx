@@ -1,5 +1,5 @@
 import { CheckCircleOutlined } from '@ant-design/icons';
-import { Drawer, Form, Input, Select, Skeleton } from 'antd';
+import { Drawer, Form, Grid, Input, Select, Skeleton } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { apiErrorMessage } from '../../api/client';
 import { interviewsApi } from '../../api/interviews';
@@ -42,6 +42,7 @@ export function InterviewFeedbackModal({
   onClose: () => void;
   onSaved?: (saved: Interview) => void;
 }>) {
+  const screens = Grid.useBreakpoint();
   const [form] = Form.useForm<FeedbackValues>();
   const [scorecard, setScorecard] = useState<Scorecard | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -115,8 +116,10 @@ export function InterviewFeedbackModal({
     <Drawer
       open={open}
       onClose={onClose}
+      placement="right"
       destroyOnHidden
-      size={520}
+      size={screens.md ? 520 : '100%'}
+      closable={{ 'aria-label': 'Close' }}
       title="Interview feedback"
       footer={
         <div className="flex justify-end gap-2">

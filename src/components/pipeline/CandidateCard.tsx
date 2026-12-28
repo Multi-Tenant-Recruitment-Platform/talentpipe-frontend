@@ -1,11 +1,12 @@
 import { CalendarOutlined, HolderOutlined } from '@ant-design/icons';
 import { useDraggable } from '@dnd-kit/core';
-import { Spin } from 'antd';
+import { Spin, Tooltip } from 'antd';
 import type { ApplicantThresholds, BoardCard, BoardColumn } from '../../api/types';
 import { isInactive } from '../../dashboard/pipelineBoard';
 import { formatRelativeTime } from '../../utils/format';
 import { ReviewStatusTag, ScoreBadge } from '../applicants/ApplicantsTable';
 import { Avatar } from '../dashboard/Avatar';
+import { Button } from '../ui/Button';
 import { MoveMenu } from './MoveMenu';
 import { StageHistoryButton } from './StageHistoryButton';
 
@@ -127,14 +128,17 @@ export function CandidateCard({
         <span className="inline-flex items-center gap-1">
           <StageHistoryButton card={card} onHistory={onHistory} />
           {schedulable && (
-            <button
-              type="button"
-              onClick={() => onSchedule?.(card)}
-              aria-label={`Schedule interview for ${card.candidateName}`}
-              className="inline-flex size-7 items-center justify-center rounded-sm border-0 bg-transparent text-slate-500 hover:bg-slate-100 hover:text-primary-700"
-            >
-              <CalendarOutlined aria-hidden />
-            </button>
+            <Tooltip title="Schedule interview">
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<CalendarOutlined aria-hidden />}
+                aria-label={`Schedule interview for ${card.candidateName}`}
+                onClick={() => onSchedule?.(card)}
+              >
+                {null}
+              </Button>
+            </Tooltip>
           )}
         </span>
         {movable && (

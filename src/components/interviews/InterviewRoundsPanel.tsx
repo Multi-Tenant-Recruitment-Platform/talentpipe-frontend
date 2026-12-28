@@ -279,10 +279,10 @@ export function InterviewRoundsPanel({
                     </div>
 
                     {interview.feedback.length > 0 && (
-                      <details className="text-caption text-slate-600">
-                        <summary className="cursor-pointer font-medium text-slate-700">
+                      <div className="rounded-md border border-slate-200 bg-surface p-2.5 text-caption text-slate-600">
+                        <p className="m-0 font-semibold text-slate-700">
                           Panel feedback ({interview.feedback.length})
-                        </summary>
+                        </p>
                         <ul className="m-0 mt-2 flex list-none flex-col gap-2 p-0">
                           {interview.feedback.map((row) => (
                             <li key={row.id} className="rounded-md border border-slate-200 p-2">
@@ -297,7 +297,7 @@ export function InterviewRoundsPanel({
                             </li>
                           ))}
                         </ul>
-                      </details>
+                      </div>
                     )}
 
                     {interview.myFeedbackSubmitted && (
