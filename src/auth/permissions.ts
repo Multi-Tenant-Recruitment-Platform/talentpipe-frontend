@@ -52,7 +52,7 @@ export const PERMISSIONS = [
   'interviews.viewAll', // the company's interview schedule, everyone's interviews
   'interviews.schedule', // schedule, reschedule and cancel interviews
   'interviews.conduct', // see interviews I am on and submit feedback
-  'scorecards.edit', // PUT /jobs/{id}/stages/{stageId}/scorecard - an interview round's scorecard
+  'scorecards.edit', // PUT /jobs/{id}/stages/{stageId}/scorecard — an interview round's scorecard
   'applications.viewOwn',
   'profile.manageOwn', // a candidate's own My profile page
 ] as const;
