@@ -18,7 +18,14 @@ import { useAuth } from '../../auth/AuthContext';
 import { useCan } from '../../auth/useCan';
 import { ScheduleInterviewModal } from '../interviews/ScheduleInterviewModal';
 import { InterviewRoundsPanel } from '../interviews/InterviewRoundsPanel';
-import { awaitsRecruiter, pipelineSteps, reviewThresholds, scorePlaceholder, scoreTone, type Tone } from '../../dashboard/applicants';
+import {
+  awaitsRecruiter,
+  pipelineSteps,
+  reviewThresholds,
+  scorePlaceholder,
+  scoreTone,
+  type Tone,
+} from '../../dashboard/applicants';
 import { useApplicantReview } from '../../dashboard/useApplicantReview';
 import { useSendToInterview } from '../../dashboard/useSendToInterview';
 import { slate, status as statusColor } from '../../theme/tokens';
@@ -166,6 +173,14 @@ export function ApplicantReviewDrawer({
       closable={{ 'aria-label': 'Close' }}
       extra={
         <span className="flex items-center gap-2">
+          {canSchedule && (
+            <Button
+              icon={<CalendarOutlined aria-hidden />}
+              onClick={() => setScheduleTarget({ stageId: review.currentStageId, interview: null })}
+            >
+              Schedule interview
+            </Button>
+          )}
           {canReject && (
             <Button
               variant="secondary"
@@ -175,14 +190,6 @@ export function ApplicantReviewDrawer({
               }}
             >
               Reject
-            </Button>
-          )}
-          {canSchedule && (
-            <Button
-              icon={<CalendarOutlined aria-hidden />}
-              onClick={() => setScheduleTarget({ stageId: review.currentStageId, interview: null })}
-            >
-              Schedule interview
             </Button>
           )}
           {canSend && (

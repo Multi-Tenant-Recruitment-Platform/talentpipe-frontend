@@ -78,6 +78,9 @@ describe('activityText', () => {
     expect(activityText({ ...event, type: 'INTERVIEW_RESULT', toStatus: 'REJECTED' })).toBe(
       'was rejected after their interview',
     );
+    expect(activityText({ ...event, type: 'INTERVIEW_RESULT', toStage: 'Technical interview' })).toBe(
+      'received an interview result for Technical interview',
+    );
   });
 
   it('puts a status change in words, even an unknown one', () => {
