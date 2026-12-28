@@ -16,7 +16,7 @@ import {
   TrophyOutlined,
 } from '@ant-design/icons';
 import { Segmented } from 'antd';
-import { useState } from 'react';
+import { useEffect, useState, type Ref } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { withdrawApplication } from '../api/applications';
 import { apiErrorMessage } from '../api/client';
@@ -40,7 +40,9 @@ import { HeroBackdrop, heroSurface } from '../components/jobs/HeroBand';
 import { Button } from '../components/ui/Button';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import type { IconComponent } from '../components/ui/icon';
+import { LINKED_APPLICATION } from '../notifications/notifications';
 import { formatDate, formatRelativeTime } from '../utils/format';
+import { linkedItemClass, useLinkedVisit, useScrollToLinked } from '../utils/useLinkedItem';
 
 /**
  * Applied jobs — every job the signed-in candidate has applied for, and where
@@ -141,12 +143,26 @@ function StageStepper({ job, tone }: Readonly<{ job: AppliedJob; tone: StatusTon
   );
 }
 
-function AppliedJobCard({ job, onWithdraw }: Readonly<{ job: AppliedJob; onWithdraw: () => void }>) {
+function AppliedJobCard({
+  job,
+  onWithdraw,
+  linkedRef,
+}: Readonly<{
+  job: AppliedJob;
+  onWithdraw: () => void;
+  /** Set on the one a notification points at, which is framed. */
+  linkedRef?: Ref<HTMLLIElement>;
+}>) {
   const meta = applicationStatusMeta(job.status);
   const StatusGlyph = STATUS_ICONS[job.status] ?? InfoCircleOutlined;
 
   return (
-    <li className="relative overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-xs transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:transition-none motion-reduce:hover:translate-y-0">
+    <li
+      ref={linkedRef}
+      tabIndex={linkedRef ? -1 : undefined}
+      aria-current={linkedRef ? 'true' : undefined}
+      className={`relative overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-xs transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${linkedRef ? linkedItemClass : ''}`}
+    >
       {/* The status colour runs down the card's edge, so the list scans by colour. */}
       <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1 ${meta.tone.solid}`} />
 
@@ -248,7 +264,8 @@ function LiveIndicator() {
 }
 
 export function MyApplicationsPage() {
-  const { state, retry } = useMyApplications();
+  const linked = useLinkedVisit(LINKED_APPLICATION);
+  const { state, retry } = useMyApplications(linked.visit);
   const [view, setView] = useState<ApplicationsView>('all');
   const navigate = useNavigate();
   const [withdrawing, setWithdrawing] = useState<AppliedJob | null>(null);
@@ -274,6 +291,12 @@ export function MyApplicationsPage() {
   const counts = viewCounts(jobs ?? []);
   const progress = progressCounts(jobs ?? []);
   const shown = (jobs ?? []).filter((job) => inView(job, view));
+
+  const linkedRef = useScrollToLinked(linked.visit, shown.some((job) => job.id === linked.id));
+  // The one a notification points at may be hidden by the filter.
+  useEffect(() => {
+    if (linked.visit) setView('all');
+  }, [linked.visit]);
 
   let body;
   if (state.status === 'loading') {
@@ -336,6 +359,7 @@ export function MyApplicationsPage() {
               <AppliedJobCard
                 key={job.id}
                 job={job}
+                linkedRef={job.id === linked.id ? linkedRef : undefined}
                 onWithdraw={() => {
                   setWithdrawError(null);
                   setWithdrawing(job);

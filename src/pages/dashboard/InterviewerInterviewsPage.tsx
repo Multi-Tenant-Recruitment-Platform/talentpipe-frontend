@@ -21,6 +21,8 @@ import {
   type InterviewerGroups,
 } from '../../dashboard/interviewerInterviews';
 import { useInterviewerInterviews, useJobRounds, useNow } from '../../dashboard/useInterviewerInterviews';
+import { LINKED_INTERVIEW } from '../../notifications/notifications';
+import { useLinkedVisit, useScrollToLinked } from '../../utils/useLinkedItem';
 
 const NONE: InterviewerInterview[] = [];
 const LIST = 'm-0 list-none divide-y divide-slate-100 p-0';
@@ -112,9 +114,9 @@ function ToDoLists({
  * closes it.</p>
  */
 export function InterviewerInterviewsPage() {
-  const { state, retry, markSubmitted } = useInterviewerInterviews();
+  const linked = useLinkedVisit(LINKED_INTERVIEW);
+  const { state, retry, markSubmitted } = useInterviewerInterviews(linked.visit);
   const now = useNow();
-  const { search } = useLocation();
   const [params, setParams] = useSearchParams();
   const [sentFor, setSentFor] = useState<string | null>(null);
 
@@ -123,10 +125,19 @@ export function InterviewerInterviewsPage() {
   const jobs = jobsOf(all);
   const jobId = jobs.find((job) => job.id === params.get('job'))?.id;
   const groups = groupInterviewerInterviews(jobId ? all.filter((i) => i.jobId === jobId) : all, now);
-  const completedTab = params.get('tab') === 'completed';
+  const isLinked = (interview: InterviewerInterview) => interview.id === linked.id;
+  // A notification may point at an interview that is done by now, which is on the other tab.
+  const completedTab = params.get('tab') === 'completed' || groups.completed.some(isLinked);
+  const onScreen = completedTab ? groups.completed : [...groups.owed, ...groups.upcoming];
+  const linkedRef = useScrollToLinked(linked.visit, onScreen.some(isLinked));
+
+  // What the feedback form keeps in its address: the tab and the filter, not which interview was linked to.
+  const listParams = new URLSearchParams(params);
+  listParams.delete(LINKED_INTERVIEW);
+  const search = listParams.size > 0 ? `?${listParams}` : '';
 
   function setParam(name: string, value: string | undefined) {
-    const updated = new URLSearchParams(params);
+    const updated = new URLSearchParams(listParams);
     if (value) updated.set(name, value);
     else updated.delete(name);
     setParams(updated, { replace: true });
@@ -139,6 +150,7 @@ export function InterviewerInterviewsPage() {
       rounds={rounds.get(interview.jobId)}
       now={now}
       search={search}
+      linkedRef={isLinked(interview) ? linkedRef : undefined}
     />
   );
 

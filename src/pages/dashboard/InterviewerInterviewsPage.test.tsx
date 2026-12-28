@@ -84,6 +84,24 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('InterviewerInterviewsPage', () => {
+  it('frames the interview a notification points at, on whichever tab it is now', async () => {
+    const { unmount } = renderPage('/dashboard/interviews?interview=next');
+    const next = (await screen.findByRole('link', { name: 'Kavindi Silva' })).closest('li')!;
+    expect(next).toHaveAttribute('aria-current', 'true');
+    expect(next).toHaveFocus();
+    expect(screen.getByRole('link', { name: 'Applicant #3' }).closest('li')).not.toHaveAttribute('aria-current');
+    unmount();
+
+    renderPage('/dashboard/interviews?interview=done');
+    const finished = (await screen.findByRole('link', { name: 'Ruwan Dias' })).closest('li')!;
+    expect(finished).toHaveAttribute('aria-current', 'true');
+
+    // Choosing a tab moves on from the notification.
+    await userEvent.setup().click(screen.getByText('To do (2)'));
+    expect(await screen.findByRole('link', { name: 'Applicant #3' })).toBeInTheDocument();
+    expect(address()).toBe('/dashboard/interviews');
+  });
+
   it('lists feedback owed and upcoming interviews, each opening its candidate', async () => {
     renderPage();
 

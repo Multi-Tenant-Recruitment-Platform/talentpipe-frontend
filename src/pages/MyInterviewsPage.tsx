@@ -8,7 +8,7 @@ import {
   SolutionOutlined,
   TeamOutlined,
 } from '@ant-design/icons';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type Ref, type RefObject } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiErrorMessage } from '../api/client';
 import { interviewsApi } from '../api/interviews';
@@ -24,6 +24,8 @@ import { EmptyState } from '../components/dashboard/EmptyState';
 import { ErrorState, RowsSkeleton } from '../components/dashboard/ErrorState';
 import { HeroBackdrop, heroSurface } from '../components/jobs/HeroBand';
 import { Button } from '../components/ui/Button';
+import { LINKED_INTERVIEW } from '../notifications/notifications';
+import { linkedItemClass, useLinkedVisit, useScrollToLinked } from '../utils/useLinkedItem';
 
 type InterviewsState =
   | { status: 'loading' }
@@ -43,14 +45,26 @@ function statusTone(status: CandidateInterview['status']): string {
   }
 }
 
-function InterviewCard({ interview }: Readonly<{ interview: CandidateInterview }>) {
+/** The interview a notification points at, which is framed and brought into view. */
+interface LinkedInterview {
+  id: string | null;
+  ref: RefObject<HTMLLIElement>;
+}
+
+function InterviewCard({
+  interview,
+  linkedRef,
+}: Readonly<{ interview: CandidateInterview; linkedRef?: Ref<HTMLLIElement> }>) {
   const cancelled = interview.status === 'CANCELLED';
   const LocationIcon = interview.locationType === 'ONLINE' ? LinkOutlined : EnvironmentOutlined;
   const onlineLink = interview.locationType === 'ONLINE' && /^https?:\/\//i.test(interview.location);
   return (
     <li
+      ref={linkedRef}
+      tabIndex={linkedRef ? -1 : undefined}
+      aria-current={linkedRef ? 'true' : undefined}
       data-testid="interview-card"
-      className={`relative overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-xs ${cancelled ? 'opacity-75' : ''}`}
+      className={`relative overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-xs ${cancelled ? 'opacity-75' : ''} ${linkedRef ? linkedItemClass : ''}`}
     >
       <span
         aria-hidden="true"
@@ -141,7 +155,8 @@ function InterviewSection({
   title,
   items,
   emptyText,
-}: Readonly<{ title: string; items: CandidateInterview[]; emptyText?: string }>) {
+  linked,
+}: Readonly<{ title: string; items: CandidateInterview[]; emptyText?: string; linked: LinkedInterview }>) {
   if (items.length === 0 && !emptyText) {
     return null;
   }
@@ -155,7 +170,11 @@ function InterviewSection({
       ) : (
         <ul className="m-0 flex list-none flex-col gap-4 p-0">
           {items.map((interview) => (
-            <InterviewCard key={interview.id} interview={interview} />
+            <InterviewCard
+              key={interview.id}
+              interview={interview}
+              linkedRef={interview.id === linked.id ? linked.ref : undefined}
+            />
           ))}
         </ul>
       )}
@@ -165,6 +184,7 @@ function InterviewSection({
 
 export function MyInterviewsPage() {
   const navigate = useNavigate();
+  const { id: linkedId, visit } = useLinkedVisit(LINKED_INTERVIEW);
   const [state, setState] = useState<InterviewsState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
@@ -181,21 +201,29 @@ export function MyInterviewsPage() {
       })
       .catch((err: unknown) => {
         if (!cancelled && !controller.signal.aborted) {
-          setState({
-            status: 'error',
-            message: apiErrorMessage(err, 'We could not load your interviews. Check your connection and try again.'),
-          });
+          // A list already on screen outlives a failed refresh of it.
+          setState((current) =>
+            current.status === 'ready'
+              ? current
+              : {
+                  status: 'error',
+                  message: apiErrorMessage(err, 'We could not load your interviews. Check your connection and try again.'),
+                },
+          );
         }
       });
     return () => {
       cancelled = true;
       controller.abort();
     };
-  }, [attempt]);
+    // Read again when a notification is opened: the interview may be newer than the list on screen.
+  }, [attempt, visit]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   const groups = state.status === 'ready' ? groupCandidateInterviews(state.interviews) : null;
   const total = groups ? groups.upcoming.length + groups.past.length : 0;
+  const found = state.status === 'ready' && state.interviews.some((interview) => interview.id === linkedId);
+  const linked: LinkedInterview = { id: linkedId, ref: useScrollToLinked(visit, found) };
 
   let body;
   if (state.status === 'loading') {
@@ -232,8 +260,9 @@ export function MyInterviewsPage() {
           title="Upcoming interviews"
           items={groups?.upcoming ?? []}
           emptyText="You have no upcoming interviews."
+          linked={linked}
         />
-        <InterviewSection title="Past interviews" items={groups?.past ?? []} />
+        <InterviewSection title="Past interviews" items={groups?.past ?? []} linked={linked} />
         {total > 0 && (
           <p className="m-0 flex items-center gap-1.5 text-caption text-slate-500">
             <SolutionOutlined aria-hidden />

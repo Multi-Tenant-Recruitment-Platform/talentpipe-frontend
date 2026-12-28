@@ -1477,3 +1477,33 @@ export interface InterviewerInterview {
   feedbackComplete: boolean;
   resultOutcome: InterviewResultOutcome | null;
 }
+
+/** What an in-app notification is about. */
+export type NotificationType =
+  | 'NEW_APPLICATION'
+  | 'APPLICATION_WITHDRAWN'
+  | 'APPLICATION_STATUS_CHANGED'
+  | 'INTERVIEW_SCHEDULED'
+  | 'INTERVIEW_RESCHEDULED'
+  | 'INTERVIEW_CANCELLED'
+  | 'INTERVIEW_PANEL_REMOVED'
+  | 'FEEDBACK_OWED';
+
+/** One of the signed-in person's own notifications. The text and the link are made here, from its type. */
+export interface AppNotification {
+  id: string;
+  type: NotificationType;
+  createdAt: string;
+  read: boolean;
+  applicationId: string;
+  jobId: string;
+  jobTitle: string;
+  /** For candidates only. */
+  companyName: string | null;
+  /** For company members only; "Applicant #3" while blind hiring hides the name. */
+  applicantName: string | null;
+  /** The status the candidate was told about, on APPLICATION_STATUS_CHANGED. */
+  applicationStatus: ApplicationStatus | null;
+  /** The interview as it stands now, when it is about one. */
+  interview: { id: string; roundName: string; startAt: string; timeZone: string } | null;
+}

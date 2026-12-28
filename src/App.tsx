@@ -26,6 +26,7 @@ const AcceptInvitePage = lazy(() => import('./pages/AcceptInvitePage').then((m) 
 const ApplyPage = lazy(() => import('./pages/ApplyPage').then((m) => ({ default: m.ApplyPage })));
 const MyApplicationsPage = lazy(() => import('./pages/MyApplicationsPage').then((m) => ({ default: m.MyApplicationsPage })));
 const MyInterviewsPage = lazy(() => import('./pages/MyInterviewsPage').then((m) => ({ default: m.MyInterviewsPage })));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
 const CandidateProfilePage = lazy(() => import('./pages/CandidateProfilePage').then((m) => ({ default: m.CandidateProfilePage })));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
@@ -131,6 +132,15 @@ export default function App() {
             element={
               <ProtectedRoute requires="applications.viewOwn">
                 <MyInterviewsPage />
+              </ProtectedRoute>
+            }
+          />
+          {/* The candidate's notifications. A company member's are in their workspace. */}
+          <Route
+            path="/notifications"
+            element={
+              <ProtectedRoute requires="applications.viewOwn" redirectTo="/dashboard/notifications">
+                <NotificationsPage />
               </ProtectedRoute>
             }
           />
@@ -240,6 +250,15 @@ export default function App() {
           >
             <Route path=":interviewId/feedback" element={<InterviewFeedbackRoute />} />
           </Route>
+          {/* Every member has notifications; the server returns only their own. */}
+          <Route
+            path="notifications"
+            element={
+              <RequirePermission permission="dashboard.view">
+                <NotificationsPage />
+              </RequirePermission>
+            }
+          />
           <Route
             path="pipeline"
             element={

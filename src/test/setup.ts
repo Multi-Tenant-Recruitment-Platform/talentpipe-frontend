@@ -1,8 +1,16 @@
 /** Vitest global setup: adds the jest-dom matchers (toBeInTheDocument, …). */
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll } from 'vitest';
 import { resetMockData, server } from './http';
+
+/*
+ * findBy* and waitFor give up after 1s by default. On a busy CI runner a
+ * suite like PipelineViews takes 12s, and menus or lazily loaded panels can
+ * take longer than that to appear, so tests failed at random. 5s still fails
+ * fast when something really is missing, and stays well under testTimeout.
+ */
+configure({ asyncUtilTimeout: 5000 });
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }));
 afterEach(() => {

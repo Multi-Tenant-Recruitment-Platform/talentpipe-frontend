@@ -84,10 +84,12 @@ applicants per stage, top candidates, people in interviews and recent activity,
 narrowed to the jobs each member may see. Interviews are scheduled per round,
 and people with `interviews.conduct` have a "My interviews" page
 (`GET /interviews/mine`) with what is coming up and the feedback they owe.
+Notifications (`/notifications`): a bell in both headers with the unread count,
+and a full page for staff and for candidates.
 
 **No endpoint yet, so not shown:** interview dates on the
 overview (it lists who is in an interview round, not when they meet),
-recruitment health, pipeline insights, notifications, global search and seat limits.
+recruitment health, pipeline insights, global search and seat limits.
 
 **Not yet built:** conversion and recruitment-health analytics (offers and hire
 dates are not recorded); `PATCH /tenant`
