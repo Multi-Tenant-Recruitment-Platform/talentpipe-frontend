@@ -46,3 +46,7 @@ coverage
 
 # Local Claude Code project instructions — not pushed to GitHub.
 CLAUDE.md
+
+# TypeScript incremental build files (regenerated, never committed)
+*.tsbuildinfo
+

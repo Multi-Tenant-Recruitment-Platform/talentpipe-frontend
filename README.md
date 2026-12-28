@@ -9,22 +9,26 @@ The Spring Boot API lives in a separate repository: **talentpipe-backend**.
 
 | Piece | Tech |
 |---|---|
-| Framework | React 18 + TypeScript, Vite 5, React Router 6 |
-| Styling | Tailwind CSS 3 |
-| HTTP | Axios (central client with token refresh interceptor) |
-| Quality | TypeScript strict mode, SonarQube/SonarCloud, GitHub Actions CI |
+| Framework | React 18 + TypeScript, Vite 5, React Router 7 |
+| Styling | Tailwind CSS 4, Ant Design 6 components, design tokens |
+| HTTP | Axios (central client with single-flight token refresh interceptor) |
+| Testing | Vitest, Testing Library, jsdom, MSW |
+| Quality | TypeScript strict mode, ESLint, SonarQube/SonarCloud, GitHub Actions CI |
 
 ## Repository layout
 
 ```
 src/
   api/        axios client, token store, typed endpoint calls
-  auth/       AuthContext (session restore, login/register/logout)
-  components/ Layout, ProtectedRoute, auth shell, dashboard primitives
+  auth/       AuthContext (session restore, login/register/logout) and RBAC helpers
+  candidate/  candidate application/interview/profile view logic
+  components/ shared UI, applicant review, pipeline board, interview modals
+  dashboard/  hooks and pure logic for dashboard pages
   layouts/    DashboardLayout (sidebar + top bar)
-  pages/      public pages + dashboard pages
-  data/       temporary fixtures being replaced by real API calls
-  utils/      formatting helpers
+  pages/      public, candidate and dashboard pages
+  test/       test setup, MSW handlers and shared fixtures
+  theme/      design tokens and Ant Design theme
+  utils/      formatting and tenant storage helpers
 ```
 
 ## Branching & contributing
@@ -47,10 +51,13 @@ npm run dev        # http://localhost:5173
 ```
 
 The dev server proxies `/api` → `http://localhost:8080` (`vite.config.ts`), so
-no extra configuration is needed. Type-check + production build:
+no extra configuration is needed. Other scripts:
 
 ```bash
-npm run build
+npm run build      # TypeScript check + production Vite build
+npm run lint       # ESLint over the repository
+npm test           # full Vitest suite
+npm run test:watch # interactive test watch mode
 ```
 
 ## API integration
