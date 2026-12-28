@@ -53,3 +53,31 @@ describe('ProtectedRoute', () => {
     expect(screen.getByText('workspace')).toBeInTheDocument();
   });
 });
+
+describe('ProtectedRoute · platform administrator', () => {
+  it('admits the platform page only to SUPER_ADMIN', () => {
+    const admin = makeUser({ role: 'SUPER_ADMIN', tenantId: null, tenantName: null });
+    setAuth({ user: admin, initializing: false });
+    const { unmount } = render(
+      <RouterHarness initialEntry="/platform">
+        <ProtectedRoute requires="platform.companies">
+          <p>platform companies</p>
+        </ProtectedRoute>
+      </RouterHarness>,
+    );
+    expect(screen.getByText('platform companies')).toBeInTheDocument();
+    unmount();
+
+    setAuth({ user: makeUser({ role: 'COMPANY_ADMIN' }), initializing: false });
+    render(
+      <RouterHarness initialEntry="/platform">
+        <ProtectedRoute requires="platform.companies">
+          <p>platform companies</p>
+        </ProtectedRoute>
+      </RouterHarness>,
+    );
+    expect(screen.queryByText('platform companies')).not.toBeInTheDocument();
+    // A company admin is sent home to their dashboard, not left on /platform.
+    expect(screen.getByTestId('location')).toHaveTextContent('/dashboard');
+  });
+});

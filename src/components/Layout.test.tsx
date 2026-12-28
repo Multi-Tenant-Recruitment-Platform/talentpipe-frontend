@@ -31,6 +31,7 @@ function renderAt(path = '/') {
           <Route path="/" element={<p>home page</p>} />
           <Route path="/jobs/:jobKey" element={<p>advert page</p>} />
           <Route path="/profile" element={<p>profile page</p>} />
+          <Route path="/platform" element={<p>platform page</p>} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -136,6 +137,28 @@ describe('Layout — other sessions', () => {
     expect(within(panel()).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/dashboard');
     expect(within(panel()).queryByText('My profile')).not.toBeInTheDocument();
     expect(within(panel()).queryByText('Applied jobs')).not.toBeInTheDocument();
+  });
+
+  it('gives the platform administrator Companies in the menu and no company workspace link', async () => {
+    setAuth({
+      user: makeUser({
+        role: 'SUPER_ADMIN',
+        roleName: 'Super Admin',
+        tenantId: null,
+        tenantName: null,
+        firstName: 'Platform',
+        lastName: 'Admin',
+      }),
+    });
+    const user = userEvent.setup();
+    renderAt();
+    await user.click(screen.getByRole('button', { name: 'Account menu for Platform Admin' }));
+    const companies = within(panel()).getByRole('link', { name: 'Companies' });
+    expect(companies).toHaveAttribute('href', '/platform');
+    expect(within(panel()).queryByText('Dashboard')).not.toBeInTheDocument();
+    expect(within(panel()).queryByText('My profile')).not.toBeInTheDocument();
+    await user.click(companies);
+    expect(screen.getByText('platform page')).toBeInTheDocument();
   });
 
   it('offers Log in and Get started when signed out', () => {

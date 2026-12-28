@@ -98,6 +98,13 @@ const EXPECTED: Record<Permission, Record<Role, boolean>> = {
     INTERVIEWER: false,
     CANDIDATE: true,
   },
+  // Platform-owner controls belong to SUPER_ADMIN, never to a company member.
+  'platform.companies': {
+    COMPANY_ADMIN: false,
+    HR_MANAGER: false,
+    INTERVIEWER: false,
+    CANDIDATE: false,
+  },
 };
 
 describe('permission matrix', () => {
@@ -202,7 +209,9 @@ describe('a company member with a permission list', () => {
  */
 describe("the demo workspace's members, as /auth/me sends them", () => {
   const BASE = ['company.profile.view', 'dashboard.view', 'jobs.browse', 'jobs.view', 'overview.view'];
-  const ALL_COMPANY = PERMISSIONS.filter((p) => p !== 'applications.viewOwn' && p !== 'profile.manageOwn');
+  const ALL_COMPANY = PERMISSIONS.filter(
+    (p) => p !== 'applications.viewOwn' && p !== 'profile.manageOwn' && p !== 'platform.companies',
+  );
 
   it.each([
     ['Owner', DEMO_OWNER, ALL_COMPANY],
@@ -267,6 +276,30 @@ describe('isRole', () => {
     expect(isRole('company_admin')).toBe(false); // case-sensitive on purpose
     expect(isRole(null)).toBe(false);
     expect(isRole(undefined)).toBe(false);
+  });
+});
+
+describe('the platform administrator', () => {
+  const platformAdmin = { role: 'SUPER_ADMIN', permissions: [], tenantId: null };
+
+  it('gets the company controls and none of the company workspace', () => {
+    expect([...permissionsFor(platformAdmin)]).toEqual(['platform.companies']);
+    expect([...permissionsFor('SUPER_ADMIN')]).toEqual(['platform.companies']);
+    expect(can(platformAdmin, 'platform.companies')).toBe(true);
+    expect(can(platformAdmin, 'dashboard.view')).toBe(false);
+    expect(can(platformAdmin, 'jobs.view')).toBe(false);
+    expect(can(platformAdmin, 'applications.viewOwn')).toBe(false);
+  });
+
+  it('lands on the companies page', () => {
+    expect(homeRouteFor(platformAdmin)).toBe('/platform');
+    expect(homeRouteFor('SUPER_ADMIN')).toBe('/platform');
+  });
+
+  it('never leaks the platform controls into a company role', () => {
+    const owner = { role: 'COMPANY_ADMIN', permissions: ['team.view', 'settings.edit'], tenantId: 't-1' };
+    expect(can(owner, 'platform.companies')).toBe(false);
+    expect(can('COMPANY_ADMIN', 'platform.companies')).toBe(false);
   });
 });
 

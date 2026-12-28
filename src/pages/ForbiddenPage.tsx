@@ -74,7 +74,7 @@ export function ForbiddenPage({ requires }: Readonly<{ requires?: Permission }>)
               accessible name stays exactly its text. */}
           <Link to={home} className="tp-cta-link">
             <ArrowLeftOutlined aria-hidden className="text-[16px]" />
-            {home === '/dashboard' ? 'Back to overview' : 'Browse jobs'}
+            {home === '/dashboard' ? 'Back to overview' : home === '/platform' ? 'Back to companies' : 'Browse jobs'}
           </Link>
         </Flex>
       }

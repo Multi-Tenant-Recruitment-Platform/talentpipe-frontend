@@ -26,6 +26,9 @@ const AcceptInvitePage = lazy(() => import('./pages/AcceptInvitePage').then((m) 
 const ApplyPage = lazy(() => import('./pages/ApplyPage').then((m) => ({ default: m.ApplyPage })));
 const MyApplicationsPage = lazy(() => import('./pages/MyApplicationsPage').then((m) => ({ default: m.MyApplicationsPage })));
 const CandidateProfilePage = lazy(() => import('./pages/CandidateProfilePage').then((m) => ({ default: m.CandidateProfilePage })));
+const PlatformCompaniesPage = lazy(() =>
+  import('./pages/PlatformCompaniesPage').then((m) => ({ default: m.PlatformCompaniesPage })),
+);
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
 const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage').then((m) => ({ default: m.VerifyEmailPage })));
@@ -106,6 +109,16 @@ export default function App() {
             element={
               <ProtectedRoute requires="profile.manageOwn">
                 <CandidateProfilePage />
+              </ProtectedRoute>
+            }
+          />
+          {/* Platform-owner controls: list every company, suspend or reactivate
+              one with a recorded reason. Only SUPER_ADMIN holds this permission. */}
+          <Route
+            path="/platform"
+            element={
+              <ProtectedRoute requires="platform.companies">
+                <PlatformCompaniesPage />
               </ProtectedRoute>
             }
           />

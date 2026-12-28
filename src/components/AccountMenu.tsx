@@ -1,4 +1,11 @@
-import { AppstoreOutlined, LogoutOutlined, SettingOutlined, SolutionOutlined, UserOutlined } from '@ant-design/icons';
+import {
+  ApartmentOutlined,
+  AppstoreOutlined,
+  LogoutOutlined,
+  SettingOutlined,
+  SolutionOutlined,
+  UserOutlined,
+} from '@ant-design/icons';
 import { Dropdown } from 'antd';
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -42,6 +49,13 @@ const ITEMS: AccountItem[] = [
   { key: 'settings', label: 'Settings', icon: SettingOutlined, permission: 'profile.manageOwn' },
   // Company users reach their workspace from here too, so the menu is never empty.
   { key: 'dashboard', label: 'Dashboard', icon: AppstoreOutlined, permission: 'dashboard.view', to: '/dashboard' },
+  {
+    key: 'platform',
+    label: 'Companies',
+    icon: ApartmentOutlined,
+    permission: 'platform.companies',
+    to: '/platform',
+  },
 ];
 
 const PANEL_ID = 'account-menu-panel';

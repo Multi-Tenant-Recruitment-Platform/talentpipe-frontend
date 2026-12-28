@@ -1312,3 +1312,29 @@ export interface ScorecardCriterionRequest {
   name: string;
   guidance?: string;
 }
+
+/* --- Platform administration (S10-BE1.1) ---------------------------------- */
+
+/** A company as the platform administrator's company list shows it. Never includes candidate data. */
+export interface PlatformCompany {
+  id: string;
+  name: string;
+  subdomain: string;
+  planTier: string;
+  status: 'ACTIVE' | 'SUSPENDED' | 'CANCELLED' | string;
+  createdAt: string;
+  lastAction: 'SUSPENDED' | 'REACTIVATED' | null;
+  lastReason: string | null;
+  lastChangedAt: string | null;
+  lastActorId: string | null;
+}
+
+/** One recorded platform-admin action against a company. */
+export interface CompanySuspensionLog {
+  id: string;
+  tenantId: string;
+  action: 'SUSPENDED' | 'REACTIVATED';
+  reason: string;
+  actorUserId: string | null;
+  occurredAt: string;
+}
