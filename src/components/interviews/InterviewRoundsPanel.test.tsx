@@ -13,8 +13,8 @@ vi.mock('../../api/pipelineBoard', () => ({ pipelineBoardApi: { scorecard } }));
 const { InterviewRoundsPanel } = await import('./InterviewRoundsPanel');
 
 const STAGES = [
-  { id: 's-int', name: 'Technical interview', type: 'INTERVIEW', position: 2 },
-  { id: 's-final', name: 'Final interview', type: 'INTERVIEW', position: 3 },
+  { id: 's-int', name: 'Technical interview', type: 'INTERVIEW', position: 2, benchmark: 70 },
+  { id: 's-final', name: 'Final interview', type: 'INTERVIEW', position: 3, benchmark: 60 },
 ];
 
 const SCORECARD: Scorecard = {
@@ -113,6 +113,23 @@ describe('InterviewRoundsPanel', () => {
     expect(within(round).getByRole('button', { name: /Reschedule/ })).toBeInTheDocument();
     expect(within(round).getByRole('button', { name: /Cancel/ })).toBeInTheDocument();
     expect(within(screen.getByRole('article', { name: 'Final interview round' })).getByText('No interview scheduled yet.')).toBeInTheDocument();
+  });
+
+  it('shows the configured round benchmark before any interview is booked', async () => {
+    listForApplication.mockResolvedValue([]);
+    renderPanel();
+
+    const round = await screen.findByRole('article', { name: 'Final interview round' });
+    expect(within(round).getByText('Pass mark 60 / 100')).toBeInTheDocument();
+    expect(within(round).queryByText(/—/)).not.toBeInTheDocument();
+  });
+
+  it('omits the pass mark when neither an interview nor a round benchmark supplies one', async () => {
+    listForApplication.mockResolvedValue([]);
+    renderPanel({ stages: STAGES.map((stage) => ({ ...stage, benchmark: null })) });
+
+    const round = await screen.findByRole('article', { name: 'Final interview round' });
+    expect(within(round).queryByText(/Pass mark/)).not.toBeInTheDocument();
   });
 
   it('hides scheduling and feedback controls from people without the permission or panel seat', async () => {

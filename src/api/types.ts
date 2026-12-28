@@ -1143,7 +1143,8 @@ export interface ApplicantReview {
     scoredAt: string | null;
   } | null;
   thresholds: ApplicantThresholds;
-  stages: { id: string; name: string; type: PipelineStageType; position: number }[];
+  /** In pipeline order. `benchmark` is the pass mark on interview rounds; null otherwise. */
+  stages: { id: string; name: string; type: PipelineStageType; position: number; benchmark: number | null }[];
   currentStageId: string | null;
   /** Oldest first. */
   history: ApplicantHistoryEntry[];
