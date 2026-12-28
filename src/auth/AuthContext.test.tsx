@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { AxiosError, type AxiosAdapter, type InternalAxiosRequestConfig } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ACCESS_DENIED_EVENT, api } from '../api/client';
+import { ACCESS_DENIED_EVENT, api, refreshSession } from '../api/client';
 import { tokenStore } from '../api/tokenStore';
 import type { UserResponse } from '../api/types';
 import { makeUser } from '../test/authHarness';
@@ -67,6 +67,27 @@ describe('the API client', () => {
 });
 
 describe('the session', () => {
+  it('shares one refresh request across concurrent restores so the rotating cookie is spent once', async () => {
+    let calls = 0;
+    serve((config) => {
+      if (config.url === '/auth/refresh') {
+        calls += 1;
+        return {
+          status: 200,
+          data: { accessToken: 'a-1', expiresIn: 900, user: signedIn(['team.view']) },
+        };
+      }
+      return { status: 404, data: {} };
+    });
+
+    const [first, second] = await Promise.all([refreshSession(), refreshSession()]);
+
+    expect(calls).toBe(1);
+    expect(first?.accessToken).toBe('a-1');
+    expect(second?.accessToken).toBe('a-1');
+    expect(tokenStore.getAccessToken()).toBe('a-1');
+  });
+
   it('reads the user again after a refusal, once for a burst of them', async () => {
     let meCalls = 0;
     serve((config) => {

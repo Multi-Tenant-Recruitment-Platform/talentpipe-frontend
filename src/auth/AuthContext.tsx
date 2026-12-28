@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { ACCESS_DENIED_EVENT, api, SESSION_EXPIRED_EVENT } from '../api/client';
+import { ACCESS_DENIED_EVENT, api, refreshSession, SESSION_EXPIRED_EVENT } from '../api/client';
 import { tokenStore } from '../api/tokenStore';
 import type { AuthResponse, RegisterRequest, RegisterResponse, UserResponse } from '../api/types';
 import {
@@ -82,13 +82,15 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
     let cancelled = false;
     async function restore() {
       try {
-        const { data } = await api.post<AuthResponse>('/auth/refresh');
+        // refreshSession is single-flight, so StrictMode's second mount (or a
+        // cookie rotation racing another call) never spends the cookie twice.
+        const data = await refreshSession();
         if (!cancelled) {
-          applyAuth(data);
-        }
-      } catch {
-        if (!cancelled) {
-          clearAuth();
+          if (data) {
+            applyAuth(data);
+          } else {
+            clearAuth();
+          }
         }
       } finally {
         if (!cancelled) {

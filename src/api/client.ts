@@ -43,23 +43,32 @@ interface RetriableConfig extends InternalAxiosRequestConfig {
   _retried?: boolean;
 }
 
-/** Single-flight guard: many 401s at once trigger exactly one refresh call. */
-let refreshInFlight: Promise<string | null> | null = null;
+/**
+ * Single-flight guard: concurrent refreshes (a burst of 401s, or React
+ * StrictMode invoking the startup restore effect twice) share ONE request.
+ * That matters because refresh tokens rotate: a second parallel request with
+ * the same cookie would be rejected and would sign the user back out.
+ */
+let refreshInFlight: Promise<AuthResponse | null> | null = null;
 
-async function refreshAccessToken(): Promise<string | null> {
-  try {
-    // Bare axios on purpose: the shared instance's interceptors must not
-    // recurse into another refresh attempt. withCredentials sends the
-    // HttpOnly refresh cookie; the backend rotates it in the response.
-    const { data } = await axios.post<AuthResponse>(`${BASE_URL}/auth/refresh`, undefined, {
-      withCredentials: true,
-    });
-    tokenStore.setAccessToken(data.accessToken);
-    return data.accessToken;
-  } catch {
-    tokenStore.clear();
-    return null;
+/** Rotates the HttpOnly refresh cookie once and returns the new session, or null. */
+export function refreshSession(): Promise<AuthResponse | null> {
+  if (!refreshInFlight) {
+    refreshInFlight = api
+      .post<AuthResponse>('/auth/refresh')
+      .then(({ data }) => {
+        tokenStore.setAccessToken(data.accessToken);
+        return data;
+      })
+      .catch(() => {
+        tokenStore.clear();
+        return null;
+      })
+      .finally(() => {
+        refreshInFlight = null;
+      });
   }
+  return refreshInFlight;
 }
 
 api.interceptors.response.use(undefined, async (error: AxiosError) => {
@@ -70,12 +79,9 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
 
   if (error.response?.status === 401 && original && !original._retried && !isAuthAttempt) {
     original._retried = true;
-    refreshInFlight ??= refreshAccessToken().finally(() => {
-      refreshInFlight = null;
-    });
-    const newAccessToken = await refreshInFlight;
-    if (newAccessToken) {
-      original.headers.Authorization = `Bearer ${newAccessToken}`;
+    const refreshed = await refreshSession();
+    if (refreshed) {
+      original.headers.Authorization = `Bearer ${refreshed.accessToken}`;
       return api(original);
     }
     window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
