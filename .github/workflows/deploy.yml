@@ -1,15 +1,18 @@
-# Deploys the app to S3 + CloudFront.
+# Deploys the app to production S3 + CloudFront, only after staging passed.
 #
 # Runs on every push to master, or by hand with a commit, tag or branch (pick
-# an older commit to roll back). Builds and tests the commit, uploads it to the
-# SPA bucket and invalidates index.html. The AWS setup is in talentpipe-backend
-# (infra/terraform, docs/DEPLOYMENT.md).
+# an older commit to roll back). The `staging` job calls the reusable
+# deploy-staging.yml workflow, which tests the commit and ships it to staging.
+# Only after that job succeeds does `deploy` wait for the `production`
+# environment's required-reviewers approval, then ship the same commit to
+# production. A failed staging release therefore stops the live release.
 #
 # It doesn't hang off frontend-ci (workflow_run) on purpose: CI also runs for
 # pull requests from forks, and this should only ever run code from this repo.
 #
 # AWS access is through OIDC, no keys in GitHub. The role only trusts this
-# repo's `production` environment.
+# repo's `production` environment. Configure required reviewers on the
+# `production` environment in both repos so a live release waits for approval.
 #
 # Repository variables (from `terraform output` in talentpipe-backend):
 # AWS_REGION, AWS_DEPLOY_ROLE_ARN, SPA_BUCKET, CLOUDFRONT_DISTRIBUTION_ID and
@@ -34,8 +37,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  staging:
+    name: Staging release gate
+    uses: ./.github/workflows/deploy-staging.yml
+    with:
+      commit: ${{ inputs.ref || github.sha }}
+    permissions:
+      contents: read
+      id-token: write
+
   deploy:
     name: Deploy to production
+    needs: staging
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 20
@@ -48,10 +61,10 @@ jobs:
       SITE_URL: ${{ vars.SITE_URL }}
 
     steps:
-      - name: Check out the commit to deploy
+      - name: Check out the tested commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.staging.outputs.sha }}
           persist-credentials: false
 
       - name: Set up Node.js

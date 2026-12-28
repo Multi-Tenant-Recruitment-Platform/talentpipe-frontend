@@ -1,8 +1,10 @@
 # Deploys the app to the staging S3 bucket + CloudFront distribution.
 #
 # Runs on a push to the `staging` branch, or by hand with a commit, tag or
-# branch. Builds and tests the commit, uploads it to the staging SPA bucket
-# and invalidates index.html. The AWS setup is in talentpipe-backend
+# branch. It is also called as the release gate by deploy.yml: every
+# production release must pass through this workflow for the same commit
+# first. Builds and tests the commit, uploads it to the staging SPA bucket and
+# invalidates index.html. The AWS setup is in talentpipe-backend
 # (infra/terraform, docs/DEPLOYMENT.md, "Staging on AWS").
 #
 # AWS access is through OIDC, no keys in GitHub. The role only trusts this
@@ -23,6 +25,16 @@ on:
         description: Commit, tag or branch to deploy to staging.
         required: true
         default: development
+  workflow_call:
+    inputs:
+      commit:
+        description: Commit to test and deploy to staging before a production release.
+        required: true
+        type: string
+    outputs:
+      sha:
+        description: Tested and deployed commit SHA.
+        value: ${{ jobs.deploy.outputs.sha }}
 
 permissions:
   contents: read
@@ -37,6 +49,8 @@ jobs:
     runs-on: ubuntu-latest
     environment: staging
     timeout-minutes: 20
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
     permissions:
       contents: read
       id-token: write # to ask GitHub for the OIDC token AWS exchanges for the role
@@ -49,8 +63,12 @@ jobs:
       - name: Check out the commit to deploy
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ inputs.commit || inputs.ref || github.sha }}
           persist-credentials: false
+
+      - name: Resolve the commit
+        id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
