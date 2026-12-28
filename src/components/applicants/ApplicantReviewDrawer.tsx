@@ -345,7 +345,8 @@ function ReviewBody({
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-start gap-4">
         <Avatar firstName={candidate.name} size="lg" />
-        <div className="min-w-0 flex-1">
+        {/* The minimum width makes the score wrap below on a phone instead of squeezing the name. */}
+        <div className="min-w-36 flex-1">
           <Typography.Title level={2} className="m-0 text-section text-slate-900">
             {candidate.name}
           </Typography.Title>
@@ -392,10 +393,10 @@ function ReviewBody({
               format={() => (
                 <span className="text-lead font-semibold tabular-nums text-slate-900">{overall}</span>
               )}
-              aria-label={`AI score ${overall} out of 100`}
+              aria-label={`Semantic Match ${overall} out of 100`}
             />
           )}
-          <span className="text-caption text-slate-500">AI score</span>
+          <span className="text-caption text-slate-500">Semantic Match</span>
         </div>
       </header>
 

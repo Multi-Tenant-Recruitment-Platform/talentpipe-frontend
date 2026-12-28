@@ -10,7 +10,7 @@ import type {
 /** Which applicants the list shows; `all` includes withdrawn ones. */
 export type ApplicantBand = 'all' | 'pending' | 'manual' | 'auto' | 'rejected';
 
-/** `default`: advanced, then manual review, then pending, then rejected — highest score first within each. */
+/** `default`: advanced, then manual review, then pending, then rejected — highest Semantic Match first within each. */
 export type ApplicantSort = 'default' | 'score' | 'appliedAt' | 'name';
 
 export interface ApplicantQuery {

@@ -145,7 +145,7 @@ describe('the figures', () => {
       'href',
       '/dashboard/applicants/v-1/a-Amara%20Silva',
     );
-    expect(card('Top candidates').getByLabelText('AI score 88 out of 100')).toBeInTheDocument();
+    expect(card('Top candidates').getByLabelText('Semantic Match 88 out of 100')).toBeInTheDocument();
     expect(card('Top candidates').getByText('Strong match')).toBeInTheDocument();
   });
 

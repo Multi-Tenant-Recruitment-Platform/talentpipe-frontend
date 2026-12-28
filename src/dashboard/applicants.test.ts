@@ -8,6 +8,7 @@ import {
   isDemoScore,
   matchBand,
   needReview,
+  orderSentence,
   pipelineSteps,
   verdictSentence,
   newArrivals,
@@ -38,6 +39,22 @@ describe('scorePlaceholder', () => {
     expect(scorePlaceholder({ scoreStatus: 'PENDING', reviewStatus: 'MANUAL_REVIEW' })).toBe('Match pending');
     expect(scorePlaceholder({ scoreStatus: 'SCORING_FAILED', reviewStatus: 'MANUAL_REVIEW' })).toBe('Not scored');
     expect(scorePlaceholder({ scoreStatus: 'PENDING', reviewStatus: 'REJECTED' })).toBe('No score');
+  });
+});
+
+describe('orderSentence', () => {
+  it.each([
+    ['default', 'Ranked by review status, then Semantic Match.'],
+    ['score', 'Ranked by Semantic Match, highest first.'],
+    ['appliedAt', 'Sorted by application date, newest first.'],
+    ['name', 'Sorted by name, A to Z.'],
+  ] as const)('says what the %s order is', (sort, sentence) => {
+    expect(orderSentence(sort)).toBe(sentence);
+  });
+
+  it('does not claim a name order in blind mode, where the names are hidden', () => {
+    expect(orderSentence('name', true)).toBe('Sorted by applicant number.');
+    expect(orderSentence('score', true)).toBe('Ranked by Semantic Match, highest first.');
   });
 });
 
@@ -93,6 +110,10 @@ describe('URL state', () => {
       page: 2,
       size: DEFAULT_QUERY.size,
     });
+  });
+
+  it('ignores an unsupported sort value and falls back to default', () => {
+    expect(parseApplicantQuery(new URLSearchParams('sort=semanticMatch')).sort).toBe('default');
   });
 
   it('falls back to the defaults for anything it does not know', () => {
