@@ -35,7 +35,6 @@ const BOARD = {
       appliedAt: '2026-12-23T10:27:45.989073Z',
       stageId: SCREENING,
       version: 2,
-      semanticMatch: null,
       stageEnteredAt: '2026-12-24T11:27:46.653085Z',
     },
   ],

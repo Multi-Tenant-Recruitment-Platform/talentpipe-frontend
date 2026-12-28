@@ -11,7 +11,6 @@ import {
   stageLabel,
 } from '../../dashboard/applicants';
 import { formatDate, formatRelativeTime } from '../../utils/format';
-import { SemanticMatchTag } from './SemanticMatch';
 
 /** The AI matching score as a badge, "88 / 100", tinted by which threshold it reached. */
 export function ScoreBadge({
@@ -28,7 +27,7 @@ export function ScoreBadge({
   return (
     <span
       className={`inline-flex rounded-pill px-2.5 py-0.5 text-caption font-semibold tabular-nums ${TONE_CLASS[scoreTone(row.score, thresholds)]}`}
-      aria-label={`AI score ${row.score} out of 100`}
+      aria-label={`Semantic Match ${row.score} out of 100`}
     >
       {row.score} / 100
     </span>
@@ -126,13 +125,8 @@ export function ApplicantsTable({
     },
     {
       key: 'score',
-      title: 'AI score',
-      render: (_, row) => <ScoreBadge row={row} thresholds={thresholds} />,
-    },
-    {
-      key: 'semanticMatch',
       title: <span className="whitespace-nowrap">Semantic Match</span>,
-      render: (_, row) => <SemanticMatchTag semanticMatch={row.semanticMatch} />,
+      render: (_, row) => <ScoreBadge row={row} thresholds={thresholds} />,
     },
     {
       key: 'stage',

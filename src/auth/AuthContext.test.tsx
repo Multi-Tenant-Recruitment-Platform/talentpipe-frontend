@@ -100,6 +100,48 @@ describe('the session', () => {
     expect(meCalls).toBe(1);
   });
 
+  it('keeps the saved session when the server cannot be asked, and drops it when refused', async () => {
+    let status = 502;
+    serve(() => ({ status, data: {} }));
+    tokenStore.setRefreshToken('r-1');
+    const first = render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('permissions')).toHaveTextContent('signed out'));
+    expect(tokenStore.getRefreshToken()).toBe('r-1');
+    first.unmount();
+
+    status = 401;
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+    await waitFor(() => expect(tokenStore.getRefreshToken()).toBeNull());
+  });
+
+  it('spends the refresh token once, however many requests find the access token expired', async () => {
+    let refreshes = 0;
+    serve((config) => {
+      if (config.url === '/auth/refresh') {
+        refreshes += 1;
+        expect(config.headers.Authorization).toBeUndefined();
+        return { status: 200, data: { accessToken: 'new', refreshToken: 'r-2', tokenType: 'Bearer', user: signedIn([]) } };
+      }
+      return config.headers.Authorization === 'Bearer new' ? { status: 200, data: 'ok' } : { status: 401, data: {} };
+    });
+    tokenStore.setAccessToken('old');
+    tokenStore.setRefreshToken('r-1');
+
+    const answers = await Promise.all([api.get('/jobs'), api.get('/team'), api.get('/roles')]);
+
+    expect(answers.map((answer) => answer.data as string)).toEqual(['ok', 'ok', 'ok']);
+    expect(refreshes).toBe(1);
+    expect(tokenStore.getRefreshToken()).toBe('r-2');
+  });
+
   it('does nothing for a refusal while signed out', async () => {
     let meCalls = 0;
     serve((config) => {

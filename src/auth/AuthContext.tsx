@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { ACCESS_DENIED_EVENT, api, SESSION_EXPIRED_EVENT } from '../api/client';
+import { ACCESS_DENIED_EVENT, api, refreshSession, SESSION_EXPIRED_EVENT } from '../api/client';
 import { tokenStore } from '../api/tokenStore';
 import type { AuthResponse, RegisterRequest, RegisterResponse, UserResponse } from '../api/types';
 import {
@@ -79,25 +79,17 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   useEffect(() => {
     let cancelled = false;
     async function restore() {
-      const refreshToken = tokenStore.getRefreshToken();
-      if (!refreshToken) {
-        setInitializing(false);
-        return;
-      }
-      try {
-        const { data } = await api.post<AuthResponse>('/auth/refresh', { refreshToken });
-        if (!cancelled) {
-          applyAuth(data);
-        }
-      } catch {
-        if (!cancelled) {
+      if (tokenStore.getRefreshToken()) {
+        const refreshed = await refreshSession();
+        if (cancelled) return;
+        if (refreshed.status === 'ok') {
+          applyAuth(refreshed.auth);
+        } else if (refreshed.status === 'rejected') {
           clearAuth();
         }
-      } finally {
-        if (!cancelled) {
-          setInitializing(false);
-        }
+        // Unavailable: the saved session stays, so reloading once the server is back restores it.
       }
+      setInitializing(false);
     }
     void restore();
     return () => {

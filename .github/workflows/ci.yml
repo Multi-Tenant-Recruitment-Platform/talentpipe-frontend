@@ -32,6 +32,9 @@ jobs:
           npm ci --ignore-scripts
           npm run build
 
+      - name: Lint
+        run: npm run lint
+
       - name: Test
         run: npm test
 

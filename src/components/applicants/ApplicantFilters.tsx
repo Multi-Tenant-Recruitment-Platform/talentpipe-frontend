@@ -10,8 +10,7 @@ export const SEARCH_DEBOUNCE_MS = 300;
 
 const SORT_OPTIONS: { value: ApplicantSort; label: string }[] = [
   { value: 'default', label: 'Best match first' },
-  { value: 'score', label: 'Highest score' },
-  { value: 'semanticMatch', label: 'Semantic Match' },
+  { value: 'score', label: 'Semantic Match' },
   { value: 'appliedAt', label: 'Newest applications' },
   { value: 'name', label: 'Name' },
 ];
@@ -64,24 +63,27 @@ export function ApplicantFilters({
 
   return (
     <Flex wrap align="center" justify="space-between" gap={12}>
-      <fieldset className="m-0 shrink-0 border-0 p-0">
-        <legend className="sr-only">Filter applicants by review status</legend>
-        <Radio.Group
-          value={band}
-          onChange={(e) => onBandChange(e.target.value as ApplicantBand)}
-          optionType="button"
-          buttonStyle="solid"
-          options={BANDS.map(({ id, label, count }) => ({
-            value: id,
-            label: (
-              <span className="inline-flex items-center gap-1.5">
-                {label}
-                <span className="tabular-nums opacity-75">{count(counts)}</span>
-              </span>
-            ),
-          }))}
-        />
-      </fieldset>
+      {/* The filters do not fit a phone: they scroll, and the padding keeps the focus ring inside the box. */}
+      <div className="tp-segment-scroll -m-1 max-w-full overflow-x-auto p-1">
+        <fieldset className="m-0 border-0 p-0">
+          <legend className="sr-only">Filter applicants by review status</legend>
+          <Radio.Group
+            value={band}
+            onChange={(e) => onBandChange(e.target.value as ApplicantBand)}
+            optionType="button"
+            buttonStyle="solid"
+            options={BANDS.map(({ id, label, count }) => ({
+              value: id,
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  {label}
+                  <span className="tabular-nums">{count(counts)}</span>
+                </span>
+              ),
+            }))}
+          />
+        </fieldset>
+      </div>
 
       <Flex wrap align="center" gap={12} className="flex-1 justify-end">
         <div>

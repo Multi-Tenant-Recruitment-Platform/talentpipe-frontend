@@ -15,6 +15,7 @@ import { ReviewStatusTag, ScoreBadge } from '../applicants/ApplicantsTable';
 import { Avatar } from '../dashboard/Avatar';
 import { Button } from '../ui/Button';
 import { MoveMenu } from './MoveMenu';
+import { StageHistoryButton } from './StageHistoryButton';
 
 /** Above this many candidates, the table pages. */
 const PAGE_SIZE = 25;
@@ -25,23 +26,6 @@ function NotAvailable() {
     <span className="text-slate-400" title="Not available yet">
       <span aria-hidden>—</span>
       <span className="sr-only">Not available</span>
-    </span>
-  );
-}
-
-/** How closely the CV matches the job description in meaning: the figure, with a slim bar where there is room. */
-export function MatchValue({ card, bar = true }: Readonly<{ card: BoardCard; bar?: boolean }>) {
-  const match = card.semanticMatch ?? null;
-  if (match === null) return <NotAvailable />;
-  const value = Math.max(0, Math.min(100, Math.round(match)));
-  return (
-    <span className="inline-flex items-center gap-2">
-      <span className="w-9 text-small font-semibold tabular-nums text-slate-800">{value}%</span>
-      {bar && (
-        <span aria-hidden className="h-1.5 w-12 overflow-hidden rounded-pill bg-slate-100">
-          <span className="block h-full rounded-pill bg-primary-500" style={{ width: `${value}%` }} />
-        </span>
-      )}
     </span>
   );
 }
@@ -102,7 +86,7 @@ function MoveAction({ card, controls }: Readonly<{ card: BoardCard; controls: Mo
   );
 }
 
-/** Opens the candidate's application, where a manual-review decision is taken. */
+/** Opens the candidate's application, where a decision is taken. */
 function ViewApplication({ card, onOpen }: Readonly<{ card: BoardCard; onOpen: (card: BoardCard) => void }>) {
   return (
     <Tooltip title="View application">
@@ -172,13 +156,12 @@ function Applied({ card }: Readonly<{ card: BoardCard }>) {
 const HEADER_SORT: Partial<Record<string, { sort: StageSort; order: 'ascend' | 'descend' }>> = {
   candidate: { sort: 'name', order: 'ascend' },
   score: { sort: 'score', order: 'descend' },
-  match: { sort: 'match', order: 'descend' },
   days: { sort: 'days', order: 'descend' },
 };
 
 /**
  * A stage's candidates on a wide screen: one row each, with the figures a
- * recruiter compares — AI score, semantic match, days in the stage — and "Move
+ * recruiter compares — AI score and days in the stage — and "Move
  * to" and View at the row's end. Headers sort the same way as the Sort menu (one order,
  * kept in the address).
  */
@@ -190,6 +173,7 @@ export function StageCandidatesTable({
   onSortChange,
   empty,
   onOpen,
+  onHistory,
   controls,
   label,
 }: Readonly<{
@@ -200,6 +184,7 @@ export function StageCandidatesTable({
   onSortChange: (sort: StageSort) => void;
   empty: ReactNode;
   onOpen: (card: BoardCard) => void;
+  onHistory: (card: BoardCard) => void;
   controls: MoveControls;
   /** Names the table for a screen reader, when a stage shows two. */
   label: string;
@@ -233,12 +218,6 @@ export function StageCandidatesTable({
       render: (_, card) => <ScoreBadge row={card} thresholds={thresholds} />,
     },
     {
-      key: 'match',
-      title: <span title="Semantic match: how closely the CV matches the job description in meaning">Match</span>,
-      ...sortable('match'),
-      render: (_, card) => <MatchValue card={card} />,
-    },
-    {
       key: 'days',
       title: 'In stage',
       ...sortable('days'),
@@ -250,6 +229,7 @@ export function StageCandidatesTable({
       align: 'right',
       render: (_, card) => (
         <span className="inline-flex items-center justify-end gap-2">
+          <StageHistoryButton card={card} onHistory={onHistory} />
           <MoveAction card={card} controls={controls} />
           <ViewApplication card={card} onOpen={onOpen} />
         </span>
@@ -293,6 +273,7 @@ export function StageCandidateList({
   now,
   empty,
   onOpen,
+  onHistory,
   controls,
   label,
 }: Readonly<{
@@ -301,6 +282,7 @@ export function StageCandidateList({
   now: number;
   empty: ReactNode;
   onOpen: (card: BoardCard) => void;
+  onHistory: (card: BoardCard) => void;
   controls: MoveControls;
   label: string;
 }>) {
@@ -318,17 +300,11 @@ export function StageCandidateList({
               <ReviewStatusTag status={card.reviewStatus} />
             </CandidateIdentity>
           </div>
-          <dl className="m-0 mt-3 grid grid-cols-3 gap-2 rounded-lg bg-canvas p-3">
+          <dl className="m-0 mt-3 grid grid-cols-2 gap-2 rounded-lg bg-canvas p-3">
             <div className="min-w-0">
               <dt className="text-caption text-slate-500">AI score</dt>
               <dd className="m-0 mt-1">
                 <ScoreBadge row={card} thresholds={thresholds} />
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-caption text-slate-500">Match</dt>
-              <dd className="m-0 mt-1">
-                <MatchValue card={card} bar={false} />
               </dd>
             </div>
             <div className="min-w-0">
@@ -340,7 +316,10 @@ export function StageCandidateList({
           </dl>
           <div className="mt-3 flex items-center justify-between gap-2">
             <Applied card={card} />
-            <MoveAction card={card} controls={controls} />
+            <span className="inline-flex items-center gap-2">
+              <StageHistoryButton card={card} onHistory={onHistory} />
+              <MoveAction card={card} controls={controls} />
+            </span>
           </div>
         </li>
       ))}

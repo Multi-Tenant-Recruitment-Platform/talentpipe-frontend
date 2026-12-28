@@ -1,10 +1,12 @@
 import type { ApplicantBand, ApplicantQuery, ApplicantSort } from '../api/applicants';
 import type {
   ApplicantCounts,
+  ApplicantHistoryEntry,
   ApplicantReview,
   ApplicantRow,
   ApplicantThresholds,
   ApplicationEventType,
+  HistoryOrigin,
   ReviewStatus,
 } from '../api/types';
 
@@ -35,7 +37,7 @@ export const REVIEW_STATUS: Record<ReviewStatus, { label: string; tone: Tone }> 
   AUTO_ADVANCED: { label: 'Auto-advanced', tone: 'success' },
   ADVANCED_BY_RECRUITER: { label: 'Advanced by recruiter', tone: 'highlight' },
   MANUAL_REVIEW: { label: 'Manual review', tone: 'warning' },
-  PENDING_SCREENING: { label: 'Awaiting screening', tone: 'neutral' },
+  PENDING_SCREENING: { label: 'Awaiting review', tone: 'neutral' },
   REJECTED: { label: 'Rejected', tone: 'error' },
   WITHDRAWN: { label: 'Withdrawn', tone: 'neutral' },
 };
@@ -43,10 +45,21 @@ export const REVIEW_STATUS: Record<ReviewStatus, { label: string; tone: Tone }> 
 /** The filter pills, in order, with the count each shows. */
 export const BANDS: { id: ApplicantBand; label: string; count: (counts: ApplicantCounts) => number }[] = [
   { id: 'all', label: 'All', count: (c) => c.all },
-  { id: 'auto', label: 'Auto-Advanced', count: (c) => c.autoAdvanced },
+  { id: 'pending', label: 'Awaiting Review', count: (c) => c.pending },
   { id: 'manual', label: 'Manual Review', count: (c) => c.manualReview },
+  { id: 'auto', label: 'Advanced', count: (c) => c.autoAdvanced },
   { id: 'rejected', label: 'Rejected', count: (c) => c.rejected },
 ];
+
+/** Whether a recruiter still has to decide: a new application, or one sent back for review. */
+export function awaitsRecruiter(status: ReviewStatus): boolean {
+  return status === 'PENDING_SCREENING' || status === 'MANUAL_REVIEW';
+}
+
+/** How many applicants a recruiter still has to decide on. */
+export function needReview(counts: Pick<ApplicantCounts, 'pending' | 'manualReview'>): number {
+  return counts.pending + counts.manualReview;
+}
 
 export const EMPTY_COUNTS: ApplicantCounts = {
   all: 0,
@@ -68,27 +81,9 @@ export function scoreTone(score: number, thresholds: ApplicantThresholds): Tone 
 /** What the score cell says when there is no number to show. */
 export function scorePlaceholder(row: Pick<ApplicantRow, 'scoreStatus' | 'reviewStatus'>): string {
   if (row.scoreStatus === 'SCORING_FAILED') return 'Not scored';
-  // A vacancy that doesn't screen sends applicants straight to a person: there is nothing to wait for.
-  if (row.reviewStatus === 'PENDING_SCREENING') return 'Scoring…';
+  // The score appears once the AI has read both the CV and the vacancy.
+  if (awaitsRecruiter(row.reviewStatus)) return 'Match pending';
   return 'No score';
-}
-
-/**
- * What there is to say about an application's Semantic Match:
- * a percentage; a score made without one, because the CV or the vacancy has
- * not been embedded yet; or nothing, because it has not been scored.
- */
-export type SemanticMatch = { kind: 'match'; percent: number } | { kind: 'rubricOnly' } | { kind: 'notScored' };
-
-export function semanticMatchOf(
-  semanticMatch: number | null | undefined,
-  overallScore: number | null | undefined,
-): SemanticMatch {
-  // A server that does not compute it yet leaves the field out: the same as having none.
-  if (typeof semanticMatch === 'number' && Number.isFinite(semanticMatch)) {
-    return { kind: 'match', percent: Math.min(100, Math.max(0, Math.round(semanticMatch))) };
-  }
-  return typeof overallScore === 'number' ? { kind: 'rubricOnly' } : { kind: 'notScored' };
 }
 
 /** The line above the list saying what its order is. */
@@ -99,9 +94,8 @@ export function orderSentence(sort: ApplicantSort, blindMode = false): string {
 }
 
 const ORDER_SENTENCE: Record<ApplicantSort, string> = {
-  default: 'Ranked by review status, then AI score.',
-  score: 'Ranked by AI score, highest first.',
-  semanticMatch: 'Ranked by Semantic Match, closest first.',
+  default: 'Ranked by review status, then Semantic Match.',
+  score: 'Ranked by Semantic Match, highest first.',
   appliedAt: 'Sorted by application date, newest first.',
   name: 'Sorted by name, A to Z.',
 };
@@ -122,9 +116,9 @@ function implicitStep(status: ReviewStatus): number {
   return 1;
 }
 
-/** One sentence under the pills saying what the bands mean for this vacancy. */
+/** One sentence under the heading saying what the score's colours mean for this vacancy. */
 export function thresholdsSentence(thresholds: ApplicantThresholds): string {
-  const rule = `Auto-advance from ${thresholds.auto}, manual review from ${thresholds.manual}, below that rejected.`;
+  const rule = `A score of ${thresholds.auto} or more is a strong match, ${thresholds.manual} or more a possible one. A recruiter decides every application.`;
   return thresholds.fromPipeline
     ? rule
     : `${rule} This vacancy has no pipeline of its own, so the default thresholds apply.`;
@@ -137,7 +131,7 @@ export function thresholdsSentence(thresholds: ApplicantThresholds): string {
 export const PAGE_SIZE = 20;
 
 const BAND_IDS = new Set<string>(BANDS.map((band) => band.id));
-const SORTS = new Set<ApplicantSort>(['default', 'score', 'semanticMatch', 'appliedAt', 'name']);
+const SORTS = new Set<ApplicantSort>(['default', 'score', 'appliedAt', 'name']);
 
 export const DEFAULT_QUERY: ApplicantQuery = { band: 'all', q: '', sort: 'default', page: 0, size: PAGE_SIZE };
 
@@ -198,38 +192,50 @@ export function isDemoScore(modelVersion: string | null | undefined): boolean {
   return !!modelVersion && modelVersion.startsWith('stub');
 }
 
+/** Which side of the vacancy's thresholds a score falls, in words. */
+export function matchBand(score: number, thresholds: Pick<ApplicantThresholds, 'auto' | 'manual'>): string {
+  if (score >= thresholds.auto) return 'Strong match';
+  if (score >= thresholds.manual) return 'Possible match';
+  return 'Low match';
+}
+
+/** The thresholds a review's score is read against: the ones sent with it, or the vacancy's. */
+export function reviewThresholds(review: Pick<ApplicantReview, 'score' | 'thresholds'>): ApplicantThresholds {
+  return {
+    auto: review.score?.autoThresholdUsed ?? review.thresholds.auto,
+    manual: review.score?.manualThresholdUsed ?? review.thresholds.manual,
+    fromPipeline: review.thresholds.fromPipeline,
+  };
+}
+
 /**
- * Why the application is where it is, in one or two sentences: which band
- * its score fell in against the thresholds it was judged by, and whether a
- * person has decided since. Rule-based, so it is always available — the AI's
- * own explanation will sit beside it once the service provides one.
+ * What the match score says and who decides, in one or two sentences. The
+ * score is advice: it never moves an application, so nothing here says it did.
  */
 export function verdictSentence(review: Pick<ApplicantReview, 'score' | 'thresholds' | 'application'>): string {
-  const { score, thresholds } = review;
+  const { score } = review;
   const status = review.application.reviewStatus;
   if (status === 'WITHDRAWN') return 'The candidate withdrew this application.';
   if (!score || score.overallScore === null) {
-    if (score?.status === 'SCORING_FAILED') {
-      return "This application couldn't be scored automatically, so a person reviews it.";
+    if (score?.status === 'SCORING_FAILED') return "This CV couldn't be scored, so it needs a person to read it.";
+    if (awaitsRecruiter(status)) {
+      return "There is no match score yet. It appears once the AI has read the CV and the vacancy; you don't have to wait for it to decide.";
     }
-    if (status === 'PENDING_SCREENING') return 'Waiting to be screened.';
-    if (status === 'MANUAL_REVIEW') return 'AI screening is off for this vacancy, so a person reviews every applicant.';
     return 'There is no AI score for this application.';
   }
   const value = score.overallScore;
-  const auto = score.autoThresholdUsed ?? thresholds.auto;
-  const manual = score.manualThresholdUsed ?? thresholds.manual;
+  const { auto, manual } = reviewThresholds(review);
   let sentence: string;
   if (value >= auto) {
-    sentence = `Scored ${value}, at or above the auto-advance threshold of ${auto}, so screening advanced them.`;
+    sentence = `Scored ${value}, a strong match: at or above ${auto}.`;
   } else if (value >= manual) {
-    sentence = `Scored ${value}, between the manual-review threshold of ${manual} and auto-advance at ${auto}, so a person decides.`;
+    sentence = `Scored ${value}, a possible match: between ${manual} and ${auto}.`;
   } else {
-    sentence = `Scored ${value}, below the manual-review threshold of ${manual}, so screening rejected them.`;
+    sentence = `Scored ${value}, a low match: below ${manual}.`;
   }
-  const rejectedByScreening = score.outcome === 'AUTO_REJECTED';
-  if (status === 'ADVANCED_BY_RECRUITER') return `${sentence} A recruiter has since advanced them.`;
-  if (status === 'REJECTED' && !rejectedByScreening) return `${sentence} A recruiter has since rejected them.`;
+  if (awaitsRecruiter(status)) return `${sentence} It is waiting for a recruiter to decide.`;
+  if (status === 'ADVANCED_BY_RECRUITER') return `${sentence} A recruiter has advanced them.`;
+  if (status === 'REJECTED') return `${sentence} The application was rejected.`;
   return sentence;
 }
 
@@ -247,6 +253,32 @@ export const HISTORY_LABEL: Record<ApplicationEventType, { label: string; tone: 
   HIRED: { label: 'Hired', tone: 'success' },
   WITHDRAWN: { label: 'Withdrew', tone: 'neutral' },
 };
+
+/** How each history origin reads on the timeline. */
+export const HISTORY_ORIGIN_LABEL: Record<HistoryOrigin, string> = {
+  SYSTEM: 'System',
+  AUTOMATIC: 'Automatic',
+  MANUAL: 'Manual',
+};
+
+/**
+ * Who caused a history line. The server sends `origin`; older answers without
+ * it fall back to the same rule (AI screening is automatic, a named actor is
+ * manual, everything else is the system).
+ */
+export function historyOriginOf(
+  entry: Pick<ApplicantHistoryEntry, 'type' | 'actorName' | 'origin'>,
+): HistoryOrigin {
+  if (entry.origin) return entry.origin;
+  if (
+    entry.type === 'AI_SCREENED' ||
+    entry.type === 'SCREENING_FAILED' ||
+    entry.type === 'SCREENING_SKIPPED'
+  ) {
+    return 'AUTOMATIC';
+  }
+  return entry.actorName ? 'MANUAL' : 'SYSTEM';
+}
 
 export interface PipelineSteps {
   titles: string[];

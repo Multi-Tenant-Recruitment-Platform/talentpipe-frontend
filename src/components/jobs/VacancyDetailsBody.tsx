@@ -204,9 +204,9 @@ export function VacancyDetailsBody({ vacancy }: Readonly<{ vacancy: JobVacancyRe
               value={vacancy.pipelineTemplateName ?? 'Template deleted — this vacancy keeps its own copy'}
             />
             <Fact label="Stages" value={pipelineShape(vacancy)} />
-            <Fact label="Auto-advance threshold" value={`${vacancy.autoThreshold}`} />
+            <Fact label="Strong-match threshold" value={`${vacancy.autoThreshold}`} />
             <Fact
-              label="Manual-review threshold"
+              label="Possible-match threshold"
               value={vacancy.manualThreshold === null ? '' : `${vacancy.manualThreshold}`}
             />
             <Fact label="Blind screening" value={vacancy.blindModeEnabled ? 'On' : 'Off'} />

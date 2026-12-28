@@ -9,9 +9,12 @@ import {
 } from '@ant-design/icons';
 import { Descriptions, Drawer, Grid, Progress, Skeleton, Steps, Tabs, Typography } from 'antd';
 import { useState } from 'react';
+import { applicantsApi } from '../../api/applicants';
+import { apiErrorMessage } from '../../api/client';
+import { apiErrorStatus } from '../../api/errors';
 import type { ApplicantReview, ApplicantRow } from '../../api/types';
 import { useCan } from '../../auth/useCan';
-import { pipelineSteps, scorePlaceholder, scoreTone, type Tone } from '../../dashboard/applicants';
+import { awaitsRecruiter, pipelineSteps, reviewThresholds, scorePlaceholder, scoreTone, type Tone } from '../../dashboard/applicants';
 import { useApplicantReview } from '../../dashboard/useApplicantReview';
 import { useSendToInterview } from '../../dashboard/useSendToInterview';
 import { slate, status as statusColor } from '../../theme/tokens';
@@ -21,11 +24,10 @@ import { EmptyState } from '../dashboard/EmptyState';
 import { ErrorState } from '../dashboard/ErrorState';
 import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { ApplicantCvPreview } from './ApplicantCvPreview';
-import { ApplicantCvSummary } from './ApplicantCvSummary';
-import { SemanticMatchSummary } from './SemanticMatch';
 import { ApplicantEvaluation } from './ApplicantEvaluation';
-import { ApplicantHistory } from './ApplicantHistory';
+import { StageHistoryPanel } from './StageHistoryPanel';
 import { ReviewStatusTag } from './ApplicantsTable';
 import { SendToInterviewDialog } from './SendToInterviewDialog';
 
@@ -39,8 +41,8 @@ const RING: Record<Tone, string> = {
 
 /**
  * One applicant's application, in a panel over the list: who they are, where
- * they are in the vacancy's pipeline, and — in tabs — why they scored as they
- * did, their CV, and everything that has happened so far.
+ * they are in the vacancy's pipeline, and — in tabs — how closely their CV
+ * matches, the CV itself, and everything that has happened so far.
  *
  * <p>Opened by its own address, so a refresh or a shared link reopens it, and
  * Back closes it. Previous and Next walk the list as it is shown, filters and
@@ -70,6 +72,10 @@ export function ApplicantReviewDrawer({
 }>) {
   const { state, retry, replace } = useApplicantReview(applicationId);
   const allow = useCan();
+  // The rejection being confirmed; sending to interview has its own flow below.
+  const [confirmingReject, setConfirmingReject] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
+  const [rejectError, setRejectError] = useState<string | null>(null);
   // Cleared when moving to another applicant, so a notice never sits on the wrong person.
   const [notice, setNotice] = useState<{ for: string; text: string } | null>(null);
   const send = useSendToInterview({
@@ -78,25 +84,54 @@ export function ApplicantReviewDrawer({
       setNotice({ for: updated.application.id, text: `${updated.candidate.name} was sent to the interview stage.` });
       onChanged?.();
     },
-    onStale: (target) => {
-      // Someone else decided first: show what is true now rather than retry blindly.
-      setNotice({
-        for: target.applicationId,
-        text: 'Someone else updated this applicant after you opened it. The latest version is now showing.',
-      });
-      retry();
-      onChanged?.();
-    },
+    onStale: (target) => showLatest(target.applicationId),
     onScorecardRequired: onScorecardRequired
       ? (details, target) => onScorecardRequired(target.applicationId, details.stageId)
       : undefined,
   });
 
   const review = state.status === 'ready' ? state.review : null;
-  // Only a person deciding on a manual-review applicant sends them on: auto-advanced
-  // applicants are at interview already, and rejected ones stay rejected.
-  const canSend = !!review && review.application.reviewStatus === 'MANUAL_REVIEW' && allow('pipeline.manage');
+  // Anyone still waiting for a decision can be sent on: advanced applicants are
+  // at interview already, and rejected ones stay rejected.
+  const canSend = !!review && awaitsRecruiter(review.application.reviewStatus) && allow('pipeline.manage');
+  const canReject =
+    !!review && !['REJECTED', 'WITHDRAWN'].includes(review.application.reviewStatus) && allow('pipeline.manage');
 
+  /** Someone else decided first: show what is true now rather than retry blindly. */
+  function showLatest(id: string) {
+    setNotice({
+      for: id,
+      text: 'Someone else updated this applicant after you opened it. The latest version is now showing.',
+    });
+    retry();
+    onChanged?.();
+  }
+
+  async function reject() {
+    if (!review) return;
+    const { id, version } = review.application;
+    setRejecting(true);
+    setRejectError(null);
+    try {
+      await applicantsApi.reject(id, version);
+      setConfirmingReject(false);
+      setNotice({ for: id, text: `${review.candidate.name} was rejected. We're letting them know by email.` });
+      retry();
+      onChanged?.();
+    } catch (err: unknown) {
+      const status = apiErrorStatus(err);
+      if (status === 409) {
+        setConfirmingReject(false);
+        showLatest(id);
+      } else if (status === 403) {
+        setRejectError('Your role no longer allows moving applicants. Sign out and back in if you think this is wrong.');
+      } else {
+        setRejectError(apiErrorMessage(err, "We couldn't save that decision. Try again in a moment."));
+      }
+    } finally {
+      setRejecting(false);
+    }
+  }
   const screens = Grid.useBreakpoint();
   const index = rows.findIndex((row) => row.applicationId === applicationId);
   const previous = index > 0 ? rows[index - 1] : null;
@@ -114,6 +149,17 @@ export function ApplicantReviewDrawer({
       closable={{ 'aria-label': 'Close' }}
       extra={
         <span className="flex items-center gap-2">
+          {canReject && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setRejectError(null);
+                setConfirmingReject(true);
+              }}
+            >
+              Reject
+            </Button>
+          )}
           {canSend && (
             <Button
               variant="primary"
@@ -187,6 +233,25 @@ export function ApplicantReviewDrawer({
       {state.status === 'ready' && <ReviewBody review={state.review} />}
 
       <SendToInterviewDialog flow={send} />
+      {review && (
+        <ConfirmDialog
+          open={confirmingReject}
+          title="Reject this applicant?"
+          description={
+            <>
+              <strong>{review.candidate.name}</strong> will see their application as rejected, and we'll tell them by
+              email.
+            </>
+          }
+          confirmLabel="Reject applicant"
+          busyLabel="Rejecting…"
+          tone="danger"
+          busy={rejecting}
+          error={rejectError}
+          onConfirm={() => void reject()}
+          onCancel={() => setConfirmingReject(false)}
+        />
+      )}
     </Drawer>
   );
 }
@@ -208,7 +273,7 @@ function ReviewBody({ review }: Readonly<{ review: ApplicantReview }>) {
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-start gap-4">
         <Avatar firstName={candidate.name} size="lg" />
-        {/* The minimum width makes the scores wrap below on a phone instead of squeezing the name. */}
+        {/* The minimum width makes the score wrap below on a phone instead of squeezing the name. */}
         <div className="min-w-36 flex-1">
           <Typography.Title level={2} className="m-0 text-section text-slate-900">
             {candidate.name}
@@ -219,7 +284,7 @@ function ReviewBody({ review }: Readonly<{ review: ApplicantReview }>) {
           </div>
           {blind ? (
             <p className="m-0 mt-2 flex items-center gap-1.5 text-small text-slate-500">
-              <EyeInvisibleOutlined aria-hidden />
+              <EyeInvisibleOutlined aria-hidden className="shrink-0" />
               Blind mode is on: who the candidate is stays hidden.
             </p>
           ) : (
@@ -252,16 +317,15 @@ function ReviewBody({ review }: Readonly<{ review: ApplicantReview }>) {
               type="circle"
               size={76}
               percent={overall}
-              strokeColor={RING[scoreTone(overall, review.thresholds)]}
+              strokeColor={RING[scoreTone(overall, reviewThresholds(review))]}
               format={() => (
                 <span className="text-lead font-semibold tabular-nums text-slate-900">{overall}</span>
               )}
-              aria-label={`AI score ${overall} out of 100`}
+              aria-label={`Semantic Match ${overall} out of 100`}
             />
           )}
-          <span className="text-caption text-slate-500">AI score</span>
+          <span className="text-caption text-slate-500">Semantic Match</span>
         </div>
-        <SemanticMatchSummary semanticMatch={score?.semanticMatch} overallScore={overall} />
       </header>
 
       <section aria-label="Recruitment stage" className="rounded-xl border border-slate-200 p-4">
@@ -295,7 +359,6 @@ function ReviewBody({ review }: Readonly<{ review: ApplicantReview }>) {
                     },
                   ]}
                 />
-                <ApplicantCvSummary score={review.score} />
                 <ApplicantEvaluation review={review} />
               </div>
             ),
@@ -304,13 +367,18 @@ function ReviewBody({ review }: Readonly<{ review: ApplicantReview }>) {
             key: 'cv',
             label: 'CV',
             children: (
-              <ApplicantCvPreview applicationId={application.id} candidateName={candidate.name} cv={review.cv} />
+              <ApplicantCvPreview
+                applicationId={application.id}
+                candidateName={candidate.name}
+                blind={blind}
+                cv={review.cv}
+              />
             ),
           },
           {
             key: 'history',
             label: `History (${review.history.length})`,
-            children: <ApplicantHistory history={review.history} />,
+            children: <StageHistoryPanel applicationId={application.id} initialHistory={review.history} />,
           },
         ]}
       />

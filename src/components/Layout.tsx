@@ -8,6 +8,7 @@ import { can } from '../auth/permissions';
 import { AccountMenu } from './AccountMenu';
 import { LoginModal } from './auth/LoginModal';
 import { RegisterModal } from './auth/RegisterModal';
+import { PageErrorBoundary } from './PageErrorBoundary';
 import { PageLoader } from './PageLoader';
 import { Button } from './ui/Button';
 import { pageContainer } from './ui/classes';
@@ -109,9 +110,11 @@ export function Layout() {
       </AntLayout.Header>
 
       <AntLayout.Content className={fullBleed ? 'w-full' : `py-10 ${pageContainer}`}>
-        <Suspense fallback={<PageLoader />}>
-          <Outlet />
-        </Suspense>
+        <PageErrorBoundary>
+          <Suspense fallback={<PageLoader />}>
+            <Outlet />
+          </Suspense>
+        </PageErrorBoundary>
       </AntLayout.Content>
 
       <LoginModal />

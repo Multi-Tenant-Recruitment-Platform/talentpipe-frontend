@@ -69,6 +69,8 @@ const api = vi.hoisted(() => ({
   replaceIdealMatching: vi.fn(),
 }));
 vi.mock('../../api/jobs', () => ({ jobsApi: api }));
+const matching = vi.hoisted(() => ({ rankCvs: vi.fn(() => Promise.resolve({ jobId: 'v-1', matches: [] })) }));
+vi.mock('../../api/matching', () => ({ matchingApi: matching }));
 
 /** The company's active templates, as the job form's picker reads them. */
 const templatesApi = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn() }));
@@ -293,7 +295,7 @@ describe('creating a vacancy', () => {
     fireEvent.click(screen.getByRole('button', { name: /^back$/i }));
     // Filed, the template is fixed.
     expect(screen.getByRole('group', { name: /pipeline template/i })).toHaveTextContent('Engineering hiring');
-    fill(/auto-advance threshold/i, '85');
+    fill(/strong-match threshold/i, '85');
     pressNext();
 
     await waitFor(() =>
@@ -754,8 +756,8 @@ describe('choosing a pipeline for a new vacancy', () => {
     expect(await screen.findByTitle('Engineering hiring · 4 stages · 1 interview round')).toBeInTheDocument();
     await user.click(screen.getByTitle('Sales hiring · 5 stages · 2 interview rounds'));
 
-    expect(screen.getByLabelText(/auto-advance threshold/i)).toHaveValue('90');
-    expect(screen.getByLabelText(/manual-review threshold/i)).toHaveValue('60');
+    expect(screen.getByLabelText(/strong-match threshold/i)).toHaveValue('90');
+    expect(screen.getByLabelText(/possible-match threshold/i)).toHaveValue('60');
     expect(screen.getByRole('switch', { name: /blind screening/i })).toBeChecked();
     expect(screen.getByText(/defaults from sales hiring/i)).toBeInTheDocument();
     expect(templatesApi.list).toHaveBeenCalledWith({ search: '', includeArchived: false });
@@ -808,7 +810,7 @@ describe('choosing a pipeline for a new vacancy', () => {
     render(<VacancyRoutes path="/dashboard/jobs/new?from=v-1" />);
 
     await templatePicker();
-    expect(screen.getByLabelText(/auto-advance threshold/i)).toHaveValue('85');
+    expect(screen.getByLabelText(/strong-match threshold/i)).toHaveValue('85');
     fill(/job title/i, 'Platform Engineer');
     await user.click(screen.getByRole('button', { name: /^cancel$/i }));
     const dialog = await screen.findByRole('alertdialog', { name: /leave this vacancy/i });
@@ -833,7 +835,7 @@ describe('choosing a pipeline for a new vacancy', () => {
     render(<VacancyRoutes path="/dashboard/jobs/new?from=v-1" />);
 
     expect(await screen.findByText(/original's pipeline template is no longer available/i)).toBeInTheDocument();
-    expect(screen.queryByLabelText(/auto-advance threshold/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/strong-match threshold/i)).not.toBeInTheDocument();
   });
 });
 
@@ -879,17 +881,17 @@ describe('the pipeline rules a form is held to', () => {
     api.get.mockResolvedValue(makeVacancy({ id: 'v-1', status: 'PUBLISHED' }));
     render(<VacancyRoutes path="/dashboard/jobs/v-1/edit" />);
 
-    await screen.findByLabelText(/manual-review threshold/i);
-    fill(/manual-review threshold/i, '90');
+    await screen.findByLabelText(/possible-match threshold/i);
+    fill(/possible-match threshold/i, '90');
     await user.click(screen.getByRole('button', { name: /save changes/i }));
     expect(
-      await screen.findByText('The manual threshold must be lower than the auto threshold.'),
+      await screen.findByText('The possible-match threshold must be lower than the strong-match threshold.'),
     ).toBeInTheDocument();
 
-    fill(/auto-advance threshold/i, '95');
+    fill(/strong-match threshold/i, '95');
 
     await waitFor(() =>
-      expect(screen.queryByText('The manual threshold must be lower than the auto threshold.')).not.toBeInTheDocument(),
+      expect(screen.queryByText('The possible-match threshold must be lower than the strong-match threshold.')).not.toBeInTheDocument(),
     );
   });
 
@@ -897,13 +899,13 @@ describe('the pipeline rules a form is held to', () => {
     api.get.mockResolvedValue(makeVacancy({ id: 'v-1', status: 'DRAFT' }));
     render(<VacancyRoutes path="/dashboard/jobs/v-1/edit" />);
 
-    await screen.findByLabelText(/manual-review threshold/i);
+    await screen.findByLabelText(/possible-match threshold/i);
     openStep(/pipeline & screening/i);
-    fill(/manual-review threshold/i, '90');
+    fill(/possible-match threshold/i, '90');
     pressNext();
 
     expect(await screen.findByText(/fill in the marked fields to continue/i)).toBeInTheDocument();
-    expect(screen.getByText('The manual threshold must be lower than the auto threshold.')).toBeInTheDocument();
+    expect(screen.getByText('The possible-match threshold must be lower than the strong-match threshold.')).toBeInTheDocument();
     expect(openStepHeading()).toHaveTextContent('Pipeline & screening');
     expect(api.update).not.toHaveBeenCalled();
   });
@@ -929,10 +931,10 @@ describe('the pipeline of a stored vacancy', () => {
     api.update.mockResolvedValue(makeVacancy({ id: 'v-1', version: 4, autoThreshold: 85, manualThreshold: 65 }));
     render(<VacancyRoutes path="/dashboard/jobs/v-1/edit" />);
 
-    await screen.findByLabelText(/auto-advance threshold/i);
+    await screen.findByLabelText(/strong-match threshold/i);
     openStep(/pipeline & screening/i);
-    fill(/auto-advance threshold/i, '85');
-    fill(/manual-review threshold/i, '65');
+    fill(/strong-match threshold/i, '85');
+    fill(/possible-match threshold/i, '65');
     await user.click(screen.getByRole('switch', { name: /blind screening/i }));
     await user.click(screen.getByRole('button', { name: /save changes/i }));
 
@@ -950,12 +952,12 @@ describe('the pipeline of a stored vacancy', () => {
     api.get.mockResolvedValue(makeVacancy({ id: 'v-1', status: 'PUBLISHED' }));
     render(<VacancyRoutes path="/dashboard/jobs/v-1/edit" />);
 
-    await screen.findByLabelText(/manual-review threshold/i);
-    fill(/manual-review threshold/i, '90');
+    await screen.findByLabelText(/possible-match threshold/i);
+    fill(/possible-match threshold/i, '90');
     await user.click(screen.getByRole('button', { name: /save changes/i }));
 
     expect(
-      await screen.findByText('The manual threshold must be lower than the auto threshold.'),
+      await screen.findByText('The possible-match threshold must be lower than the strong-match threshold.'),
     ).toBeInTheDocument();
     expect(api.update).not.toHaveBeenCalled();
   });
@@ -966,7 +968,7 @@ describe('the pipeline of a stored vacancy', () => {
     api.update.mockRejectedValue(httpError(422, 'The pipeline template cannot be changed after a job is created.'));
     render(<VacancyRoutes path="/dashboard/jobs/v-1/edit" />);
 
-    await screen.findByLabelText(/auto-advance threshold/i);
+    await screen.findByLabelText(/strong-match threshold/i);
     await user.click(screen.getByRole('button', { name: /save changes/i }));
 
     expect(
@@ -981,7 +983,7 @@ describe('the pipeline of a stored vacancy', () => {
     render(<VacancyRoutes path="/dashboard/jobs/v-1/edit" />);
 
     expect(await screen.findByText(/template deleted — this vacancy keeps its own copy/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/auto-advance threshold/i)).toHaveValue('80');
+    expect(screen.getByLabelText(/strong-match threshold/i)).toHaveValue('80');
   });
 
   it('explains a vacancy older than templates, and sends no screening settings for it', async () => {
@@ -991,7 +993,7 @@ describe('the pipeline of a stored vacancy', () => {
     render(<VacancyRoutes path="/dashboard/jobs/v-1/edit" />);
 
     expect(await screen.findByText(/created before pipeline templates/i)).toBeInTheDocument();
-    expect(screen.queryByLabelText(/auto-advance threshold/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/strong-match threshold/i)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /save changes/i }));
 
     await waitFor(() =>
@@ -1010,8 +1012,8 @@ describe('the pipeline of a stored vacancy', () => {
       (await screen.findByText(term, { selector: 'dt' })).nextElementSibling?.textContent;
     expect(await fact('Pipeline template')).toBe('Engineering hiring');
     expect(await fact('Stages')).toBe('4 stages · 1 interview round');
-    expect(await fact('Auto-advance threshold')).toBe('80');
-    expect(await fact('Manual-review threshold')).toBe('70');
+    expect(await fact('Strong-match threshold')).toBe('80');
+    expect(await fact('Possible-match threshold')).toBe('70');
     expect(await fact('Blind screening')).toBe('On');
   });
 
@@ -1548,6 +1550,24 @@ describe('the AI switches', () => {
 
     expect(api.switchFeatures).toHaveBeenCalledWith('v-1', { aiScreeningEnabled: true });
     await waitFor(() => expect(screen.getByRole('switch', { name: 'AI screening' })).toBeChecked());
+  });
+
+  it('suggests talent-pool candidates only while the vacancy is live and matching is on', async () => {
+    api.get.mockResolvedValue(makeVacancy({ id: 'v-1', status: 'PUBLISHED', candidateMatchingEnabled: true }));
+    const live = render(<VacancyRoutes path="/dashboard/jobs/v-1" />);
+    expect(await screen.findByRole('heading', { name: 'Suggested candidates' })).toBeInTheDocument();
+    live.unmount();
+
+    // The server refuses to match a draft or an ended vacancy, so nothing is asked for.
+    matching.rankCvs.mockClear();
+    for (const over of [{ status: 'PUBLISHED', candidateMatchingEnabled: false }, { status: 'CLOSED', candidateMatchingEnabled: true }] as const) {
+      api.get.mockResolvedValue(makeVacancy({ id: 'v-1', ...over }));
+      const view = render(<VacancyRoutes path="/dashboard/jobs/v-1" />);
+      await screen.findByRole('switch', { name: 'Candidate matching' });
+      expect(screen.queryByRole('heading', { name: 'Suggested candidates' })).not.toBeInTheDocument();
+      view.unmount();
+    }
+    expect(matching.rankCvs).not.toHaveBeenCalled();
   });
 
   it('puts a refused switch back and says why', async () => {

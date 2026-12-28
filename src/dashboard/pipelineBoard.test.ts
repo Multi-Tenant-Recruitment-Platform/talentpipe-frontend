@@ -96,14 +96,14 @@ describe('pipeline board rules', () => {
   it('says how candidates leave each stage, by the server’s rules', () => {
     const thresholds = { auto: 80, manual: 50, fromPipeline: true };
     expect(stageGuide({ type: 'SCREENING' }, { thresholds, benchmark: null })).toBe(
-      'A score of 80 or more moves on to interview automatically. 50–79 waits here for a decision in Applicants. Below 50 is rejected here.',
+      'A score of 80 or more is a strong match, 50–79 a possible one. The score is advice: a recruiter sends each candidate on or rejects them.',
     );
     expect(stageGuide({ type: 'SCREENING' }, { thresholds: { ...thresholds, fromPipeline: false }, benchmark: null })).toBeNull();
     expect(stageGuide({ type: 'INTERVIEW' }, { thresholds, benchmark: 60 })).toBe(
       'Passing this round takes an interview score of 60 / 100 or more.',
     );
     expect(stageGuide({ type: 'INTERVIEW' }, { thresholds, benchmark: null })).toBeNull();
-    expect(stageGuide({ type: 'POST_APPLICATION' }, { thresholds, benchmark: null })).toMatch(/move to screening/);
+    expect(stageGuide({ type: 'POST_APPLICATION' }, { thresholds, benchmark: null })).toMatch(/New applications start here/);
     expect(stageGuide({ type: 'ONBOARD' }, { thresholds, benchmark: null })).toBeNull();
   });
 });
@@ -176,9 +176,9 @@ describe('stage overview and stage list', () => {
       stageStats([
         card('a', 's', { score: 90, reviewStatus: 'MANUAL_REVIEW' }),
         card('b', 's', { score: 71 }),
-        card('c', 's', { score: null }),
+        card('c', 's', { score: null, reviewStatus: 'PENDING_SCREENING' }),
       ]),
-    ).toEqual({ count: 3, needReview: 1, averageScore: 81 });
+    ).toEqual({ count: 3, needReview: 2, averageScore: 81 });
     expect(stageStats([]).averageScore).toBeNull();
   });
 
@@ -204,13 +204,12 @@ describe('stage overview and stage list', () => {
 
   it('sorts by each key, with missing values always last', () => {
     const cards = [
-      card('a', 's', { score: null, semanticMatch: 40, stageEnteredAt: null, candidateName: 'Cara' }),
-      card('b', 's', { score: 90, semanticMatch: null, stageEnteredAt: new Date(NOW - 2 * DAY).toISOString(), candidateName: 'Amal' }),
-      card('c', 's', { score: 70, semanticMatch: 80, stageEnteredAt: new Date(NOW - 9 * DAY).toISOString(), candidateName: 'Bimal', appliedAt: '2026-12-10T00:00:00Z' }),
+      card('a', 's', { score: null, stageEnteredAt: null, candidateName: 'Cara' }),
+      card('b', 's', { score: 90, stageEnteredAt: new Date(NOW - 2 * DAY).toISOString(), candidateName: 'Amal' }),
+      card('c', 's', { score: 70, stageEnteredAt: new Date(NOW - 9 * DAY).toISOString(), candidateName: 'Bimal', appliedAt: '2026-12-10T00:00:00Z' }),
     ];
     const ids = (sort: Parameters<typeof sortStageCards>[1]) => sortStageCards(cards, sort, NOW).map((c) => c.applicationId);
     expect(ids('score')).toEqual(['b', 'c', 'a']);
-    expect(ids('match')).toEqual(['c', 'a', 'b']);
     expect(ids('days')).toEqual(['c', 'b', 'a']);
     expect(ids('newest')).toEqual(['c', 'a', 'b']);
     expect(ids('name')).toEqual(['b', 'c', 'a']);
@@ -260,9 +259,9 @@ describe('what a stage asks, from the job’s pipeline', () => {
 
   it('says the screening thresholds on the screening stage and the benchmark on a round', () => {
     expect(stageRule({ type: 'SCREENING' }, { thresholds, benchmark: null })).toEqual({
-      text: 'Auto-advance ≥ 80 · Manual review ≥ 50',
-      lines: ['Auto-advance ≥ 80', 'Manual review ≥ 50'],
-      spoken: 'auto-advance at 80, manual review at 50',
+      text: 'Strong match ≥ 80 · Possible match ≥ 50',
+      lines: ['Strong match ≥ 80', 'Possible match ≥ 50'],
+      spoken: 'strong match from 80, possible match from 50',
     });
     expect(stageRule({ type: 'INTERVIEW' }, { thresholds, benchmark: 60 })).toEqual({
       text: 'Benchmark 60 / 100',

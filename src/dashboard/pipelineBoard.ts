@@ -13,6 +13,7 @@ import type {
   ReviewStatus,
   ScorecardRequiredDetails,
 } from '../api/types';
+import { awaitsRecruiter } from './applicants';
 import { STAGE_LABEL } from './pipelineTemplate';
 
 /**
@@ -73,7 +74,7 @@ export function benchmarkFor(stage: Pick<BoardColumn, 'id' | 'position' | 'type'
 
 /** The template rule a stage card shows under its name: what it takes to pass the stage. */
 export interface StageRule {
-  /** Short, on one line: "Auto-advance ≥ 80 · Manual review ≥ 50". */
+  /** Short, on one line: "Strong match ≥ 80 · Possible match ≥ 50". */
   text: string;
   /** The same, one fact per line, for a narrow card. */
   lines: string[];
@@ -91,11 +92,11 @@ export function stageRule(
   { thresholds, benchmark }: Readonly<{ thresholds: ApplicantThresholds | null; benchmark: number | null }>,
 ): StageRule | null {
   if (stage.type === 'SCREENING' && thresholds?.fromPipeline) {
-    const lines = [`Auto-advance ≥ ${thresholds.auto}`, `Manual review ≥ ${thresholds.manual}`];
+    const lines = [`Strong match ≥ ${thresholds.auto}`, `Possible match ≥ ${thresholds.manual}`];
     return {
       text: lines.join(' · '),
       lines,
-      spoken: `auto-advance at ${thresholds.auto}, manual review at ${thresholds.manual}`,
+      spoken: `strong match from ${thresholds.auto}, possible match from ${thresholds.manual}`,
     };
   }
   if (stage.type === 'INTERVIEW' && benchmark !== null) {
@@ -116,13 +117,12 @@ export function stageGuide(
 ): string | null {
   switch (stage.type) {
     case 'POST_APPLICATION':
-      return 'New applications start here and move to screening once their CV is scored.';
+      return 'New applications start here. Open one to see its match score, then send it on or reject it.';
     case 'SCREENING':
       if (!thresholds?.fromPipeline) return null;
       return (
-        `A score of ${thresholds.auto} or more moves on to interview automatically. ` +
-        `${thresholds.manual}–${thresholds.auto - 1} waits here for a decision in Applicants. ` +
-        `Below ${thresholds.manual} is rejected here.`
+        `A score of ${thresholds.auto} or more is a strong match, ${thresholds.manual}–${thresholds.auto - 1} a possible one. ` +
+        'The score is advice: a recruiter sends each candidate on or rejects them.'
       );
     case 'INTERVIEW':
       return benchmark === null ? null : `Passing this round takes an interview score of ${benchmark} / 100 or more.`;
@@ -267,7 +267,7 @@ export function boardSummary(board: PipelineBoard): {
     if (stage.type === 'ONBOARD') onboarded += stage.count;
   }
   const active = board.stages.reduce((sum, stage) => sum + stage.count, 0);
-  const needReview = board.cards.filter((card) => card.reviewStatus === 'MANUAL_REVIEW').length;
+  const needReview = board.cards.filter((card) => awaitsRecruiter(card.reviewStatus)).length;
   return { active, needReview, interviewing, onboarded };
 }
 
@@ -276,7 +276,7 @@ export function stageStats(cards: BoardCard[]): { count: number; needReview: num
   const scores = cards.map((card) => card.score).filter((score): score is number => score !== null);
   return {
     count: cards.length,
-    needReview: cards.filter((card) => card.reviewStatus === 'MANUAL_REVIEW').length,
+    needReview: cards.filter((card) => awaitsRecruiter(card.reviewStatus)).length,
     averageScore: scores.length ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length) : null,
   };
 }
@@ -302,11 +302,10 @@ export function formatDaysInStage(days: number): string {
 
 // ---- One stage's list: search, filter and sort, kept in the address --------------------------------
 
-export type StageSort = 'score' | 'match' | 'days' | 'newest' | 'name';
+export type StageSort = 'score' | 'days' | 'newest' | 'name';
 
 export const STAGE_SORTS: { value: StageSort; label: string }[] = [
   { value: 'score', label: 'Highest AI score' },
-  { value: 'match', label: 'Best semantic match' },
   { value: 'days', label: 'Longest in stage' },
   { value: 'newest', label: 'Newest applications' },
   { value: 'name', label: 'Name' },
@@ -355,8 +354,6 @@ export function sortStageCards(cards: BoardCard[], sort: StageSort, now: number)
   switch (sort) {
     case 'score':
       return sorted.sort((a, b) => nullsLast(a.score, b.score, true));
-    case 'match':
-      return sorted.sort((a, b) => nullsLast(a.semanticMatch ?? null, b.semanticMatch ?? null, true));
     case 'days':
       return sorted.sort((a, b) => nullsLast(daysInStage(a, now), daysInStage(b, now), true));
     case 'newest':

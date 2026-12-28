@@ -11,6 +11,8 @@ export type RegisterStep = 'choose' | 'candidate' | 'company';
  */
 export interface RegisterIntent {
   step: RegisterStep;
+  /** Where the login popup was going to send them; handed back to it after a candidate signs up. */
+  from?: string;
 }
 
 /** The popup's intent from a location's state, or null when it is closed. */
