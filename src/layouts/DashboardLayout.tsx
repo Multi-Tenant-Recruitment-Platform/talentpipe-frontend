@@ -28,6 +28,7 @@ import {
 import { Suspense, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { PageErrorBoundary } from '../components/PageErrorBoundary';
 import { PageLoader } from '../components/PageLoader';
 import { ProfileTrigger } from '../components/ProfileTrigger';
 import { pageContainer, popoverShell } from '../components/ui/classes';
@@ -363,9 +364,11 @@ function DashboardChrome() {
 
         {/* Routed dashboard content */}
         <Layout.Content className={`py-8 ${pageContainer}`}>
-          <Suspense fallback={<PageLoader />}>
-            <Outlet />
-          </Suspense>
+          <PageErrorBoundary>
+            <Suspense fallback={<PageLoader />}>
+              <Outlet />
+            </Suspense>
+          </PageErrorBoundary>
         </Layout.Content>
       </Layout>
     </Layout>
