@@ -103,6 +103,14 @@ export default function App() {
           <Route path="/accept-invite" element={<AcceptInvitePage />} />
           {/* The candidate's own profile. A company user who lands here is
               sent to their dashboard instead. */}
+          <Route
+            path="/profile"
+            element={
+              <ProtectedRoute requires="profile.manageOwn">
+                <CandidateProfilePage />
+              </ProtectedRoute>
+            }
+          />
           {/* Platform-owner controls: list every company, suspend or reactivate
               one with a recorded reason. Only SUPER_ADMIN holds this permission. */}
           <Route
@@ -110,14 +118,6 @@ export default function App() {
             element={
               <ProtectedRoute requires="platform.companies">
                 <PlatformCompaniesPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/profile"
-            element={
-              <ProtectedRoute requires="profile.manageOwn">
-                <CandidateProfilePage />
               </ProtectedRoute>
             }
           />
