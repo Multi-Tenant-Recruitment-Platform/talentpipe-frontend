@@ -34,11 +34,14 @@ interface FeedbackValues {
 export function InterviewFeedbackModal({
   open,
   interview,
+  subject,
   onClose,
   onSaved,
 }: Readonly<{
   open: boolean;
-  interview: Interview;
+  interview: Pick<Interview, 'id' | 'jobId' | 'stageId' | 'roundName'>;
+  /** Who and what the feedback is about, where the page behind doesn't already say so. */
+  subject?: string;
   onClose: () => void;
   onSaved?: (saved: Interview) => void;
 }>) {
@@ -64,7 +67,8 @@ export function InterviewFeedbackModal({
           answer.criteria.forEach((criterion) => {
             scores[criterion.id] = undefined;
           });
-          form.setFieldsValue({ recommendation: 'HIRE', notes: '', scores });
+          // No recommendation chosen for them: it is sent once and can't be changed.
+          form.setFieldsValue({ recommendation: undefined, notes: '', scores });
           setError(null);
         }
       })
@@ -138,6 +142,7 @@ export function InterviewFeedbackModal({
         </div>
       }
     >
+      {subject && <p className="m-0 mb-1 text-lead font-semibold text-slate-900">{subject}</p>}
       <p className="m-0 mb-1 text-small font-semibold text-slate-900">
         {interview.roundName}
       </p>
@@ -206,7 +211,7 @@ export function InterviewFeedbackModal({
             name="recommendation"
             rules={[{ required: true, message: 'Choose a recommendation.' }]}
           >
-            <Select options={RECOMMENDATIONS} aria-label="Recommendation" />
+            <Select options={RECOMMENDATIONS} aria-label="Recommendation" placeholder="Choose a recommendation" />
           </Form.Item>
 
           <Form.Item label="Notes" name="notes">
