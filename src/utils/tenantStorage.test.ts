@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { purgeForeignTenantKeys, tenantStorage } from './tenantStorage';
 
-const REFRESH_TOKEN_KEY = 'talentpipe.refreshToken';
-
 beforeEach(() => localStorage.clear());
 
 describe('tenantStorage', () => {
@@ -36,7 +34,6 @@ describe('purgeForeignTenantKeys', () => {
     tenantStorage('t-a').set('notifications.seen', 'true');
     tenantStorage('t-a').set('other', '1');
     tenantStorage('t-b').set('notifications.seen', 'true');
-    localStorage.setItem(REFRESH_TOKEN_KEY, 'refresh-me');
     localStorage.setItem('unrelated.key', 'keep');
   });
 
@@ -51,11 +48,6 @@ describe('purgeForeignTenantKeys', () => {
     expect(purgeForeignTenantKeys(null)).toBe(3);
     expect(tenantStorage('t-a').get('notifications.seen')).toBeNull();
     expect(tenantStorage('t-b').get('notifications.seen')).toBeNull();
-  });
-
-  it('never touches the refresh token — it belongs to the new session', () => {
-    purgeForeignTenantKeys(null);
-    expect(localStorage.getItem(REFRESH_TOKEN_KEY)).toBe('refresh-me');
   });
 
   it('leaves keys outside the namespace alone', () => {

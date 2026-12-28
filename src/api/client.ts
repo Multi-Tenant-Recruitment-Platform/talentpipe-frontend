@@ -8,9 +8,10 @@ import type { AuthResponse } from './types';
  *
  * - Attaches the in-memory access token to every request.
  * - On a 401, transparently calls POST /auth/refresh ONCE (single-flight
- *   across concurrent requests) and retries the original request. A second
- *   401, or a failed refresh, surfaces as a session-expired event that the
- *   AuthContext turns into a logout.
+ *   across concurrent requests) and retries the original request. The refresh
+ *   token travels only in the backend's HttpOnly cookie, never in JavaScript.
+ *   A second 401, or a failed refresh, surfaces as a session-expired event
+ *   that the AuthContext turns into a logout.
  * - On a 403 ACCESS_DENIED, announces that the signed-in user's permissions
  *   may have changed, so the AuthContext can re-read them.
  */
@@ -27,7 +28,7 @@ export const SESSION_EXPIRED_EVENT = 'talentpipe:session-expired';
  */
 export const ACCESS_DENIED_EVENT = 'talentpipe:access-denied';
 
-export const api = axios.create({ baseURL: BASE_URL });
+export const api = axios.create({ baseURL: BASE_URL, withCredentials: true });
 
 api.interceptors.request.use((config) => {
   const accessToken = tokenStore.getAccessToken();
@@ -46,16 +47,14 @@ interface RetriableConfig extends InternalAxiosRequestConfig {
 let refreshInFlight: Promise<string | null> | null = null;
 
 async function refreshAccessToken(): Promise<string | null> {
-  const refreshToken = tokenStore.getRefreshToken();
-  if (!refreshToken) {
-    return null;
-  }
   try {
     // Bare axios on purpose: the shared instance's interceptors must not
-    // recurse into another refresh attempt.
-    const { data } = await axios.post<AuthResponse>(`${BASE_URL}/auth/refresh`, { refreshToken });
+    // recurse into another refresh attempt. withCredentials sends the
+    // HttpOnly refresh cookie; the backend rotates it in the response.
+    const { data } = await axios.post<AuthResponse>(`${BASE_URL}/auth/refresh`, undefined, {
+      withCredentials: true,
+    });
     tokenStore.setAccessToken(data.accessToken);
-    tokenStore.setRefreshToken(data.refreshToken); // rotated by the backend
     return data.accessToken;
   } catch {
     tokenStore.clear();
@@ -69,13 +68,7 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
   const isAuthAttempt =
     original?.url?.includes('/auth/login') || original?.url?.includes('/auth/refresh');
 
-  if (
-    error.response?.status === 401 &&
-    original &&
-    !original._retried &&
-    !isAuthAttempt &&
-    tokenStore.getRefreshToken()
-  ) {
+  if (error.response?.status === 401 && original && !original._retried && !isAuthAttempt) {
     original._retried = true;
     refreshInFlight ??= refreshAccessToken().finally(() => {
       refreshInFlight = null;

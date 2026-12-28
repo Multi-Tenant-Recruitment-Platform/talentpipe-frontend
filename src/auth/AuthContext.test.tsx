@@ -73,7 +73,7 @@ describe('the session', () => {
       if (config.url === '/auth/refresh') {
         return {
           status: 200,
-          data: { accessToken: 'a-1', refreshToken: 'r-2', tokenType: 'Bearer', user: signedIn(['team.view']) },
+          data: { accessToken: 'a-1', expiresIn: 900, user: signedIn(['team.view']) },
         };
       }
       if (config.url === '/auth/me') {
@@ -82,7 +82,6 @@ describe('the session', () => {
       }
       return { status: 404, data: {} };
     });
-    tokenStore.setRefreshToken('r-1');
     render(
       <AuthProvider>
         <Probe />

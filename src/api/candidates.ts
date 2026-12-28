@@ -32,4 +32,14 @@ export const candidatesApi = {
     const { data } = await api.put<MyCandidateProfileResponse>(MY_PROFILE_PATH, payload);
     return data;
   },
+
+  /**
+   * The signed-in candidate's own photo. It lives behind the same
+   * Authorization header as the rest of the API, so it is fetched as a blob
+   * and shown through a short-lived object URL — never a public image URL.
+   */
+  async getMyPhoto(): Promise<Blob> {
+    const { data } = await api.get<Blob>(`${MY_PROFILE_PATH}/photo`, { responseType: 'blob' });
+    return data;
+  },
 };

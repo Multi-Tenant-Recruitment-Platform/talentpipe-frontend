@@ -234,7 +234,6 @@ export interface WorkspaceSelection {
 
 export interface AuthResponse {
   accessToken: string;
-  refreshToken: string;
   /** Access-token lifetime in seconds. */
   expiresIn: number;
   user: UserResponse;
