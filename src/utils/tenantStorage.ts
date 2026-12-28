@@ -34,9 +34,9 @@ export function tenantStorage(tenantId: string | null): TenantStorage {
  * Drops every namespaced entry that does not belong to the given tenant.
  * Called whenever the active tenant is stamped.
  *
- * <p>The refresh token (talentpipe.refreshToken) is deliberately out of scope:
- * it belongs to the session being established, not to the one being discarded.
- * Only tokenStore.clear() removes it.</p>
+ * <p>Session credentials are not in localStorage at all: the access token is
+ * in memory and the refresh token is an HttpOnly cookie, so only workspace
+ * cache entries can ever be evicted here.</p>
  *
  * @returns how many keys were evicted.
  */

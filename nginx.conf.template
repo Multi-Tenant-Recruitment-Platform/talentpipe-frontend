@@ -20,6 +20,14 @@ server {
   root /usr/share/nginx/html;
   index index.html;
 
+  # Content Security Policy for the SPA. Kept in step with the CloudFront
+  # response headers policy (infra/terraform/cloudfront.tf) and vite.config.ts:
+  # scripts are same-origin only; inline styles are required by antd's runtime
+  # styling; Google Fonts supply the typeface; blob/data images cover staged
+  # previews and the authenticated photo fetched as a blob; blob frames cover
+  # the in-page PDF CV preview.
+  add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+
   # Container healthcheck target. Answered by nginx itself, so it stays green
   # even when the backend is down — this reports "the SPA is being served",
   # which is exactly what this container is responsible for.
@@ -58,6 +66,7 @@ server {
     try_files $uri =404;
     expires 1y;
     add_header Cache-Control "public, immutable";
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
   }
 
   # index.html names the current hashed bundles, so it must be revalidated on
@@ -65,6 +74,7 @@ server {
   # Last-Modified and keep running the previous deploy's JS.
   location = /index.html {
     add_header Cache-Control "no-cache";
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
   }
 
   # SPA fallback. Required for deep links that arrive from email —

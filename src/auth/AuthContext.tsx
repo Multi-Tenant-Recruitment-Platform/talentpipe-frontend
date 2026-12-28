@@ -58,8 +58,9 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   const [sessionEndReason, setSessionEndReason] = useState<SessionEndReason | null>(null);
 
   const applyAuth = useCallback((auth: AuthResponse) => {
+    // The refresh token is an HttpOnly cookie managed by the browser; only the
+    // short-lived access token is held in memory.
     tokenStore.setAccessToken(auth.accessToken);
-    tokenStore.setRefreshToken(auth.refreshToken);
     // Stamp the workspace this session belongs to. Covers login and the
     // startup refresh alike, so a hard reload re-stamps from the authoritative
     // response. Null for candidates, which leaves the tenant guard inert.
@@ -75,20 +76,21 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   }, []);
 
   // Restore the session on hard reload: the access token is memory-only, so
-  // exchange the persisted refresh token for a fresh pair once at startup.
+  // ask the backend to rotate the HttpOnly refresh cookie (sent automatically)
+  // for a fresh access token once at startup. No cookie means a clean 401.
   useEffect(() => {
     let cancelled = false;
     async function restore() {
-      if (tokenStore.getRefreshToken()) {
-        const refreshed = await refreshSession();
-        if (cancelled) return;
-        if (refreshed.status === 'ok') {
-          applyAuth(refreshed.auth);
-        } else if (refreshed.status === 'rejected') {
-          clearAuth();
-        }
-        // Unavailable: the saved session stays, so reloading once the server is back restores it.
+      // refreshSession is single-flight, so StrictMode's second mount (or a
+      // cookie rotation racing another call) never spends the cookie twice.
+      const refreshed = await refreshSession();
+      if (cancelled) return;
+      if (refreshed.status === 'ok') {
+        applyAuth(refreshed.auth);
+      } else if (refreshed.status === 'rejected') {
+        clearAuth();
       }
+      // Unavailable: nothing was cleared, so a later refresh can restore the session.
       setInitializing(false);
     }
     void restore();
@@ -177,11 +179,10 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   }, []);
 
   const logout = useCallback(async () => {
-    const refreshToken = tokenStore.getRefreshToken();
     try {
-      if (refreshToken) {
-        await api.post('/auth/logout', { refreshToken });
-      }
+      // The browser sends the HttpOnly refresh cookie; the server revokes it
+      // and clears it in the response, even when the access token has expired.
+      await api.post('/auth/logout');
     } catch {
       // Best effort — the server-side token expires regardless; the client
       // session is cleared either way.

@@ -8,9 +8,10 @@ import type { AuthResponse } from './types';
  *
  * - Attaches the in-memory access token to every request.
  * - On a 401, transparently calls POST /auth/refresh ONCE (single-flight
- *   across concurrent requests) and retries the original request. A second
- *   401, or a failed refresh, surfaces as a session-expired event that the
- *   AuthContext turns into a logout.
+ *   across concurrent requests) and retries the original request. The refresh
+ *   token travels only in the backend's HttpOnly cookie, never in JavaScript.
+ *   A second 401, or a failed refresh, surfaces as a session-expired event
+ *   that the AuthContext turns into a logout.
  * - On a 403 ACCESS_DENIED, announces that the signed-in user's permissions
  *   may have changed, so the AuthContext can re-read them.
  */
@@ -29,7 +30,7 @@ export const ACCESS_DENIED_EVENT = 'talentpipe:access-denied';
 
 const REFRESH_PATH = '/auth/refresh';
 
-export const api = axios.create({ baseURL: BASE_URL });
+export const api = axios.create({ baseURL: BASE_URL, withCredentials: true });
 
 api.interceptors.request.use((config) => {
   const accessToken = tokenStore.getAccessToken();
@@ -48,17 +49,22 @@ interface RetriableConfig extends InternalAxiosRequestConfig {
 /**
  * What became of a refresh. `rejected` means the server said the session is
  * over; `unavailable` means nobody could say — offline, a restart, a rate
- * limit — so the saved session is kept for another try.
+ * limit — so the session is kept for another try.
  */
 export type RefreshOutcome =
   | { status: 'ok'; auth: AuthResponse }
   | { status: 'rejected' }
   | { status: 'unavailable' };
 
-/** Single-flight guard: many 401s at once trigger exactly one refresh call. */
+/**
+ * Single-flight guard: concurrent refreshes (a burst of 401s, or React
+ * StrictMode invoking the startup restore effect twice) share ONE request.
+ * That matters because refresh tokens rotate: a second parallel request with
+ * the same cookie would be rejected and would sign the user back out.
+ */
 let refreshInFlight: Promise<RefreshOutcome> | null = null;
 
-/** Exchanges the saved refresh token for a new session, once however many callers ask. */
+/** Rotates the HttpOnly refresh cookie once, however many callers ask. */
 export function refreshSession(): Promise<RefreshOutcome> {
   refreshInFlight ??= oneTabAtATime(requestRefresh).finally(() => {
     refreshInFlight = null;
@@ -67,23 +73,18 @@ export function refreshSession(): Promise<RefreshOutcome> {
 }
 
 /**
- * Each refresh token works once and every tab shares the saved one, so two
- * tabs refreshing together would sign one of them out. With the lock the
- * second waits, then reads the token the first one saved.
+ * Every tab shares the same rotating cookie, so two tabs refreshing together
+ * would have one rejected. The lock makes the second tab wait for the first
+ * rotation to land in the shared cookie jar.
  */
 function oneTabAtATime(work: () => Promise<RefreshOutcome>): Promise<RefreshOutcome> {
   return 'locks' in navigator ? navigator.locks.request('talentpipe.refresh', work) : work();
 }
 
 async function requestRefresh(): Promise<RefreshOutcome> {
-  const refreshToken = tokenStore.getRefreshToken();
-  if (!refreshToken) {
-    return { status: 'rejected' };
-  }
   try {
-    const { data } = await api.post<AuthResponse>(REFRESH_PATH, { refreshToken });
+    const { data } = await api.post<AuthResponse>(REFRESH_PATH);
     tokenStore.setAccessToken(data.accessToken);
-    tokenStore.setRefreshToken(data.refreshToken); // rotated by the backend
     return { status: 'ok', auth: data };
   } catch (err: unknown) {
     const status = axios.isAxiosError(err) ? err.response?.status : undefined;
@@ -101,13 +102,7 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
   const isAuthAttempt =
     original?.url?.includes('/auth/login') || original?.url === REFRESH_PATH;
 
-  if (
-    error.response?.status === 401 &&
-    original &&
-    !original._retried &&
-    !isAuthAttempt &&
-    tokenStore.getRefreshToken()
-  ) {
+  if (error.response?.status === 401 && original && !original._retried && !isAuthAttempt) {
     original._retried = true;
     const refreshed = await refreshSession();
     if (refreshed.status === 'ok') {

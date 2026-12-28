@@ -17,7 +17,8 @@ vi.mock('../auth/AuthContext', () => authContextMock);
 
 const getMine = vi.fn<() => Promise<MyCandidateProfileResponse>>();
 const saveMine = vi.fn<(payload: FormData) => Promise<MyCandidateProfileResponse>>();
-vi.mock('../api/candidates', () => ({ candidatesApi: { getMine, saveMine } }));
+const getMyPhoto = vi.fn<() => Promise<Blob>>();
+vi.mock('../api/candidates', () => ({ candidatesApi: { getMine, saveMine, getMyPhoto } }));
 
 const { CandidateProfilePage } = await import('./CandidateProfilePage');
 
@@ -85,8 +86,22 @@ beforeEach(() => {
   });
   getMine.mockReset();
   saveMine.mockReset();
+  getMyPhoto.mockReset();
   getMine.mockResolvedValue(makeProfile());
   saveMine.mockImplementation(async () => makeProfile());
+  getMyPhoto.mockResolvedValue(new Blob(['photo'], { type: 'image/png' }));
+});
+
+describe('CandidateProfilePage - private photo', () => {
+  it('fetches the stored photo with the session instead of using a public image URL', async () => {
+    getMine.mockResolvedValue(makeProfile({ photoUrl: '/api/v1/candidates/me/photo' }));
+
+    await ready();
+
+    await waitFor(() => expect(getMyPhoto).toHaveBeenCalledTimes(1));
+    const image = screen.getByRole('img', { name: 'Photo of Jane Perera' });
+    expect(image).toHaveAttribute('src', 'blob:test-object-url');
+  });
 });
 
 describe('CandidateProfilePage — Talent Pool and CV', () => {

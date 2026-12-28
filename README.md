@@ -56,10 +56,17 @@ npm run build
 ## API integration
 
 - Base URL: `import.meta.env.VITE_API_BASE_URL ?? '/api/v1'` (`src/api/client.ts`).
-- Access tokens live in memory only; the refresh token in `localStorage`
-  restores sessions across reloads.
+- Access tokens live in memory only; the long-lived refresh token is an
+  HttpOnly, Secure, SameSite=Strict cookie set by the backend (never readable
+  by JavaScript or stored in `localStorage`). A reload restores the session by
+  calling `POST /auth/refresh` and letting the browser send that cookie.
 - A `401` triggers a single-flight `POST /auth/refresh` and one retry; failure
   broadcasts a session-expired event that logs the user out.
+- A strict Content Security Policy is sent by nginx (`nginx.conf.template`) and
+  CloudFront (`infra/terraform/cloudfront.tf` in the backend repo), mirrored in
+  `vite.config.ts` for development/preview. Keep inline styles, blob/data
+  images, blob-frame PDF previews and the Google Fonts origins allowed when
+  changing it.
 - Company users and candidates both sign in with email and password only; the
   backend resolves which account they belong to. No workspace subdomain is
   asked for, sent, or shown anywhere in the UI.

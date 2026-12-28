@@ -8,7 +8,7 @@ import {
 } from '@ant-design/icons';
 import { Card as AntCard, Col, Flex, Input, Row, Skeleton } from 'antd';
 import axios from 'axios';
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { candidatesApi } from '../api/candidates';
 import { apiErrorMessage } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -133,6 +133,9 @@ export function CandidateProfilePage() {
   const [touched, setTouched] = useState<ReadonlySet<CandidateTextField>>(new Set());
   const [submitted, setSubmitted] = useState(false);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  // Object URL for the stored photo, fetched with the access token as a blob.
+  const [storedPhotoUrl, setStoredPhotoUrl] = useState<string | null>(null);
+  const storedPhotoUrlRef = useRef<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [cvError, setCvError] = useState<string | null>(null);
 
@@ -147,6 +150,51 @@ export function CandidateProfilePage() {
   // yet. The route waits for the session, so the user is already known here.
   const [account] = useState(user);
 
+  const clearStoredPhoto = useCallback(() => {
+    if (storedPhotoUrlRef.current) {
+      URL.revokeObjectURL(storedPhotoUrlRef.current);
+      storedPhotoUrlRef.current = null;
+    }
+    setStoredPhotoUrl(null);
+  }, []);
+
+  const loadStoredPhoto = useCallback(
+    async (hasPhoto: boolean) => {
+      const ticket = ++photoTicket.current;
+      if (!hasPhoto) {
+        clearStoredPhoto();
+        return;
+      }
+      try {
+        const blob = await candidatesApi.getMyPhoto();
+        if (ticket !== photoTicket.current) {
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        if (storedPhotoUrlRef.current) {
+          URL.revokeObjectURL(storedPhotoUrlRef.current);
+        }
+        storedPhotoUrlRef.current = url;
+        setStoredPhotoUrl(url);
+      } catch (err: unknown) {
+        if (ticket === photoTicket.current) {
+          setPhotoError(apiErrorMessage(err, "Your photo couldn't be loaded."));
+        }
+      }
+    },
+    [clearStoredPhoto],
+  );
+
+  useEffect(
+    () => () => {
+      if (storedPhotoUrlRef.current) {
+        URL.revokeObjectURL(storedPhotoUrlRef.current);
+        storedPhotoUrlRef.current = null;
+      }
+    },
+    [],
+  );
+
   useEffect(() => {
     let current = true;
     const start = (state: CandidateFormState, fresh: boolean) => {
@@ -155,6 +203,7 @@ export function CandidateProfilePage() {
       setIsNew(fresh);
       setLoadError(null);
       setLoading(false);
+      void loadStoredPhoto(state.existingPhotoUrl !== null);
     };
     candidatesApi.getMine().then(
       (profile) => current && start(toCandidateFormState(profile), false),
@@ -173,7 +222,7 @@ export function CandidateProfilePage() {
     return () => {
       current = false;
     };
-  }, [account, loadAttempt]);
+  }, [account, loadAttempt, loadStoredPhoto]);
 
   const errors = validateCandidateValues(form.values);
   const visibleError = (field: CandidateTextField) =>
@@ -286,6 +335,7 @@ export function CandidateProfilePage() {
       setBaseline(saved);
       setIsNew(false);
       resetTransientState();
+      void loadStoredPhoto(saved.existingPhotoUrl !== null);
       setNotice('Profile saved.');
     } catch (err) {
       // Everything typed and picked stays put, ready for another go.
@@ -342,6 +392,8 @@ export function CandidateProfilePage() {
     saveState = { tone: 'saved', text: 'All changes saved.' };
   }
 
+  const shownPhotoUrl = photoPreview ?? (form.photoFile || form.removePhoto ? null : storedPhotoUrl);
+
   return (
     <div className="tp-profile-page">
       <CandidateProfileHero
@@ -349,7 +401,7 @@ export function CandidateProfilePage() {
         email={form.values.email}
         idNumber={form.values.identityCardNumber}
         inTalentPool={baseline.wasInTalentPool}
-        photoUrl={photoPreview ?? (form.removePhoto ? null : form.existingPhotoUrl)}
+        photoUrl={shownPhotoUrl}
         photoError={photoError}
         strength={strength}
         doneCount={doneCount}

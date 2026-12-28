@@ -121,6 +121,22 @@ const realGetComputedStyle = window.getComputedStyle.bind(window);
 window.getComputedStyle = ((element: Element) =>
   realGetComputedStyle(element)) as typeof window.getComputedStyle;
 
+// jsdom has no object-URL support; pages use it for authenticated photo blobs.
+if (typeof URL.createObjectURL !== 'function') {
+  Object.defineProperty(URL, 'createObjectURL', {
+    writable: true,
+    configurable: true,
+    value: () => 'blob:test-object-url',
+  });
+}
+if (typeof URL.revokeObjectURL !== 'function') {
+  Object.defineProperty(URL, 'revokeObjectURL', {
+    writable: true,
+    configurable: true,
+    value: () => {},
+  });
+}
+
 // Testing Library only auto-registers cleanup when Vitest's globals are on.
 // We use explicit imports instead (so no tsconfig `types` entry is needed),
 // which means unmounting between tests is our job — without it every render

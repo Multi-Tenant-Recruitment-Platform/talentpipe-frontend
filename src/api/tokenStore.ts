@@ -3,13 +3,14 @@
  *
  * - ACCESS token: in memory only — it is short-lived (15 min) and keeping it
  *   out of storage removes the easiest XSS exfiltration target.
- * - REFRESH token: localStorage so a page reload can restore the session.
- *   NOTE: production may move the refresh token to an httpOnly cookie set by
- *   the backend, which JavaScript (and therefore XSS) cannot read. Kept
- *   simple and honest for Week 1.
+ * - REFRESH token: never stored in JavaScript. The backend puts it in an
+ *   HttpOnly, Secure, SameSite cookie scoped to /api/v1/auth, so scripts (and
+ *   therefore XSS) cannot read it. A page reload restores the session by
+ *   calling POST /auth/refresh and letting the browser send that cookie.
  */
 
-const REFRESH_TOKEN_KEY = 'talentpipe.refreshToken';
+/** Older builds persisted the refresh token here; remove any leftover copy. */
+const LEGACY_REFRESH_TOKEN_KEY = 'talentpipe.refreshToken';
 
 let accessToken: string | null = null;
 
@@ -22,16 +23,12 @@ export const tokenStore = {
     accessToken = token;
   },
 
-  getRefreshToken(): string | null {
-    return localStorage.getItem(REFRESH_TOKEN_KEY);
-  },
-
-  setRefreshToken(token: string): void {
-    localStorage.setItem(REFRESH_TOKEN_KEY, token);
-  },
-
   clear(): void {
     accessToken = null;
-    localStorage.removeItem(REFRESH_TOKEN_KEY);
+    try {
+      localStorage.removeItem(LEGACY_REFRESH_TOKEN_KEY);
+    } catch {
+      // Storage may be unavailable (private mode / SSR); nothing to clear.
+    }
   },
 };
