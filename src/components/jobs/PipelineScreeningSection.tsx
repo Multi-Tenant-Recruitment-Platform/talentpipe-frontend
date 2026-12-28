@@ -14,8 +14,8 @@ import { VacancyField } from './VacancyField';
 import { fieldAria } from './vacancyFieldIds';
 
 /**
- * Section 06: the pipeline a vacancy runs on, and how AI screening sorts its
- * applicants.
+ * Section 06: the pipeline a vacancy runs on, and what its match
+ * scores mean.
  *
  * <p>The template is chosen once. A new vacancy picks one of the company's
  * active templates, and the server copies its stages when the vacancy is
@@ -217,7 +217,7 @@ function ScreeningSettings({ values, errors, set }: Readonly<VacancySectionProps
         field="autoThreshold"
         span={8}
         error={errors.autoThreshold}
-        hint="Scores at or above this move on automatically."
+        hint="AI scores at or above this show as a strong match."
       >
         <InputNumber
           {...fieldAria('autoThreshold', errors.autoThreshold)}
@@ -234,7 +234,7 @@ function ScreeningSettings({ values, errors, set }: Readonly<VacancySectionProps
         field="manualThreshold"
         span={8}
         error={errors.manualThreshold}
-        hint="From here up to the auto threshold, a person decides. Lower scores are rejected."
+        hint="From here up to the strong-match threshold is a possible match. A recruiter decides every application."
       >
         <InputNumber
           {...fieldAria('manualThreshold', errors.manualThreshold)}

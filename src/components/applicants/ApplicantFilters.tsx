@@ -63,7 +63,7 @@ export function ApplicantFilters({
 
   return (
     <Flex wrap align="center" justify="space-between" gap={12}>
-      {/* The four filters do not fit a phone: they scroll, and the padding keeps the focus ring inside the box. */}
+      {/* The filters do not fit a phone: they scroll, and the padding keeps the focus ring inside the box. */}
       <div className="tp-segment-scroll -m-1 max-w-full overflow-x-auto p-1">
         <fieldset className="m-0 border-0 p-0">
           <legend className="sr-only">Filter applicants by review status</legend>

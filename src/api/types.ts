@@ -789,7 +789,7 @@ export interface JobVacancyRequest {
   interviewPanels?: InterviewPanelRequest[] | null;
 
   /**
-   * The ideal candidate screening scores applicants against. Left out (or
+   * The ideal candidate reviewers compare applicants with. Left out (or
    * null), a new vacancy starts with matching off and an edit keeps the stored
    * profile; sent, it replaces it. Only where the pipeline template offers it.
    */
@@ -947,9 +947,9 @@ interface PipelineTemplateBase {
   name: string;
   /** The backend stores a missing description as an empty string. */
   description: string | null;
-  /** AI scores at or above this move on automatically. */
+  /** AI scores at or above this are shown as a strong match. */
   defaultAutoThreshold: number;
-  /** AI scores from here up to the auto threshold wait for a person. Lower scores are rejected. */
+  /** AI scores from here up to the auto threshold are a possible match; lower ones a low match. */
   defaultManualThreshold: number;
   /** Whether jobs using this template may add an ideal-candidate scorecard. */
   idealMatchingEnabled: boolean;
@@ -1000,7 +1000,7 @@ export type ReviewStatus =
   | 'REJECTED'
   | 'WITHDRAWN';
 
-/** PENDING: not screened yet (or the vacancy does not screen); the other two from the screening. */
+/** PENDING: the CV or the vacancy has no embedding yet, so there is nothing to compare. */
 export type ApplicantScoreStatus = 'PENDING' | 'SCORED' | 'SCORING_FAILED';
 
 export interface ApplicantStageRef {
@@ -1016,7 +1016,7 @@ export interface ApplicantRow {
   /** Null in blind mode. */
   email: string | null;
   appliedAt: string;
-  /** 0–100; null until screened, or when screening failed. */
+  /** How closely the CV matches the vacancy, 0–100; null until both have been read by the AI. */
   score: number | null;
   scoreStatus: ApplicantScoreStatus;
   reviewStatus: ReviewStatus;
@@ -1027,7 +1027,7 @@ export interface ApplicantRow {
 /** Per group, independent of the list's filter and search. */
 export interface ApplicantCounts {
   all: number;
-  /** Advanced by the screening or by a recruiter. */
+  /** Moved on: by a recruiter, or by the automatic screening of older applications. */
   autoAdvanced: number;
   /** Of `autoAdvanced`, the ones a recruiter moved on. */
   advancedByRecruiter: number;
@@ -1089,15 +1089,6 @@ export type ApplicationEventType =
 
 export type ScreeningOutcome = 'AUTO_ADVANCED' | 'MANUAL_REVIEW' | 'AUTO_REJECTED';
 
-export interface ApplicantCriterionScore {
-  name: string;
-  score: number;
-  rationale: string | null;
-  /** Share of the score, 0–1; null when the vacancy weighs no criteria. */
-  weight: number | null;
-  mustHave: boolean | null;
-}
-
 /** Who or what caused a history line: platform/candidate, AI screening, or a company member. */
 export type HistoryOrigin = 'SYSTEM' | 'AUTOMATIC' | 'MANUAL';
 
@@ -1134,22 +1125,16 @@ export interface ApplicantReview {
     version: number;
     vacancy: { id: string; title: string; status: VacancyStatus; blindMode: boolean };
   };
-  /** Null until screened. */
+  /** How closely the CV matches the vacancy, worked out as it is read. Null until there is something to compare. */
   score: {
     status: 'PENDING' | 'SCORED' | 'SCORING_FAILED';
     overallScore: number | null;
+    /** Which band the score falls in. Advice only: it never moves the application. */
     outcome: ScreeningOutcome | null;
     autoThresholdUsed: number | null;
     manualThresholdUsed: number | null;
-    summary: string | null;
-    strengths: string[];
-    gaps: string[];
-    matchedSkills: string[];
-    missingSkills: string[];
-    criteria: ApplicantCriterionScore[];
     modelVersion: string | null;
     scoredAt: string | null;
-    failureReason: string | null;
   } | null;
   thresholds: ApplicantThresholds;
   stages: { id: string; name: string; type: PipelineStageType; position: number }[];
@@ -1162,6 +1147,92 @@ export interface ApplicantReview {
    * the CV has no readable text. Outside blind mode it is always null.
    */
   cv: { fileName: string; mimeType: string; sizeBytes: number; maskedText: string | null } | null;
+}
+
+/* --- CV matches ------------------------------------------------------------ *
+ * Mirrors of `com.talentpipe.matching.dto` (GET /jobs/{jobId}/cv-matches).
+ */
+
+/** Why the company may see a CV's match: the person applied, is in the talent pool, or both. */
+export type CvMatchSource = 'APPLICANT' | 'TALENT_POOL' | 'BOTH';
+
+/** One CV compared with a vacancy. Carries no name, contact detail or CV text, on purpose. */
+export interface CvJobMatch {
+  jobId: string;
+  cvId: string;
+  candidateId: string;
+  /** Similarity from 0 to 1. */
+  score: number;
+  modelVersion: string;
+  source: CvMatchSource;
+}
+
+export interface CvJobMatchList {
+  jobId: string;
+  /** Closest match first. */
+  matches: CvJobMatch[];
+}
+
+/* --- Overview --------------------------------------------------------------- *
+ * Mirrors of `com.talentpipe.analytics.dto.Overview` (GET /overview).
+ */
+
+/** An applicant as an overview row names them: "Applicant #n" while blind mode hides who they are. */
+export interface OverviewPerson {
+  applicationId: string;
+  jobId: string;
+  jobTitle: string;
+  name: string;
+  blind: boolean;
+}
+
+/** One of the best matches nobody has decided on yet. */
+export interface OverviewTopCandidate {
+  person: OverviewPerson;
+  score: number;
+  /** The job's own, so the same score can be a strong match for one job and a possible one for another. */
+  thresholds: ApplicantThresholds;
+  appliedAt: string;
+}
+
+/** Someone in an interview round now. There is no interview date: scheduling is not stored. */
+export interface OverviewInterview {
+  person: OverviewPerson;
+  stageName: string;
+  /** Names of the round's panel. */
+  interviewers: string[];
+  /** The signed-in member is on that panel. */
+  yours: boolean;
+  /** When they entered the round. */
+  since: string;
+}
+
+export interface OverviewActivity {
+  id: string;
+  person: OverviewPerson;
+  type: ApplicationEventType;
+  toStage: string | null;
+  /** The status a `STATUS_CHANGED` set. */
+  toStatus: string | null;
+  /** Null when the candidate or the platform did it. */
+  actorName: string | null;
+  origin: HistoryOrigin;
+  at: string;
+}
+
+export interface Overview {
+  /** False: that part covers only the jobs the signed-in member works on. */
+  scope: { allJobs: boolean; allApplicants: boolean };
+  /** `total` counts every status, so zero means no job was ever created. */
+  jobs: { open: number; drafts: number; total: number };
+  /** Applicants to published jobs. */
+  applicants: { active: number; awaitingReview: number; inInterview: number; rejected: number; withdrawn: number };
+  /** All four kinds in pipeline order; the counts add up to `applicants.active`. */
+  stages: { type: PipelineStageType; count: number }[];
+  topCandidates: OverviewTopCandidate[];
+  interviews: OverviewInterview[];
+  /** Newest first. */
+  activity: OverviewActivity[];
 }
 
 /* --- Pipeline board -------------------------------------------------------- *
@@ -1196,11 +1267,6 @@ export interface BoardCard {
   stageId: string | null;
   /** Sent back with a move, so a stale board can't overwrite a newer change. */
   version: number;
-  /**
-   * How closely the CV matches the job description in meaning, 0–100, from the
-   * AI scorer. Absent or null until the server sends it: shown as "Not available".
-   */
-  semanticMatch?: number | null;
   /** When the applicant entered the stage they are on now. Absent or null until the server sends it. */
   stageEnteredAt?: string | null;
 }

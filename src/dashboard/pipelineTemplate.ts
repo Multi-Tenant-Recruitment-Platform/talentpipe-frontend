@@ -54,7 +54,7 @@ export const STAGE_LABEL: Record<Exclude<PipelineStageType, 'INTERVIEW'>, string
 /** What each kind of stage does, in a sentence. Shared by the builder and the read-only view. */
 export const STAGE_HELP: Record<PipelineStageType, string> = {
   POST_APPLICATION: 'Candidates enter here when they apply.',
-  SCREENING: 'AI scores each CV against the job. The thresholds below decide who moves on.',
+  SCREENING: 'AI scores how closely each CV matches the job. A recruiter decides who moves on.',
   INTERVIEW: 'Interviewer scores below this reject the candidate.',
   ONBOARD: 'Reaching this stage marks the candidate as hired.',
 };
@@ -70,7 +70,7 @@ export const MESSAGES = {
   roundNameLength: `Keep the round name under ${ROUND_NAME_MAX} characters.`,
   benchmarkRequired: 'Set a benchmark for this round.',
   scoreRange: 'Enter a whole number from 0 to 100.',
-  thresholdOrder: 'Manual-review threshold must be lower than the auto-advance threshold.',
+  thresholdOrder: 'Possible-match threshold must be lower than the strong-match threshold.',
 } as const;
 
 /* --- Form model ------------------------------------------------------------ */
@@ -504,14 +504,15 @@ export interface ScoreBand {
 }
 
 /**
- * The screening rule as three ranges, compared with ≥ as the spec decides:
- * exactly the auto threshold advances, exactly the manual threshold waits.
+ * What a match score means, as three ranges compared with ≥: exactly the auto
+ * threshold is a strong match, exactly the manual threshold a possible one.
+ * Advice for the recruiter; no range moves or rejects anyone.
  */
 export function scoreBands(auto: number, manual: number): ScoreBand[] {
   return [
-    { id: 'reject', label: 'Rejected', from: SCORE_MIN, to: manual - 1 },
-    { id: 'manual', label: 'Manual review', from: manual, to: auto - 1 },
-    { id: 'auto', label: 'Auto-advance', from: auto, to: SCORE_MAX },
+    { id: 'reject', label: 'Low match', from: SCORE_MIN, to: manual - 1 },
+    { id: 'manual', label: 'Possible match', from: manual, to: auto - 1 },
+    { id: 'auto', label: 'Strong match', from: auto, to: SCORE_MAX },
   ];
 }
 
@@ -519,14 +520,11 @@ export function scoreBands(auto: number, manual: number): ScoreBand[] {
 export function describeScoreBands(auto: number, manual: number): string {
   const manualTop = auto - 1;
   const manualRange = manual === manualTop ? `${manual}` : `${manual} to ${manualTop}`;
-  const parts = [
-    `Scores ${auto} and above advance automatically`,
-    `${manualRange} go${manual === manualTop ? 'es' : ''} to manual review`,
-  ];
+  const parts = [`Scores ${auto} and above are a strong match`, `${manualRange} a possible match`];
   if (manual > SCORE_MIN) {
-    parts.push(`below ${manual} are rejected`);
+    parts.push(`below ${manual} a low match`);
   }
-  return `${parts.slice(0, -1).join(', ')}${parts.length > 1 ? ', and ' : ''}${parts[parts.length - 1]}.`;
+  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}. A recruiter decides every application.`;
 }
 
 /* --- Shape at a glance ----------------------------------------------------- */

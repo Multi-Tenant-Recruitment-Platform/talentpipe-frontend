@@ -294,9 +294,9 @@ describe('the pipeline', () => {
   it.each([
     [70, 80],
     [70, 70],
-  ])('refuses auto %s with manual %s, with the server’s own sentence', (auto, manual) => {
+  ])('refuses auto %s with manual %s, saying which must be lower', (auto, manual) => {
     const errors = validateVacancy(completeValues({ autoThreshold: auto, manualThreshold: manual }));
-    expect(errors.manualThreshold).toBe('The manual threshold must be lower than the auto threshold.');
+    expect(errors.manualThreshold).toBe('The possible-match threshold must be lower than the strong-match threshold.');
     expect(errors.autoThreshold).toBeUndefined();
   });
 

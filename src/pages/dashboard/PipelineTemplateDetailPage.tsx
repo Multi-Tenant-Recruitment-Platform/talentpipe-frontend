@@ -217,11 +217,11 @@ export function PipelineTemplateDetailPage() {
                 <p className="m-0 mb-4 text-small text-slate-600">Defaults for new jobs. Each job can adjust them.</p>
                 <dl className="m-0 mb-4 grid grid-cols-2 gap-4">
                   <div>
-                    <dt className="text-caption font-medium text-slate-500">Auto-advance</dt>
+                    <dt className="text-caption font-medium text-slate-500">Strong match from</dt>
                     <dd className="m-0 text-lead font-semibold tabular-nums text-slate-900">{auto}</dd>
                   </div>
                   <div>
-                    <dt className="text-caption font-medium text-slate-500">Manual review</dt>
+                    <dt className="text-caption font-medium text-slate-500">Possible match from</dt>
                     <dd className="m-0 text-lead font-semibold tabular-nums text-slate-900">{manual}</dd>
                   </div>
                 </dl>
@@ -249,7 +249,7 @@ export function PipelineTemplateDetailPage() {
             <p className="m-0 mt-1 text-small text-slate-600">
               {template.idealMatchingEnabled
                 ? 'Jobs using this template can add an ideal-candidate scorecard.'
-                : 'Jobs using this template are screened by the AI score alone.'}
+                : 'Jobs using this template have no weighted scorecard.'}
             </p>
           </Card>
         </aside>

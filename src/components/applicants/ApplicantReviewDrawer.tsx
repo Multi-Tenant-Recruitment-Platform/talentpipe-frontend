@@ -14,7 +14,7 @@ import { apiErrorMessage } from '../../api/client';
 import { apiErrorStatus } from '../../api/errors';
 import type { ApplicantReview, ApplicantRow } from '../../api/types';
 import { useCan } from '../../auth/useCan';
-import { pipelineSteps, scorePlaceholder, scoreTone, type Tone } from '../../dashboard/applicants';
+import { awaitsRecruiter, pipelineSteps, reviewThresholds, scorePlaceholder, scoreTone, type Tone } from '../../dashboard/applicants';
 import { useApplicantReview } from '../../dashboard/useApplicantReview';
 import { useSendToInterview } from '../../dashboard/useSendToInterview';
 import { slate, status as statusColor } from '../../theme/tokens';
@@ -26,7 +26,6 @@ import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { ApplicantCvPreview } from './ApplicantCvPreview';
-import { ApplicantCvSummary } from './ApplicantCvSummary';
 import { ApplicantEvaluation } from './ApplicantEvaluation';
 import { StageHistoryPanel } from './StageHistoryPanel';
 import { ReviewStatusTag } from './ApplicantsTable';
@@ -42,8 +41,8 @@ const RING: Record<Tone, string> = {
 
 /**
  * One applicant's application, in a panel over the list: who they are, where
- * they are in the vacancy's pipeline, and — in tabs — why they scored as they
- * did, their CV, and everything that has happened so far.
+ * they are in the vacancy's pipeline, and — in tabs — how closely their CV
+ * matches, the CV itself, and everything that has happened so far.
  *
  * <p>Opened by its own address, so a refresh or a shared link reopens it, and
  * Back closes it. Previous and Next walk the list as it is shown, filters and
@@ -92,9 +91,9 @@ export function ApplicantReviewDrawer({
   });
 
   const review = state.status === 'ready' ? state.review : null;
-  // Only a person deciding on a manual-review applicant sends them on: auto-advanced
-  // applicants are at interview already, and rejected ones stay rejected.
-  const canSend = !!review && review.application.reviewStatus === 'MANUAL_REVIEW' && allow('pipeline.manage');
+  // Anyone still waiting for a decision can be sent on: advanced applicants are
+  // at interview already, and rejected ones stay rejected.
+  const canSend = !!review && awaitsRecruiter(review.application.reviewStatus) && allow('pipeline.manage');
   const canReject =
     !!review && !['REJECTED', 'WITHDRAWN'].includes(review.application.reviewStatus) && allow('pipeline.manage');
 
@@ -284,7 +283,7 @@ function ReviewBody({ review }: Readonly<{ review: ApplicantReview }>) {
           </div>
           {blind ? (
             <p className="m-0 mt-2 flex items-center gap-1.5 text-small text-slate-500">
-              <EyeInvisibleOutlined aria-hidden />
+              <EyeInvisibleOutlined aria-hidden className="shrink-0" />
               Blind mode is on: who the candidate is stays hidden.
             </p>
           ) : (
@@ -317,7 +316,7 @@ function ReviewBody({ review }: Readonly<{ review: ApplicantReview }>) {
               type="circle"
               size={76}
               percent={overall}
-              strokeColor={RING[scoreTone(overall, review.thresholds)]}
+              strokeColor={RING[scoreTone(overall, reviewThresholds(review))]}
               format={() => (
                 <span className="text-lead font-semibold tabular-nums text-slate-900">{overall}</span>
               )}
@@ -359,7 +358,6 @@ function ReviewBody({ review }: Readonly<{ review: ApplicantReview }>) {
                     },
                   ]}
                 />
-                <ApplicantCvSummary score={review.score} />
                 <ApplicantEvaluation review={review} />
               </div>
             ),

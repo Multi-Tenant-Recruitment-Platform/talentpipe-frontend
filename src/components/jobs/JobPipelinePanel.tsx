@@ -71,11 +71,11 @@ export function JobPipelinePanel({ vacancy }: Readonly<{ vacancy: JobVacancyResp
             <h3 className="m-0 mb-4 text-body font-semibold text-slate-900">Screening thresholds</h3>
             <dl className="m-0 mb-4 grid grid-cols-2 gap-4">
               <div>
-                <dt className="text-caption font-medium text-slate-500">Auto-advance</dt>
+                <dt className="text-caption font-medium text-slate-500">Strong match from</dt>
                 <dd className="m-0 text-lead font-semibold tabular-nums text-slate-900">{auto ?? 'Not set'}</dd>
               </div>
               <div>
-                <dt className="text-caption font-medium text-slate-500">Manual review</dt>
+                <dt className="text-caption font-medium text-slate-500">Possible match from</dt>
                 <dd className="m-0 text-lead font-semibold tabular-nums text-slate-900">{manual ?? 'Not set'}</dd>
               </div>
             </dl>
