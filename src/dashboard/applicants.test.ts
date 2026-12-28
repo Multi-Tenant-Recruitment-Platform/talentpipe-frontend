@@ -197,10 +197,10 @@ describe('verdictSentence', () => {
 
 describe('pipelineSteps', () => {
   const stages = [
-    { id: 'onboard', name: 'Onboard', type: 'ONBOARD' as const, position: 3 },
-    { id: 'applied', name: 'Applied', type: 'POST_APPLICATION' as const, position: 0 },
-    { id: 'screen', name: 'Screening', type: 'SCREENING' as const, position: 1 },
-    { id: 'interview', name: 'Technical interview', type: 'INTERVIEW' as const, position: 2 },
+    { id: 'onboard', name: 'Onboard', type: 'ONBOARD' as const, position: 3, benchmark: null },
+    { id: 'applied', name: 'Applied', type: 'POST_APPLICATION' as const, position: 0, benchmark: null },
+    { id: 'screen', name: 'Screening', type: 'SCREENING' as const, position: 1, benchmark: null },
+    { id: 'interview', name: 'Technical interview', type: 'INTERVIEW' as const, position: 2, benchmark: 70 },
   ];
   const app = (reviewStatus: ApplicantReview['application']['reviewStatus']) =>
     ({ reviewStatus }) as ApplicantReview['application'];

@@ -82,9 +82,9 @@ function review(id: string, name: string, over: Partial<ApplicantReview> = {}): 
     },
     thresholds: { auto: 80, manual: 70, fromPipeline: true },
     stages: [
-      { id: 's-0', name: 'Applied', type: 'POST_APPLICATION', position: 0 },
-      { id: 's-1', name: 'Screening', type: 'SCREENING', position: 1 },
-      { id: 's-2', name: 'Technical interview', type: 'INTERVIEW', position: 2 },
+      { id: 's-0', name: 'Applied', type: 'POST_APPLICATION', position: 0, benchmark: null },
+      { id: 's-1', name: 'Screening', type: 'SCREENING', position: 1, benchmark: null },
+      { id: 's-2', name: 'Technical interview', type: 'INTERVIEW', position: 2, benchmark: 75 },
     ],
     currentStageId: 's-1',
     history: [

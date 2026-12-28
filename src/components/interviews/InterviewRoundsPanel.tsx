@@ -29,6 +29,8 @@ export interface InterviewRoundStage {
   name: string;
   type: string;
   position: number;
+  /** Configured pass mark on the vacancy's round, when the caller has it. */
+  benchmark?: number | null;
 }
 
 const RECOMMENDATION_LABEL: Record<InterviewRecommendation, string> = {
@@ -181,6 +183,7 @@ export function InterviewRoundsPanel({
         {rounds.map((round) => {
           const roundInterviews = (interviews ?? []).filter((interview) => interview.stageId === round.id);
           const first = roundInterviews[0];
+          const passMark = first?.passMark ?? round.benchmark ?? null;
           return (
             <article
               key={round.id}
@@ -190,9 +193,9 @@ export function InterviewRoundsPanel({
               <header className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <h5 className="m-0 text-small font-semibold text-slate-900">{round.name}</h5>
-                  <p className="m-0 text-caption text-slate-500">
-                    Pass mark {first?.passMark ?? '—'} / 100
-                  </p>
+                  {passMark !== null && (
+                    <p className="m-0 text-caption text-slate-500">Pass mark {passMark} / 100</p>
+                  )}
                 </div>
                 {first && (
                   <span className={`rounded-pill border px-2 py-0.5 text-caption font-semibold ${statusClass(first.status)}`}>
