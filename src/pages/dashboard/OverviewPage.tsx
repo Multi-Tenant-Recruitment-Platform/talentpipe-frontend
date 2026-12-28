@@ -41,7 +41,7 @@ function greeting(): string {
  * labels say "your" when it did.</p>
  *
  * <p>Everything shown comes from GET /overview and GET /applicants/vacancies.
- * Interview dates, offers and hires are not recorded, so nothing here is
+ * Neither carries interview dates, offers or hires, so nothing here is
  * derived from them.</p>
  */
 export function OverviewPage() {

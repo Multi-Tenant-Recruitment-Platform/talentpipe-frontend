@@ -18,8 +18,8 @@ subset of the same chrome:
 
 - `HR_MANAGER` — works the pipeline day to day; may move candidates between
   stages and read settings, but cannot manage the team.
-- `INTERVIEWER` — read-only participant: overview, pipeline, company profile,
-  job browsing.
+- `INTERVIEWER` — sees the jobs they interview for, and has their own page of
+  upcoming interviews and feedback still owed. Changes nothing else.
 - `CANDIDATE` — outside the workspace entirely. One account, used to browse
   open positions across every hiring company and to track their own
   applications. Deliberately secondary in design investment today.
@@ -81,11 +81,13 @@ resend, revoke), the company profile record, AI scoring of applicants against
 their vacancy, the live pipeline board, where people with `pipeline.manage`
 move candidates between stages, and the overview (`GET /overview`): open jobs,
 applicants per stage, top candidates, people in interviews and recent activity,
-narrowed to the jobs each member may see.
+narrowed to the jobs each member may see. Interviews are scheduled per round,
+and people with `interviews.conduct` have a "My interviews" page
+(`GET /interviews/mine`) with what is coming up and the feedback they owe.
 
-**No endpoint yet, so not shown:** interview dates (the overview lists who is in
-an interview round, not when they meet), recruitment health, pipeline insights,
-notifications, global search and seat limits.
+**No endpoint yet, so not shown:** interview dates on the
+overview (it lists who is in an interview round, not when they meet),
+recruitment health, pipeline insights, notifications, global search and seat limits.
 
 **Not yet built:** conversion and recruitment-health analytics (offers and hire
 dates are not recorded); `PATCH /tenant`
