@@ -138,3 +138,16 @@ It logs in to AWS with OIDC (no AWS keys in GitHub) and runs in the
 | `SPA_BUCKET` | `spa_bucket` |
 | `CLOUDFRONT_DISTRIBUTION_ID` | `cloudfront_distribution_id` |
 | `SITE_URL` | `site_url` (for the smoke test) |
+
+### Staging
+
+`.github/workflows/deploy-staging.yml` does the same build, test, upload and
+invalidation into the separate staging S3 bucket and CloudFront distribution.
+It runs on a push to the `staging` branch, or by hand with any commit, tag or
+branch (the manual default is `development`). It runs in the GitHub `staging`
+environment, whose OIDC role is created by the staging Terraform stack and
+only trusts that environment. Put the same five variables on the `staging`
+environment with the values from the staging `terraform output`; environment
+variables override repository-level production values. The backend repo's
+`docs/DEPLOYMENT.md` ("Staging on AWS") has the full setup and verification
+steps.
