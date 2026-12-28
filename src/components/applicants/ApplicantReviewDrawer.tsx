@@ -1,5 +1,6 @@
 import {
   ArrowRightOutlined,
+  CalendarOutlined,
   EnvironmentOutlined,
   EyeInvisibleOutlined,
   LeftOutlined,
@@ -9,8 +10,11 @@ import {
 } from '@ant-design/icons';
 import { Descriptions, Drawer, Grid, Progress, Skeleton, Steps, Tabs, Typography } from 'antd';
 import { useState } from 'react';
-import type { ApplicantReview, ApplicantRow } from '../../api/types';
+import type { ApplicantReview, ApplicantRow, Interview } from '../../api/types';
+import { useAuth } from '../../auth/AuthContext';
 import { useCan } from '../../auth/useCan';
+import { ScheduleInterviewModal } from '../interviews/ScheduleInterviewModal';
+import { InterviewRoundsPanel } from '../interviews/InterviewRoundsPanel';
 import { pipelineSteps, scorePlaceholder, scoreTone, type Tone } from '../../dashboard/applicants';
 import { useApplicantReview } from '../../dashboard/useApplicantReview';
 import { useSendToInterview } from '../../dashboard/useSendToInterview';
@@ -69,8 +73,14 @@ export function ApplicantReviewDrawer({
 }>) {
   const { state, retry, replace } = useApplicantReview(applicationId);
   const allow = useCan();
+  const { user } = useAuth();
   // Cleared when moving to another applicant, so a notice never sits on the wrong person.
   const [notice, setNotice] = useState<{ for: string; text: string } | null>(null);
+  const [interviewVersion, setInterviewVersion] = useState(0);
+  const [scheduleTarget, setScheduleTarget] = useState<{
+    stageId: string | null;
+    interview: Interview | null;
+  } | null>(null);
   const send = useSendToInterview({
     onSent: (updated) => {
       replace(updated);
@@ -95,6 +105,12 @@ export function ApplicantReviewDrawer({
   // Only a person deciding on a manual-review applicant sends them on: auto-advanced
   // applicants are at interview already, and rejected ones stay rejected.
   const canSend = !!review && review.application.reviewStatus === 'MANUAL_REVIEW' && allow('pipeline.manage');
+  const currentStage = review?.stages.find((stage) => stage.id === review.currentStageId) ?? null;
+  const canSchedule =
+    !!review &&
+    allow('interviews.schedule') &&
+    currentStage?.type === 'INTERVIEW' &&
+    review.application.vacancy.status !== 'ARCHIVED';
 
   const screens = Grid.useBreakpoint();
   const index = rows.findIndex((row) => row.applicationId === applicationId);
@@ -104,6 +120,7 @@ export function ApplicantReviewDrawer({
   const title = state.status === 'ready' ? state.review.candidate.name : 'Applicant';
 
   return (
+    <>
     <Drawer
       open
       placement="right"
@@ -113,6 +130,14 @@ export function ApplicantReviewDrawer({
       closable={{ 'aria-label': 'Close' }}
       extra={
         <span className="flex items-center gap-2">
+          {canSchedule && (
+            <Button
+              icon={<CalendarOutlined aria-hidden />}
+              onClick={() => setScheduleTarget({ stageId: review.currentStageId, interview: null })}
+            >
+              Schedule interview
+            </Button>
+          )}
           {canSend && (
             <Button
               variant="primary"
@@ -183,14 +208,54 @@ export function ApplicantReviewDrawer({
         ) : (
           <ErrorState title="We couldn't load this application" description={state.message} onRetry={retry} />
         ))}
-      {state.status === 'ready' && <ReviewBody review={state.review} />}
+      {state.status === 'ready' && (
+        <ReviewBody
+          review={state.review}
+          currentUserId={user?.id}
+          canSchedule={allow('interviews.schedule')}
+          canConduct={allow('interviews.conduct')}
+          interviewVersion={interviewVersion}
+          onSchedule={(stageId, interview) => setScheduleTarget({ stageId, interview: interview ?? null })}
+          onInterviewsChanged={() => setInterviewVersion((n) => n + 1)}
+        />
+      )}
 
       <SendToInterviewDialog flow={send} />
     </Drawer>
+    {scheduleTarget && review && (
+      <ScheduleInterviewModal
+        open
+        applicationId={review.application.id}
+        jobId={review.application.vacancy.id}
+        candidateName={review.candidate.name}
+        stages={review.stages}
+        defaultStageId={scheduleTarget.stageId}
+        interview={scheduleTarget.interview}
+        onClose={() => setScheduleTarget(null)}
+        onSaved={() => setInterviewVersion((n) => n + 1)}
+      />
+    )}
+    </>
   );
 }
 
-function ReviewBody({ review }: Readonly<{ review: ApplicantReview }>) {
+function ReviewBody({
+  review,
+  currentUserId,
+  canSchedule,
+  canConduct,
+  interviewVersion,
+  onSchedule,
+  onInterviewsChanged,
+}: Readonly<{
+  review: ApplicantReview;
+  currentUserId?: string;
+  canSchedule: boolean;
+  canConduct: boolean;
+  interviewVersion: number;
+  onSchedule: (stageId: string | null, interview?: Interview | null) => void;
+  onInterviewsChanged: () => void;
+}>) {
   const { candidate, application, score } = review;
   const steps = pipelineSteps(review);
   const currentStage = review.stages.find((stage) => stage.id === review.currentStageId)?.name;
@@ -302,6 +367,24 @@ function ReviewBody({ review }: Readonly<{ review: ApplicantReview }>) {
             label: 'CV',
             children: (
               <ApplicantCvPreview applicationId={application.id} candidateName={candidate.name} cv={review.cv} />
+            ),
+          },
+          {
+            key: 'interviews',
+            label: 'Interviews',
+            children: (
+              <InterviewRoundsPanel
+                applicationId={application.id}
+                stages={review.stages}
+                currentStageId={review.currentStageId}
+                aiScore={overall}
+                canSchedule={canSchedule}
+                canConduct={canConduct}
+                currentUserId={currentUserId}
+                refreshKey={interviewVersion}
+                onSchedule={onSchedule}
+                onChanged={onInterviewsChanged}
+              />
             ),
           },
           {

@@ -84,7 +84,7 @@ describe('MyApplicationsPage', () => {
     expect(within(row).getByRole('list', { name: 'Application progress' })).toBeInTheDocument();
   });
 
-  it('shows a closed advert without a link, and a rejection without the progress track', async () => {
+  it('shows a closed advert without a link, and a rejection on the Closed step', async () => {
     renderPage();
     await screen.findByRole('heading', { name: 'Front Office Executive' });
     const row = rowFor('Front Office Executive');
@@ -92,19 +92,30 @@ describe('MyApplicationsPage', () => {
     expect(within(row).queryByRole('link')).not.toBeInTheDocument();
     expect(within(row).getByText(/Listing closed/)).toBeInTheDocument();
     expect(within(row).getByText('Rejected')).toHaveClass('bg-error-bg');
-    expect(within(row).queryByRole('list', { name: 'Application progress' })).not.toBeInTheDocument();
+    const track = within(row).getByRole('list', { name: 'Application progress' });
+    const current = within(track)
+      .getAllByRole('listitem')
+      .find((item) => item.getAttribute('aria-current') === 'step');
+    expect(current).toHaveTextContent('Closed');
     expect(within(row).getByText(/Updated/)).toBeInTheDocument();
   });
 
-  it('marks the current step on the track', async () => {
-    listMyApplications.mockResolvedValue([application({ status: 'SHORTLISTED' })]);
+  it('marks the current real stage on the track', async () => {
+    listMyApplications.mockResolvedValue([
+      application({ status: 'SHORTLISTED', currentStageType: 'INTERVIEW' }),
+    ]);
     renderPage();
     await screen.findByRole('heading', { name: 'Data Analyst' });
     const track = screen.getByRole('list', { name: 'Application progress' });
     const current = within(track)
       .getAllByRole('listitem')
       .find((item) => item.getAttribute('aria-current') === 'step');
-    expect(current).toHaveTextContent('Shortlisted');
+    expect(current).toHaveTextContent('Interview');
+    const steps = within(track).getAllByRole('listitem').map((item) => item.textContent);
+    expect(steps).toHaveLength(4);
+    expect(steps.join(' ')).toContain('Applied');
+    expect(steps.join(' ')).toContain('In review');
+    expect(steps.join(' ')).toContain('Hired');
   });
 
   it('filters to active or closed applications', async () => {

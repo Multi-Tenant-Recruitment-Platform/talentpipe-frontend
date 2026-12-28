@@ -50,7 +50,9 @@ export const PERMISSIONS = [
   'templates.view', // GET /pipeline-templates — read the reusable hiring pipelines
   'templates.manage', // create, edit and archive pipeline templates
   'interviews.viewAll', // the company's interview schedule, everyone's interviews
-  'scorecards.edit', // PUT /jobs/{id}/stages/{stageId}/scorecard — an interview round's scorecard
+  'interviews.schedule', // schedule, reschedule and cancel interviews
+  'interviews.conduct', // see interviews I am on and submit feedback
+  'scorecards.edit', // PUT /jobs/{id}/stages/{stageId}/scorecard - an interview round's scorecard
   'applications.viewOwn',
   'profile.manageOwn', // a candidate's own My profile page
 ] as const;
@@ -84,6 +86,8 @@ const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     'pipeline.view',
     'pipeline.manage',
     'interviews.viewAll',
+    'interviews.schedule',
+    'interviews.conduct',
     'scorecards.edit',
     'jobs.view',
     'jobs.viewAll',
@@ -105,6 +109,7 @@ const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     'pipeline.view',
     'pipeline.manage',
     'interviews.viewAll',
+    'interviews.schedule',
     'scorecards.edit',
     'jobs.view',
     'jobs.viewAll',
@@ -115,7 +120,7 @@ const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
   // Servers older than company roles refused GET /jobs to interviewers, so the
   // fallback leaves them out; a server with roles sends permissions instead.
   // An interviewer sees their own interviews, not the company's pipeline.
-  INTERVIEWER: new Set(COMPANY_BASE),
+  INTERVIEWER: new Set([...COMPANY_BASE, 'interviews.conduct']),
   CANDIDATE: new Set(['jobs.browse', 'applications.viewOwn', 'profile.manageOwn']),
 };
 
@@ -142,7 +147,8 @@ const FROM_BACKEND_KEY: Record<string, readonly Permission[]> = {
   // permission that sees every applicant.
   'applications.view.all': ['pipeline.view'],
   'applications.manage': ['pipeline.manage'],
-  'interviews.schedule': ['interviews.viewAll', 'scorecards.edit'],
+  'interviews.schedule': ['interviews.viewAll', 'interviews.schedule', 'scorecards.edit'],
+  'interviews.conduct': ['interviews.conduct'],
 };
 
 /**
