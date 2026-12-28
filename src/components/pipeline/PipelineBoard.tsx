@@ -9,7 +9,7 @@ import {
   TeamOutlined,
 } from '@ant-design/icons';
 import { Radio, Skeleton } from 'antd';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { BoardCard, PipelineBoard as PipelineBoardData } from '../../api/types';
 import { useCan } from '../../auth/useCan';
@@ -38,6 +38,7 @@ import { EmptyState } from '../dashboard/EmptyState';
 import { ErrorState } from '../dashboard/ErrorState';
 import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
+import { HireDialog } from './HireDialog';
 import { KanbanView } from './KanbanView';
 import { PipelineNotices } from './PipelineNotices';
 import { ScorecardDrawer } from './ScorecardDrawer';
@@ -86,7 +87,8 @@ function PipelineSkeleton() {
  * board, or uses "Move to" there and in a stage's list; everyone else sees no
  * move controls. A move shows at once and goes back if the server refuses. A
  * move into an interview round with no scorecard is refused with a way to
- * define the scorecard right here, then to move again.</p>
+ * define the scorecard right here, then to move again. A move that marks
+ * someone hired, or undoes it, asks first.</p>
  */
 export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; jobTitle?: string }>) {
   const allow = useCan();
@@ -102,6 +104,7 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
   const board = state.status === 'ready' ? state.board : null;
   const actions = usePipelineActions({ board, move, scorecardSaved });
   const { editing } = actions;
+  const content = useRef<HTMLDivElement>(null);
   const [showInactive, setShowInactive] = useState(false);
   const [historyFor, setHistoryFor] = useState<BoardCard | null>(null);
   const [scheduleFor, setScheduleFor] = useState<BoardCard | null>(null);
@@ -293,7 +296,20 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
 
       <PipelineNotices actions={actions} canDefineScorecard={canDefineScorecard} />
 
-      {body}
+      {/* Takes focus once a hire is confirmed: the card, and the control that asked, move away. */}
+      <div ref={content} tabIndex={-1} className="outline-none">
+        {body}
+      </div>
+
+      <HireDialog
+        confirming={actions.confirming}
+        blind={data.blind}
+        onConfirm={() => {
+          content.current?.focus({ preventScroll: true });
+          void actions.confirmHireChange();
+        }}
+        onCancel={actions.cancelHireChange}
+      />
 
       {editing && (
         <ScorecardDrawer

@@ -32,7 +32,7 @@ export const STAGE_TYPE_LABEL: Record<PipelineStageType, string> = {
 /**
  * The colour of each kind of stage, from the design tokens only: slate for
  * applications coming in, violet for screening, the brand blue for interviews
- * and green for onboarding. Every stage of a kind shares its colour, so the
+ * and green for the hired. Every stage of a kind shares its colour, so the
  * colour says what a stage is, not which one; the type's icon and label say it
  * too, so nothing depends on colour alone.
  *
@@ -109,7 +109,7 @@ export function stageRule(
 /**
  * How candidates leave a stage, in one sentence for the top of its list —
  * the server's own rules; a recruiter may also move someone by hand. Null when
- * there is nothing useful to say (the last stage, or a rule not known).
+ * there is nothing useful to say (a rule not known).
  */
 export function stageGuide(
   stage: Pick<BoardColumn, 'type'>,
@@ -126,9 +126,24 @@ export function stageGuide(
       );
     case 'INTERVIEW':
       return benchmark === null ? null : `Passing this round takes an interview score of ${benchmark} / 100 or more.`;
+    case 'ONBOARD':
+      return "Moving a candidate here marks them as hired. After that they can't be rejected or withdraw; moving them back undoes the hire.";
     default:
       return null;
   }
+}
+
+/** What a move does to a hire, so it can be confirmed first: makes one, undoes one, or neither. */
+export type HireChange = 'hire' | 'undo';
+
+export function hireChange(
+  card: Pick<BoardCard, 'reviewStatus' | 'stageId'>,
+  toStageId: string,
+  stages: Pick<BoardColumn, 'id' | 'type'>[],
+): HireChange | null {
+  if (card.stageId === toStageId) return null;
+  if (card.reviewStatus === 'HIRED') return 'undo';
+  return stages.find((stage) => stage.id === toStageId)?.type === 'ONBOARD' ? 'hire' : null;
 }
 
 /** Jobs whose title, department or location holds the search, ignoring case and extra spaces. */
@@ -229,12 +244,12 @@ export function replaceCard(board: PipelineBoard, next: BoardCard): PipelineBoar
  * move needs it) and its statuses.
  */
 export function confirmMove(board: PipelineBoard, review: ApplicantReview): PipelineBoard {
-  const { id, version, reviewStatus, status } = review.application;
+  const { id, version, reviewStatus, status, hiredAt = null } = review.application;
   return recount(
     board,
     board.cards.map((card) =>
       card.applicationId === id
-        ? { ...card, stageId: review.currentStageId ?? card.stageId, version, reviewStatus, status }
+        ? { ...card, stageId: review.currentStageId ?? card.stageId, version, reviewStatus, status, hiredAt }
         : card,
     ),
   );
@@ -253,22 +268,22 @@ export function needsScorecard(stage: Pick<BoardColumn, 'type' | 'scorecardDefin
   return stage.type === 'INTERVIEW' && stage.scorecardDefined === false;
 }
 
-/** The few numbers shown above the stages. */
+/** The few numbers shown above the stages. Whoever is on Onboard is hired, so no longer active. */
 export function boardSummary(board: PipelineBoard): {
   active: number;
   needReview: number;
   interviewing: number;
-  onboarded: number;
+  hired: number;
 } {
   let interviewing = 0;
-  let onboarded = 0;
+  let hired = 0;
   for (const stage of board.stages) {
     if (stage.type === 'INTERVIEW') interviewing += stage.count;
-    if (stage.type === 'ONBOARD') onboarded += stage.count;
+    if (stage.type === 'ONBOARD') hired += stage.count;
   }
-  const active = board.stages.reduce((sum, stage) => sum + stage.count, 0);
+  const active = board.stages.reduce((sum, stage) => sum + stage.count, 0) - hired;
   const needReview = board.cards.filter((card) => awaitsRecruiter(card.reviewStatus)).length;
-  return { active, needReview, interviewing, onboarded };
+  return { active, needReview, interviewing, hired };
 }
 
 /** What a stage's card on the overview says about the people in it. */
@@ -292,6 +307,12 @@ export function daysInStage(card: Pick<BoardCard, 'stageEnteredAt'>, now: number
   const entered = Date.parse(card.stageEnteredAt);
   if (Number.isNaN(entered)) return null;
   return Math.max(0, Math.floor((now - entered) / DAY_MS));
+}
+
+/** Whether a candidate has waited in their stage too long. Nobody hired is waiting for anything. */
+export function isStale(card: Pick<BoardCard, 'reviewStatus' | 'stageEnteredAt'>, now: number): boolean {
+  const days = daysInStage(card, now);
+  return !isInactive(card) && card.reviewStatus !== 'HIRED' && days !== null && days >= STALE_DAYS;
 }
 
 /** "Today", "1 day", "12 days". */
@@ -322,6 +343,7 @@ const REVIEW_STATUSES: ReviewStatus[] = [
   'AUTO_ADVANCED',
   'MANUAL_REVIEW',
   'ADVANCED_BY_RECRUITER',
+  'HIRED',
   'REJECTED',
   'WITHDRAWN',
 ];
@@ -434,6 +456,7 @@ export function toApplicantRow(card: BoardCard, stages: BoardColumn[]): Applican
     scoreStatus: card.scoreStatus,
     reviewStatus: card.reviewStatus,
     currentStage: stage ? { id: stage.id, name: stage.name, type: stage.type } : null,
+    hiredAt: card.hiredAt,
   };
 }
 

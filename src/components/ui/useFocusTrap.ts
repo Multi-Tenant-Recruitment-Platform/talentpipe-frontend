@@ -68,11 +68,13 @@ export function useFocusTrap(
       document.removeEventListener('keydown', onKeyDown, true);
 
       // The trigger may be gone — revoking removes the row that held the
-      // button — so only return focus if it is still in the document.
+      // button — or hidden, like an item of a menu that has closed since.
       const restoreTo = restoreToRef.current;
       if (restoreTo?.isConnected) {
         restoreTo.focus();
-      } else if (fallbackFocusId) {
+        if (document.activeElement === restoreTo) return;
+      }
+      if (fallbackFocusId) {
         document.getElementById(fallbackFocusId)?.focus();
       }
     };

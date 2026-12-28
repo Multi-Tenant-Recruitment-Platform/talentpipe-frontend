@@ -3,6 +3,7 @@ import { Flex, Typography } from 'antd';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Alert } from './Alert';
 import { Button, type ButtonVariant } from './Button';
+import type { IconComponent } from './icon';
 import { useFocusTrap } from './useFocusTrap';
 
 /**
@@ -30,6 +31,7 @@ export function ConfirmDialog({
   busyLabel,
   cancelLabel = 'Cancel',
   tone = 'danger',
+  icon: Glyph = WarningOutlined,
   busy = false,
   error = null,
   fallbackFocusId = 'team-search',
@@ -48,6 +50,8 @@ export function ConfirmDialog({
    * something that stays on record — where red would overstate it.
    */
   tone?: 'danger' | 'primary' | 'warning';
+  /** For a step that is good news, where the warning sign would misread. */
+  icon?: IconComponent;
   busy?: boolean;
   /** Why the last attempt failed. Shown inside the dialog, which stays open for another try. */
   error?: string | null;
@@ -124,7 +128,7 @@ export function ConfirmDialog({
       >
         <Flex gap={16}>
           <span className={`flex size-11 shrink-0 items-center justify-center rounded-full ${chip}`}>
-            <WarningOutlined aria-hidden className="text-[20px]" />
+            <Glyph aria-hidden className="text-[20px]" />
           </span>
           <div className="min-w-0">
             <Typography.Title id="confirm-dialog-title" level={2} className="m-0 text-lead">

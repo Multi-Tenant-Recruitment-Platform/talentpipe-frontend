@@ -13,9 +13,11 @@ import {
   filterJobs,
   filterStageCards,
   formatDaysInStage,
+  hireChange,
   inactiveByStage,
   inactiveCards,
   interviewRound,
+  isStale,
   leftProcessText,
   markScorecardDefined,
   needsScorecard,
@@ -90,7 +92,9 @@ describe('pipeline board rules', () => {
   });
 
   it('sums the header numbers from the stages, leaving out who left the process', () => {
-    expect(boardSummary(board)).toEqual({ active: 3, needReview: 0, interviewing: 0, onboarded: 0 });
+    expect(boardSummary(board)).toEqual({ active: 3, needReview: 0, interviewing: 0, hired: 0 });
+    const withHire = { ...board, stages: board.stages.map((s) => (s.type === 'ONBOARD' ? { ...s, count: 2 } : s)) };
+    expect(boardSummary(withHire)).toMatchObject({ active: 3, hired: 2 });
   });
 
   it('says how candidates leave each stage, by the server’s rules', () => {
@@ -104,7 +108,26 @@ describe('pipeline board rules', () => {
     );
     expect(stageGuide({ type: 'INTERVIEW' }, { thresholds, benchmark: null })).toBeNull();
     expect(stageGuide({ type: 'POST_APPLICATION' }, { thresholds, benchmark: null })).toMatch(/New applications start here/);
-    expect(stageGuide({ type: 'ONBOARD' }, { thresholds, benchmark: null })).toBeNull();
+    expect(stageGuide({ type: 'ONBOARD' }, { thresholds, benchmark: null })).toMatch(/marks them as hired/);
+  });
+});
+
+describe('hires', () => {
+  const NOW = Date.parse('2026-12-28T10:00:00Z');
+
+  it('knows which moves make a hire, undo one, or neither', () => {
+    expect(hireChange(card('a', 'tech'), 'hired', board.stages)).toBe('hire');
+    expect(hireChange(card('a', 'applied'), 'tech', board.stages)).toBeNull();
+    const hired = card('h', 'hired', { reviewStatus: 'HIRED' });
+    expect(hireChange(hired, 'tech', board.stages)).toBe('undo');
+    expect(hireChange(hired, 'hired', board.stages)).toBeNull();
+  });
+
+  it('never flags someone hired as waiting too long', () => {
+    const stageEnteredAt = '2026-11-01T09:00:00Z';
+    expect(isStale(card('a', 'tech', { stageEnteredAt }), NOW)).toBe(true);
+    expect(isStale(card('h', 'hired', { stageEnteredAt, reviewStatus: 'HIRED' }), NOW)).toBe(false);
+    expect(isStale(card('a', 'tech', { stageEnteredAt: '2026-12-27T09:00:00Z' }), NOW)).toBe(false);
   });
 });
 

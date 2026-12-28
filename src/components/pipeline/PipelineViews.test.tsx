@@ -409,7 +409,7 @@ describe('stage details', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Panel Interview' }));
 
     expect(boardApi.move).toHaveBeenCalledTimes(1);
-    expect(boardApi.move).toHaveBeenCalledWith('b', 'panel', 2);
+    expect(boardApi.move).toHaveBeenCalledWith('b', 'panel', 2, {});
     expect(rowNames()).not.toContain('Sara Silva');
   });
 
