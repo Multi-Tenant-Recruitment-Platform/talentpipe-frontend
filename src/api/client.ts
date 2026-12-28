@@ -27,11 +27,14 @@ export const SESSION_EXPIRED_EVENT = 'talentpipe:session-expired';
  */
 export const ACCESS_DENIED_EVENT = 'talentpipe:access-denied';
 
+const REFRESH_PATH = '/auth/refresh';
+
 export const api = axios.create({ baseURL: BASE_URL });
 
 api.interceptors.request.use((config) => {
   const accessToken = tokenStore.getAccessToken();
-  if (accessToken) {
+  // A refresh is made because the access token is no longer good, so it goes without.
+  if (accessToken && config.url !== REFRESH_PATH) {
     config.headers.Authorization = `Bearer ${accessToken}`;
   }
   return config;
@@ -42,24 +45,53 @@ interface RetriableConfig extends InternalAxiosRequestConfig {
   _retried?: boolean;
 }
 
-/** Single-flight guard: many 401s at once trigger exactly one refresh call. */
-let refreshInFlight: Promise<string | null> | null = null;
+/**
+ * What became of a refresh. `rejected` means the server said the session is
+ * over; `unavailable` means nobody could say — offline, a restart, a rate
+ * limit — so the saved session is kept for another try.
+ */
+export type RefreshOutcome =
+  | { status: 'ok'; auth: AuthResponse }
+  | { status: 'rejected' }
+  | { status: 'unavailable' };
 
-async function refreshAccessToken(): Promise<string | null> {
+/** Single-flight guard: many 401s at once trigger exactly one refresh call. */
+let refreshInFlight: Promise<RefreshOutcome> | null = null;
+
+/** Exchanges the saved refresh token for a new session, once however many callers ask. */
+export function refreshSession(): Promise<RefreshOutcome> {
+  refreshInFlight ??= oneTabAtATime(requestRefresh).finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+}
+
+/**
+ * Each refresh token works once and every tab shares the saved one, so two
+ * tabs refreshing together would sign one of them out. With the lock the
+ * second waits, then reads the token the first one saved.
+ */
+function oneTabAtATime(work: () => Promise<RefreshOutcome>): Promise<RefreshOutcome> {
+  return 'locks' in navigator ? navigator.locks.request('talentpipe.refresh', work) : work();
+}
+
+async function requestRefresh(): Promise<RefreshOutcome> {
   const refreshToken = tokenStore.getRefreshToken();
   if (!refreshToken) {
-    return null;
+    return { status: 'rejected' };
   }
   try {
-    // Bare axios on purpose: the shared instance's interceptors must not
-    // recurse into another refresh attempt.
-    const { data } = await axios.post<AuthResponse>(`${BASE_URL}/auth/refresh`, { refreshToken });
+    const { data } = await api.post<AuthResponse>(REFRESH_PATH, { refreshToken });
     tokenStore.setAccessToken(data.accessToken);
     tokenStore.setRefreshToken(data.refreshToken); // rotated by the backend
-    return data.accessToken;
-  } catch {
-    tokenStore.clear();
-    return null;
+    return { status: 'ok', auth: data };
+  } catch (err: unknown) {
+    const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+    if (status === 400 || status === 401 || status === 403) {
+      tokenStore.clear();
+      return { status: 'rejected' };
+    }
+    return { status: 'unavailable' };
   }
 }
 
@@ -67,7 +99,7 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
   const original = error.config as RetriableConfig | undefined;
 
   const isAuthAttempt =
-    original?.url?.includes('/auth/login') || original?.url?.includes('/auth/refresh');
+    original?.url?.includes('/auth/login') || original?.url === REFRESH_PATH;
 
   if (
     error.response?.status === 401 &&
@@ -77,15 +109,14 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
     tokenStore.getRefreshToken()
   ) {
     original._retried = true;
-    refreshInFlight ??= refreshAccessToken().finally(() => {
-      refreshInFlight = null;
-    });
-    const newAccessToken = await refreshInFlight;
-    if (newAccessToken) {
-      original.headers.Authorization = `Bearer ${newAccessToken}`;
+    const refreshed = await refreshSession();
+    if (refreshed.status === 'ok') {
+      original.headers.Authorization = `Bearer ${refreshed.auth.accessToken}`;
       return api(original);
     }
-    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    if (refreshed.status === 'rejected') {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    }
   }
 
   if (

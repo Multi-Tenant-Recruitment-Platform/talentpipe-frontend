@@ -1,13 +1,15 @@
-import type { JobApplicationRequest, MyCandidateProfileResponse } from '../api/types';
+import type { MyCandidateProfileResponse } from '../api/types';
+import { invalidPhone } from '../dashboard/companyProfile';
 
 /**
- * What the candidate fills in to apply. Only what reaches the server is asked
- * for: it takes their name, email and phone from the profile, and has nowhere
- * to store a cover letter, location or career details yet.
+ * What a candidate gives when applying: a CV and their agreement. Their name,
+ * email and phone come from their profile, and the phone number is asked for
+ * only when the profile has none. The backend keeps nothing else, so the form
+ * does not ask for anything else.
  */
 export interface ApplicationFormValues {
-  /** "Include my CV in the Talent Pool". Starts unticked: joining is the candidate's own choice. */
-  includeInTalentPool: boolean;
+  /** Used only when the profile has no phone number. */
+  phone: string;
   resume: File | null;
   consent: boolean;
 }
@@ -16,9 +18,9 @@ export type ApplicationField = keyof ApplicationFormValues;
 export type ApplicationErrors = Partial<Record<ApplicationField, string>>;
 
 /** Order used to focus the first invalid field — the order they appear on the page. */
-export const APPLICATION_FIELDS: ApplicationField[] = ['includeInTalentPool', 'resume', 'consent'];
+export const APPLICATION_FIELDS: ApplicationField[] = ['phone', 'resume', 'consent'];
 
-export const INITIAL_APPLICATION: ApplicationFormValues = { includeInTalentPool: false, resume: null, consent: false };
+export const EMPTY_APPLICATION: ApplicationFormValues = { phone: '', resume: null, consent: false };
 
 export const MAX_RESUME_BYTES = 5 * 1024 * 1024;
 /**
@@ -47,29 +49,23 @@ export function validateResume(file: File | null): string | undefined {
   return undefined;
 }
 
-type ProfileCv = Pick<MyCandidateProfileResponse, 'inTalentPool' | 'cv'>;
+type SentFromProfile = Pick<MyCandidateProfileResponse, 'phone' | 'cv'>;
 
-/** The server keeps CVs for Talent Pool members only, so one can be added by a member or by joining. */
-export function canAttachCv(values: ApplicationFormValues, profile: ProfileCv): boolean {
-  return profile.inTalentPool || values.includeInTalentPool;
+/** The profile has no phone number to send, so the form asks for one. */
+export function needsPhone(profile: SentFromProfile): boolean {
+  return !profile.phone?.trim();
 }
 
-/** A CV is needed where one can be added, unless the profile already holds one to send. */
-function resumeError(values: ApplicationFormValues, profile: ProfileCv): string | undefined {
-  if (!canAttachCv(values, profile)) return undefined;
-  if (!values.resume && profile.cv) return undefined;
-  return validateResume(values.resume);
-}
-
-export function validateApplication(values: ApplicationFormValues, profile: ProfileCv): ApplicationErrors {
+export function validateApplication(values: ApplicationFormValues, profile: SentFromProfile): ApplicationErrors {
   const errors: ApplicationErrors = {};
-  const resume = resumeError(values, profile);
-  if (resume) errors.resume = resume;
+  if (needsPhone(profile)) {
+    const phone = values.phone.trim();
+    if (!phone) errors.phone = 'Enter your phone number.';
+    else if (invalidPhone(phone)) errors.phone = 'Enter a valid phone number, like +94 77 123 4567.';
+  }
+  // The CV on the profile goes when no other is chosen.
+  const resumeError = !values.resume && profile.cv ? undefined : validateResume(values.resume);
+  if (resumeError) errors.resume = resumeError;
   if (!values.consent) errors.consent = 'Agree to this so the hiring team can review your application.';
   return errors;
-}
-
-/** Only call on values that passed {@link validateApplication}. */
-export function toApplicationRequest(values: ApplicationFormValues): JobApplicationRequest {
-  return { consentGiven: true, includeInTalentPool: values.includeInTalentPool };
 }

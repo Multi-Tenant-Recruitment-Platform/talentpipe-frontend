@@ -9,6 +9,9 @@ import {
 } from '@ant-design/icons';
 import { Descriptions, Drawer, Grid, Progress, Skeleton, Steps, Tabs, Typography } from 'antd';
 import { useState } from 'react';
+import { applicantsApi } from '../../api/applicants';
+import { apiErrorMessage } from '../../api/client';
+import { apiErrorStatus } from '../../api/errors';
 import type { ApplicantReview, ApplicantRow } from '../../api/types';
 import { useCan } from '../../auth/useCan';
 import { pipelineSteps, scorePlaceholder, scoreTone, type Tone } from '../../dashboard/applicants';
@@ -21,6 +24,7 @@ import { EmptyState } from '../dashboard/EmptyState';
 import { ErrorState } from '../dashboard/ErrorState';
 import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { ApplicantCvPreview } from './ApplicantCvPreview';
 import { ApplicantCvSummary } from './ApplicantCvSummary';
 import { ApplicantEvaluation } from './ApplicantEvaluation';
@@ -69,6 +73,10 @@ export function ApplicantReviewDrawer({
 }>) {
   const { state, retry, replace } = useApplicantReview(applicationId);
   const allow = useCan();
+  // The rejection being confirmed; sending to interview has its own flow below.
+  const [confirmingReject, setConfirmingReject] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
+  const [rejectError, setRejectError] = useState<string | null>(null);
   // Cleared when moving to another applicant, so a notice never sits on the wrong person.
   const [notice, setNotice] = useState<{ for: string; text: string } | null>(null);
   const send = useSendToInterview({
@@ -77,15 +85,7 @@ export function ApplicantReviewDrawer({
       setNotice({ for: updated.application.id, text: `${updated.candidate.name} was sent to the interview stage.` });
       onChanged?.();
     },
-    onStale: (target) => {
-      // Someone else decided first: show what is true now rather than retry blindly.
-      setNotice({
-        for: target.applicationId,
-        text: 'Someone else updated this applicant after you opened it. The latest version is now showing.',
-      });
-      retry();
-      onChanged?.();
-    },
+    onStale: (target) => showLatest(target.applicationId),
     onScorecardRequired: onScorecardRequired
       ? (details, target) => onScorecardRequired(target.applicationId, details.stageId)
       : undefined,
@@ -95,7 +95,44 @@ export function ApplicantReviewDrawer({
   // Only a person deciding on a manual-review applicant sends them on: auto-advanced
   // applicants are at interview already, and rejected ones stay rejected.
   const canSend = !!review && review.application.reviewStatus === 'MANUAL_REVIEW' && allow('pipeline.manage');
+  const canReject =
+    !!review && !['REJECTED', 'WITHDRAWN'].includes(review.application.reviewStatus) && allow('pipeline.manage');
 
+  /** Someone else decided first: show what is true now rather than retry blindly. */
+  function showLatest(id: string) {
+    setNotice({
+      for: id,
+      text: 'Someone else updated this applicant after you opened it. The latest version is now showing.',
+    });
+    retry();
+    onChanged?.();
+  }
+
+  async function reject() {
+    if (!review) return;
+    const { id, version } = review.application;
+    setRejecting(true);
+    setRejectError(null);
+    try {
+      await applicantsApi.reject(id, version);
+      setConfirmingReject(false);
+      setNotice({ for: id, text: `${review.candidate.name} was rejected. We're letting them know by email.` });
+      retry();
+      onChanged?.();
+    } catch (err: unknown) {
+      const status = apiErrorStatus(err);
+      if (status === 409) {
+        setConfirmingReject(false);
+        showLatest(id);
+      } else if (status === 403) {
+        setRejectError('Your role no longer allows moving applicants. Sign out and back in if you think this is wrong.');
+      } else {
+        setRejectError(apiErrorMessage(err, "We couldn't save that decision. Try again in a moment."));
+      }
+    } finally {
+      setRejecting(false);
+    }
+  }
   const screens = Grid.useBreakpoint();
   const index = rows.findIndex((row) => row.applicationId === applicationId);
   const previous = index > 0 ? rows[index - 1] : null;
@@ -113,6 +150,17 @@ export function ApplicantReviewDrawer({
       closable={{ 'aria-label': 'Close' }}
       extra={
         <span className="flex items-center gap-2">
+          {canReject && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setRejectError(null);
+                setConfirmingReject(true);
+              }}
+            >
+              Reject
+            </Button>
+          )}
           {canSend && (
             <Button
               variant="primary"
@@ -186,6 +234,25 @@ export function ApplicantReviewDrawer({
       {state.status === 'ready' && <ReviewBody review={state.review} />}
 
       <SendToInterviewDialog flow={send} />
+      {review && (
+        <ConfirmDialog
+          open={confirmingReject}
+          title="Reject this applicant?"
+          description={
+            <>
+              <strong>{review.candidate.name}</strong> will see their application as rejected, and we'll tell them by
+              email.
+            </>
+          }
+          confirmLabel="Reject applicant"
+          busyLabel="Rejecting…"
+          tone="danger"
+          busy={rejecting}
+          error={rejectError}
+          onConfirm={() => void reject()}
+          onCancel={() => setConfirmingReject(false)}
+        />
+      )}
     </Drawer>
   );
 }
@@ -301,7 +368,12 @@ function ReviewBody({ review }: Readonly<{ review: ApplicantReview }>) {
             key: 'cv',
             label: 'CV',
             children: (
-              <ApplicantCvPreview applicationId={application.id} candidateName={candidate.name} cv={review.cv} />
+              <ApplicantCvPreview
+                applicationId={application.id}
+                candidateName={candidate.name}
+                blind={blind}
+                cv={review.cv}
+              />
             ),
           },
           {

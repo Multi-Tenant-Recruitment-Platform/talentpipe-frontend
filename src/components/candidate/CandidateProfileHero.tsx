@@ -160,7 +160,7 @@ export function CandidateProfileHero({
             </p>
           ) : (
             <p id={PHOTO_HINT_ID} className="tp-profile-photo-hint">
-              Optional. PNG, JPG, SVG or WebP, up to {formatBytes(MAX_PHOTO_BYTES)}.
+              Optional. PNG, JPG or WebP, up to {formatBytes(MAX_PHOTO_BYTES)}.
             </p>
           )}
         </div>

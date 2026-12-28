@@ -127,10 +127,6 @@
   filter: blur(48px);
 }
 
-.tp-flush-list .ant-list-item {
-  padding-inline: 24px;
-}
-
 .tp-brand-scrim {
   position: absolute;
   inset: 0;
@@ -188,25 +184,6 @@
 .tp-sidebar-inner .ant-menu-item a {
   color: inherit;
   display: block;
-}
-
-/* --- Top bar ------------------------------------------------------------- */
-.tp-topbar-search .ant-input-affix-wrapper {
-  border-radius: 999px;
-  background: var(--tp-canvas);
-  border-color: var(--tp-slate-200);
-  transition-property: background, border-color, box-shadow;
-  transition-duration: var(--tp-motion-base);
-  transition-timing-function: var(--tp-motion-ease);
-}
-
-.tp-topbar-search .ant-input-affix-wrapper:hover {
-  background: var(--tp-surface);
-  border-color: var(--tp-slate-300);
-}
-
-.tp-topbar-search .ant-input-affix-wrapper-focused {
-  background: var(--tp-surface);
 }
 
 /* --- Profile trigger ----------------------------------------------------- */

@@ -1,20 +1,20 @@
 import { ArrowRightOutlined, CloseOutlined, FileOutlined, UploadOutlined } from '@ant-design/icons';
-import { Checkbox, Typography } from 'antd';
+import { Checkbox, Input, Typography } from 'antd';
 import { useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { MOCK_APPLICATIONS, submitApplication } from '../../api/applications';
+import { submitApplication } from '../../api/applications';
 import { candidatesApi } from '../../api/candidates';
-import type { CandidateApplicationResponse, JobSummary, MyCandidateProfileResponse, UserResponse } from '../../api/types';
-import { useAuth } from '../../auth/AuthContext';
+import { apiErrorMessage } from '../../api/client';
+import type { CandidateApplicationResponse, JobSummary, MyCandidateProfileResponse } from '../../api/types';
+import { savePhone } from '../../candidate/savePhone';
 import { describeApplyError, type ApplyFailure } from '../../jobs/applyErrors';
 import {
   APPLICATION_FIELDS,
-  INITIAL_APPLICATION,
+  EMPTY_APPLICATION,
   MAX_RESUME_BYTES,
   RESUME_ACCEPT,
-  canAttachCv,
   formatFileSize,
-  toApplicationRequest,
+  needsPhone,
   validateApplication,
   validateResume,
   type ApplicationErrors,
@@ -27,7 +27,6 @@ import { Button } from '../ui/Button';
 import { FieldError } from '../ui/FieldError';
 import { CompanyMark } from './JobParts';
 import { JobLoadError, JobLoading } from './JobStates';
-import { detailGrid } from '../ui/classes';
 import { heroChip } from './HeroBand';
 import { employmentTypeLabel, workplaceTypeLabel } from '../../jobs/jobLabels';
 
@@ -224,47 +223,20 @@ export function ApplyHero({ job, titleAs: Title = 'h1' }: Readonly<{ job: JobSum
   );
 }
 
-/** One line of the profile details, shown as they will reach the hiring team. */
-function ProfileFact({ label, value }: Readonly<{ label: string; value: string | null }>) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-small font-semibold text-slate-800">{label}</dt>
-      <dd className="m-0 mt-1 text-body text-slate-700 [overflow-wrap:anywhere]">{value || 'Not added'}</dd>
-    </div>
-  );
-}
-
-/** The mock board has no profile behind it, so the account stands in for one. */
-function mockProfile(user: UserResponse | null): MyCandidateProfileResponse {
-  return {
-    id: user?.id ?? '',
-    fullName: user ? `${user.firstName} ${user.lastName}`.trim() : '',
-    email: user?.email ?? '',
-    phone: null,
-    identityCardNumber: null,
-    photoUrl: null,
-    inTalentPool: false,
-    cv: null,
-  };
-}
-
 /**
- * The application form, once the candidate's profile is known: their details
- * are sent from it, and it decides whether a CV can be added.
+ * Application form for one vacancy, shown once the candidate's profile is
+ * known: their details are sent from it, and it decides whether a phone number
+ * still has to be asked for.
  */
 export function ApplicationForm({
   job,
   onSubmitted,
 }: Readonly<{ job: JobSummary; onSubmitted: (application: CandidateApplicationResponse) => void }>) {
-  const { user } = useAuth();
-  const [profile, setProfile] = useState(() => (MOCK_APPLICATIONS ? mockProfile(user) : null));
+  const [profile, setProfile] = useState<MyCandidateProfileResponse | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  // Read again after a failed attempt, which may have changed the CV on file.
-  const [reads, setReads] = useState(0);
-  const readAgain = () => setReads((n) => n + 1);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (MOCK_APPLICATIONS) return undefined;
     let cancelled = false;
     candidatesApi.getMine().then(
       (mine) => {
@@ -277,37 +249,42 @@ export function ApplicationForm({
     return () => {
       cancelled = true;
     };
-  }, [reads]);
+  }, [attempt]);
 
-  if (profile) return <ApplicationFields job={job} profile={profile} onSubmitted={onSubmitted} onFailed={readAgain} />;
+  if (profile) {
+    return <ApplicationFields job={job} profile={profile} onProfileSaved={setProfile} onSubmitted={onSubmitted} />;
+  }
   if (!loadFailed) return <JobLoading />;
   return (
     <JobLoadError
       message="We could not load your profile, which your application is sent with."
       onRetry={() => {
         setLoadFailed(false);
-        readAgain();
+        setAttempt((n) => n + 1);
       }}
     />
   );
 }
 
 /**
- * Submitting locks the whole form, and a second submit while one is in flight
- * is ignored, so double clicks and Enter presses cannot send the application twice.
+ * The form itself. Submitting locks the whole form, and a
+ * second submit while one is in flight is ignored, so double clicks and Enter
+ * presses cannot send the application twice.
  */
 function ApplicationFields({
   job,
   profile,
+  onProfileSaved,
   onSubmitted,
-  onFailed,
 }: Readonly<{
   job: JobSummary;
   profile: MyCandidateProfileResponse;
+  onProfileSaved: (profile: MyCandidateProfileResponse) => void;
   onSubmitted: (application: CandidateApplicationResponse) => void;
-  onFailed: () => void;
 }>) {
-  const [values, setValues] = useState(INITIAL_APPLICATION);
+  const askPhone = needsPhone(profile);
+  const savedCv = profile.cv;
+  const [values, setValues] = useState<ApplicationFormValues>(EMPTY_APPLICATION);
   const [errors, setErrors] = useState<ApplicationErrors>({});
   const [attempted, setAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -315,13 +292,15 @@ function ApplicationFields({
   const inFlight = useRef(false);
   const errorRef = useRef<HTMLDivElement>(null);
 
-  const savedCv = profile.cv;
-  const canAttach = canAttachCv(values, profile);
-
   // The message sits above the form; bring it to the candidate, who is at the button below.
   useEffect(() => {
     if (submitError) errorRef.current?.scrollIntoView?.({ block: 'center' });
   }, [submitError]);
+
+  const describedBy = (name: ApplicationField, hasHint = false) => {
+    if (errors[name]) return `${fieldId(name)}-error`;
+    return hasHint ? `${fieldId(name)}-hint` : undefined;
+  };
 
   const update = (next: ApplicationFormValues) => {
     setValues(next);
@@ -329,9 +308,11 @@ function ApplicationFields({
   };
 
   const setResume = (resume: File | null) => {
-    update({ ...values, resume });
+    const next = { ...values, resume };
+    setValues(next);
     // A wrong file type or size is reported as soon as it is picked, not only on submit.
-    if (!attempted) setErrors((current) => ({ ...current, resume: resume ? validateResume(resume) : undefined }));
+    if (attempted) setErrors(validateApplication(next, profile));
+    else setErrors((current) => ({ ...current, resume: resume ? validateResume(resume) : undefined }));
   };
 
   async function handleSubmit(event: FormEvent) {
@@ -350,42 +331,53 @@ function ApplicationFields({
     inFlight.current = true;
     setSubmitting(true);
     setSubmitError(null);
+    // The hiring team reads the number from the profile, so it is saved there first.
+    if (askPhone) {
+      try {
+        onProfileSaved(await savePhone(values.phone));
+      } catch (err) {
+        const reason = apiErrorMessage(err, 'Please check your connection and try again.');
+        setSubmitError({
+          message: `We could not save your phone number, so your application was not sent. ${reason}`,
+        });
+        inFlight.current = false;
+        setSubmitting(false);
+        return;
+      }
+    }
     try {
-      // A file picked before the box was unticked again stays here: it is no longer theirs to send.
-      onSubmitted(await submitApplication(job.id, toApplicationRequest(values), canAttach ? values.resume : null));
+      // Without a new file, the CV on the profile is sent; validateApplication made sure there is one.
+      onSubmitted(await submitApplication(job.id, values.resume));
     } catch (err) {
       setSubmitError(describeApplyError(err));
-      onFailed();
       inFlight.current = false;
       setSubmitting(false);
     }
   }
 
-  const fileRules = `PDF or DOCX, up to ${formatFileSize(MAX_RESUME_BYTES)}.`;
-
   return (
-    <form
-      noValidate
-      onSubmit={(e) => void handleSubmit(e)}
-      aria-busy={submitting}
-      className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-lg"
-    >
-      <div className="p-6 sm:p-8">
-        {submitError && (
-          <div ref={errorRef} className="mb-6">
-            <Alert tone="error">
-              {submitError.message}
-              {submitError.link && (
-                <>
-                  {' '}
-                  <Link to={submitError.link.to} className="font-semibold text-inherit underline">
-                    {submitError.link.label}
-                  </Link>
-                </>
-              )}
-            </Alert>
-          </div>
-        )}
+      <form
+        noValidate
+        onSubmit={(e) => void handleSubmit(e)}
+        aria-busy={submitting}
+        className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-lg"
+      >
+        <div className="p-6 sm:p-8">
+          {submitError && (
+            <div ref={errorRef} className="mb-6">
+              <Alert tone="error">
+                {submitError.message}
+                {submitError.link && (
+                  <>
+                    {' '}
+                    <Link to={submitError.link.to} className="font-semibold text-inherit underline">
+                      {submitError.link.label}
+                    </Link>
+                  </>
+                )}
+              </Alert>
+            </div>
+          )}
 
         <fieldset disabled={submitting} className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0">
           <fieldset className={step}>
@@ -394,17 +386,45 @@ function ApplicationFields({
               Your details
             </legend>
             <p className={stepNote}>
-              Sent to {job.companyName} from your profile. To change them,{' '}
+              These come from your{' '}
               <Link to="/profile" className="font-semibold">
-                edit your profile
-              </Link>{' '}
-              before you apply.
+                profile
+              </Link>
+              .
             </p>
-            <dl className={detailGrid}>
-              <ProfileFact label="Full name" value={profile.fullName} />
-              <ProfileFact label="Email" value={profile.email} />
-              <ProfileFact label="Phone number" value={profile.phone} />
-            </dl>
+            <div className="ml-11 rounded-xl border border-slate-200 bg-canvas p-4">
+              <p className="m-0 font-semibold text-slate-900 [overflow-wrap:anywhere]">
+                {profile.fullName}
+              </p>
+              <p className="m-0 mt-0.5 text-small text-slate-600 [overflow-wrap:anywhere]">{profile.email}</p>
+              {!askPhone && <p className="m-0 mt-0.5 text-small text-slate-600">{profile.phone}</p>}
+            </div>
+            {askPhone && (
+              <Field
+                id={fieldId('phone')}
+                label="Phone number"
+                required
+                error={errors.phone}
+                hint={`So ${job.companyName} can reach you. We'll add it to your profile.`}
+                className="mt-5 ml-11"
+              >
+                <Input
+                  id={fieldId('phone')}
+                  name="phone"
+                  type="tel"
+                  size="large"
+                  maxLength={20}
+                  autoComplete="tel"
+                  placeholder="+94 77 123 4567"
+                  value={values.phone}
+                  onChange={(event) => update({ ...values, phone: event.target.value })}
+                  disabled={submitting}
+                  aria-required="true"
+                  aria-invalid={errors.phone ? true : undefined}
+                  aria-describedby={describedBy('phone', true)}
+                />
+              </Field>
+            )}
           </fieldset>
 
           <StepRule />
@@ -414,59 +434,27 @@ function ApplicationFields({
               <StepNumber n={2} />
               Your CV
             </legend>
-            <p className={stepNote}>The hiring team reads it with your application.</p>
-            <div className="flex flex-col gap-5">
-              <div className="rounded-xl border border-slate-200 bg-canvas p-4">
-                <Checkbox
-                  id={fieldId('includeInTalentPool')}
-                  name="includeInTalentPool"
-                  checked={values.includeInTalentPool}
-                  onChange={(event) => update({ ...values, includeInTalentPool: event.target.checked })}
-                  disabled={submitting}
-                  aria-describedby={`${fieldId('includeInTalentPool')}-hint`}
-                >
-                  Include my CV in the Talent Pool
-                </Checkbox>
-                <Typography.Text
-                  id={`${fieldId('includeInTalentPool')}-hint`}
-                  type="secondary"
-                  className="mt-1.5 block pl-7 text-caption"
-                >
-                  {profile.inTalentPool
-                    ? 'You’re already in the Talent Pool. Leaving this unticked doesn’t remove you; you can leave from My profile.'
-                    : 'Optional. It lets companies consider you for other roles.'}
-                </Typography.Text>
-              </div>
-
-              {canAttach ? (
-                <Field
-                  id={fieldId('resume')}
-                  label="Resume / CV"
-                  required={!savedCv}
-                  error={errors.resume}
-                  hint={
-                    savedCv
-                      ? `We’ll send ${savedCv.fileName} from your profile. To send another, choose a PDF or DOCX up to ${formatFileSize(MAX_RESUME_BYTES)}; it will replace the one on your profile.`
-                      : `${fileRules} It will also be saved to your profile.`
-                  }
-                >
-                  <ResumePicker
-                    id={fieldId('resume')}
-                    file={values.resume}
-                    required={!savedCv}
-                    invalid={Boolean(errors.resume)}
-                    describedBy={`${fieldId('resume')}-${errors.resume ? 'error' : 'hint'}`}
-                    onChange={setResume}
-                  />
-                </Field>
-              ) : (
-                <Alert tone="info">
-                  {savedCv
-                    ? `We’ll send ${savedCv.fileName} from your profile.`
-                    : 'Your application will be sent without a CV. For now, we can only take a CV that is also in the Talent Pool. To add yours, tick the box above. You can’t add a CV to this application after you submit it.'}
-                </Alert>
-              )}
-            </div>
+            <p className={stepNote}>This is what your application is assessed on.</p>
+            <Field
+              id="application-resume"
+              label="Resume / CV"
+              required={!savedCv}
+              error={errors.resume}
+              hint={
+                savedCv
+                  ? `We'll send ${savedCv.fileName} from your profile. To send another with this application, choose a PDF or DOCX up to ${formatFileSize(MAX_RESUME_BYTES)}.`
+                  : `PDF or DOCX, up to ${formatFileSize(MAX_RESUME_BYTES)}.`
+              }
+            >
+              <ResumePicker
+                id={fieldId('resume')}
+                file={values.resume}
+                required={!savedCv}
+                invalid={Boolean(errors.resume)}
+                describedBy={describedBy('resume', true)}
+                onChange={setResume}
+              />
+            </Field>
           </fieldset>
 
           <div className="rounded-xl border border-slate-200 bg-canvas p-4">
@@ -478,7 +466,7 @@ function ApplicationFields({
               disabled={submitting}
               aria-required="true"
               aria-invalid={errors.consent ? true : undefined}
-              aria-describedby={errors.consent ? `${fieldId('consent')}-error` : undefined}
+              aria-describedby={describedBy('consent')}
             >
               I agree to {job.companyName} storing and processing my personal data to assess this application.
               <RequiredMark />
@@ -486,20 +474,25 @@ function ApplicationFields({
             {errors.consent && <FieldError id={`${fieldId('consent')}-error`}>{errors.consent}</FieldError>}
           </div>
         </fieldset>
-      </div>
+        </div>
 
-      <div className="flex flex-col-reverse gap-3 border-t border-slate-200 bg-canvas px-6 py-4 sm:flex-row sm:items-center sm:justify-end sm:px-8">
-        <Link
-          to={jobPath(job)}
-          className="flex h-11 items-center justify-center rounded-pill px-5 font-semibold text-slate-700 no-underline transition-colors hover:bg-sunken hover:text-slate-900"
-        >
-          Cancel
-        </Link>
-        <Button type="submit" variant="primary" disabled={submitting} className="h-11 rounded-pill px-6 shadow-primary">
-          {submitting ? 'Submitting…' : 'Submit Application'}
-          {!submitting && <ArrowRightOutlined aria-hidden className="text-[14px]" />}
-        </Button>
-      </div>
-    </form>
+        <div className="flex flex-col-reverse gap-3 border-t border-slate-200 bg-canvas px-6 py-4 sm:flex-row sm:items-center sm:justify-end sm:px-8">
+          <Link
+            to={jobPath(job)}
+            className="flex h-11 items-center justify-center rounded-pill px-5 font-semibold text-slate-700 no-underline transition-colors hover:bg-sunken hover:text-slate-900"
+          >
+            Cancel
+          </Link>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={submitting}
+            className="h-11 rounded-pill px-6 shadow-primary"
+          >
+            {submitting ? 'Submitting…' : 'Submit Application'}
+            {!submitting && <ArrowRightOutlined aria-hidden className="text-[14px]" />}
+          </Button>
+        </div>
+      </form>
   );
 }

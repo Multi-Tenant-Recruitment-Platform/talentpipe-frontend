@@ -7,6 +7,7 @@ import { makeUser } from '../../test/authHarness';
 import { axiosError } from '../../test/http';
 
 const register = vi.fn();
+const login = vi.fn();
 const post = vi.fn();
 const auth: { user: UserResponse | null } = { user: null };
 
@@ -16,7 +17,7 @@ vi.mock('../../auth/AuthContext', () => ({
     initializing: false,
     sessionEndReason: null,
     clearSessionEndReason: vi.fn(),
-    login: vi.fn(),
+    login,
     selectWorkspace: vi.fn(),
     register,
     logout: vi.fn(),
@@ -58,6 +59,7 @@ function renderAt(entry: InitialEntry = '/') {
         <Route path="/register" element={<RegisterRedirect step="company" />} />
         <Route path="/register-candidate" element={<RegisterRedirect step="candidate" />} />
         <Route path="/dashboard" element={<p>dashboard</p>} />
+        <Route path="/jobs/:jobKey/apply" element={<p>apply form</p>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -95,6 +97,7 @@ function fillCandidate(dialog: HTMLElement, confirm = 'secret123') {
 beforeEach(() => {
   register.mockReset();
   register.mockResolvedValue({});
+  login.mockReset();
   post.mockReset();
   post.mockResolvedValue({ data: {} });
   auth.user = null;
@@ -163,6 +166,62 @@ describe('the choice', () => {
 
     const again = await screen.findByRole('dialog', { name: 'Register your company' });
     expect(within(again).getByLabelText(/^company name$/i)).toHaveValue('Acme Ltd');
+  });
+});
+
+describe('someone sent to log in from a job they were applying to', () => {
+  const applying = { pathname: '/login', state: { from: '/jobs/senior-engineer/apply' } };
+
+  async function createAccount(user: User) {
+    renderAt(applying);
+    const loginPopup = await screen.findByRole('dialog', { name: 'Welcome back' });
+    await user.click(within(loginPopup).getByRole('link', { name: 'Create an account' }));
+    return screen.findByRole('dialog', { name: 'Create your account' });
+  }
+
+  async function signIn(user: User) {
+    const loginPopup = await screen.findByRole('dialog', { name: 'Welcome back' });
+    fill(loginPopup, /^email$/i, 'jo@example.test');
+    fill(loginPopup, /^password$/i, 'secret123');
+    await user.click(within(loginPopup).getByRole('button', { name: /^sign in$/i }));
+  }
+
+  it('gets back to that job after creating a candidate account', async () => {
+    login.mockResolvedValue(makeUser({ role: 'CANDIDATE', tenantId: null }));
+    const user = userEvent.setup();
+    const chooser = await createAccount(user);
+    await user.click(within(chooser).getByRole('button', { name: /looking for a job/i }));
+    const form = await screen.findByRole('dialog', { name: 'Create your candidate account' });
+    fillCandidate(form);
+    await user.click(within(form).getByRole('button', { name: /create candidate account/i }));
+
+    expect(await screen.findByText(/^Account created/i)).toBeInTheDocument();
+    await signIn(user);
+    expect(await screen.findByText('apply form')).toBeInTheDocument();
+  });
+
+  it('gets back to that job after choosing to log in instead', async () => {
+    login.mockResolvedValue(makeUser({ role: 'CANDIDATE', tenantId: null }));
+    const user = userEvent.setup();
+    const chooser = await createAccount(user);
+    await user.click(within(chooser).getByRole('link', { name: 'Log in' }));
+
+    await signIn(user);
+    expect(await screen.findByText('apply form')).toBeInTheDocument();
+  });
+
+  it('goes to the dashboard after registering a company, which cannot apply', async () => {
+    login.mockResolvedValue(makeUser());
+    const user = userEvent.setup();
+    const chooser = await createAccount(user);
+    await user.click(within(chooser).getByRole('button', { name: /i'm hiring/i }));
+    const form = await screen.findByRole('dialog', { name: 'Register your company' });
+    fillCompany(form);
+    await user.click(within(form).getByRole('button', { name: /create company account/i }));
+
+    expect(await screen.findByText(/company registered/i)).toBeInTheDocument();
+    await signIn(user);
+    expect(await screen.findByText('dashboard')).toBeInTheDocument();
   });
 });
 

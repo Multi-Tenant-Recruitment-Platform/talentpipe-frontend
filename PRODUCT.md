@@ -46,11 +46,11 @@ board that stores candidate records. Funnel analytics, recruitment-health
 signals and candidate scoring are the mechanism meant to separate TalentPipe
 from a conventional ATS or a spreadsheet.
 
-**This is a committed product direction, not a shipped capability.** Nothing in
-the codebase implements scoring or real analytics yet; the overview and pipeline
-pages read from `src/data/mockDashboard.ts` fixtures. Future work may build
-toward this claim and may state it as intent, but must not present it as
-something the product demonstrably does until the capability exists.
+**AI scoring is shipped; analytics is a committed direction, not a capability.**
+Applicants are scored against each vacancy, but nothing implements funnel or
+recruitment-health analytics yet. Future work may build toward this claim and
+may state it as intent, but must not present it as something the product
+demonstrably does until the capability exists.
 
 ## Operating Context
 
@@ -77,15 +77,15 @@ Interview → Offer → Hired**; a **job pipeline** is one open role's candidate
 **Shipped and API-backed:** registration (company and candidate), login with
 in-memory access tokens plus `localStorage` refresh-token session restore,
 email verification, password reset, team listing and invitations (invite,
-resend, revoke), and the company profile record.
+resend, revoke), the company profile record, AI scoring of applicants against
+their vacancy, and the live pipeline board, where people with `pipeline.manage`
+move candidates between stages.
 
-**Present but fixture-backed** — `src/data/mockDashboard.ts`, marked
-`TODO(sprint2)`: overview statistics, hiring funnel, recruitment health,
-pipeline insights, job pipelines, upcoming interviews, activity feed, and plan
-usage. Any surface built on these is showing placeholder numbers.
+**No endpoint yet, so not shown:** hiring funnel, recruitment health, pipeline
+insights, upcoming interviews, activity feed, notifications, global search and
+seat limits.
 
-**Not yet built:** candidate scoring and real analytics; moving candidates
-between stages (`pipeline.manage` is defined but unimplemented); `PATCH /tenant`
+**Not yet built:** funnel and recruitment-health analytics; `PATCH /tenant`
 for editing settings; any public, candidate-facing company page.
 
 **Technical constraints:**
@@ -133,8 +133,8 @@ to ask, not to invent evidence.
 2. **Role-scoped truth.** A user sees exactly what their permission allows —
    never a control that only fails at the API, never a page that greets them
    with a 403.
-3. **Claim only what exists.** Intelligence is the direction, not yet the
-   product. Placeholder data must never be dressed up as insight.
+3. **Claim only what exists.** AI scoring is in the product; analytics is still
+   the direction. Placeholder data must never be dressed up as insight.
 4. **One workspace, many people.** Design for a team sharing a tenant, not a
    single operator — invitations, roles and handoffs are core, not admin trivia.
 5. **Email is part of the product.** Verification, reset and invitation links

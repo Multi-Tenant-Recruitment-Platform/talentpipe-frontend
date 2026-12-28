@@ -60,7 +60,7 @@ export function ApplicantVacancyCard({ vacancy }: Readonly<{ vacancy: ApplicantV
         <span className="inline-flex items-center gap-1.5">
           <ClockCircleOutlined aria-hidden />
           {vacancy.lastAppliedAt ? `Last applied ${formatRelativeTime(vacancy.lastAppliedAt)}` : 'No applications yet'}
-          {signal && <span className="text-slate-400"> · {signal.label}</span>}
+          {signal && <span> · {signal.label}</span>}
         </span>
         <span className="inline-flex items-center gap-1 font-medium text-primary-700">
           Review
