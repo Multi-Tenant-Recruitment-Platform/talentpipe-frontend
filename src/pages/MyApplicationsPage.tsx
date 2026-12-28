@@ -21,12 +21,10 @@ import { Link, useNavigate } from 'react-router-dom';
 import { withdrawApplication } from '../api/applications';
 import { apiErrorMessage } from '../api/client';
 import {
-  APPLICATION_STAGES,
+  applicationProgress,
   applicationStatusMeta,
   inView,
   progressCounts,
-  STAGE_LABELS,
-  stageIndex,
   viewCounts,
   type ApplicationStage,
   type AppliedJob,
@@ -60,9 +58,9 @@ const VIEW_LABELS: Record<ApplicationsView, string> = { all: 'All', active: 'Act
 const STAGE_ICONS: Record<ApplicationStage, IconComponent> = {
   APPLIED: SendOutlined,
   IN_REVIEW: EyeOutlined,
-  SHORTLISTED: StarOutlined,
   INTERVIEW: TeamOutlined,
-  OFFERED: TrophyOutlined,
+  HIRED: TrophyOutlined,
+  CLOSED: CloseCircleOutlined,
 };
 
 /** The icon beside each status message. */
@@ -72,6 +70,7 @@ const STATUS_ICONS: Record<string, IconComponent> = {
   SHORTLISTED: StarOutlined,
   INTERVIEW: CalendarOutlined,
   OFFERED: TrophyOutlined,
+  HIRED: TrophyOutlined,
   REJECTED: CloseCircleOutlined,
   WITHDRAWN: RollbackOutlined,
 };
@@ -83,16 +82,17 @@ const panel = 'overflow-hidden rounded-2xl border border-slate-200 bg-surface sh
  * tick, the current step haloed with its own icon, the rest outlined and
  * numbered. The lines between them fill as the application moves along.
  */
-function StageStepper({ status, tone }: Readonly<{ status: string; tone: StatusTone }>) {
-  const at = stageIndex(status);
+function StageStepper({ job, tone }: Readonly<{ job: AppliedJob; tone: StatusTone }>) {
+  const progress = applicationProgress(job);
   return (
     <ol aria-label="Application progress" className="m-0 flex list-none p-0">
-      {APPLICATION_STAGES.map((stage, i) => {
-        const state = i < at ? 'done' : i === at ? 'current' : 'upcoming';
-        const Glyph = STAGE_ICONS[stage];
+      {progress.steps.map((step, i) => {
+        const state =
+          i === progress.current ? 'current' : i < progress.current && i <= progress.done ? 'done' : 'upcoming';
+        const Glyph = STAGE_ICONS[step.key];
         return (
           <li
-            key={stage}
+            key={step.key}
             aria-current={state === 'current' ? 'step' : undefined}
             className="flex min-w-0 flex-1 flex-col items-center text-center"
           >
@@ -100,7 +100,9 @@ function StageStepper({ status, tone }: Readonly<{ status: string; tone: StatusT
               {i > 0 && (
                 <span
                   aria-hidden="true"
-                  className={`absolute top-1/2 right-1/2 h-0.5 w-full -translate-y-1/2 ${i <= at ? tone.solid : 'bg-slate-200'}`}
+                  className={`absolute top-1/2 right-1/2 h-0.5 w-full -translate-y-1/2 ${
+                    i <= progress.done ? tone.solid : 'bg-slate-200'
+                  }`}
                 />
               )}
               {state === 'current' ? (
@@ -125,11 +127,11 @@ function StageStepper({ status, tone }: Readonly<{ status: string; tone: StatusT
                 state === 'current' ? 'font-semibold text-slate-900' : state === 'done' ? 'text-slate-700' : 'text-slate-500'
               }`}
             >
-              {STAGE_LABELS[stage]}
+              {step.label}
             </span>
             {/* The labels are hidden on phones; the step and its state still are not. */}
             <span className="sr-only sm:hidden">
-              {STAGE_LABELS[stage]}
+              {step.label}
               {state === 'done' ? ', done' : ''}
             </span>
           </li>
@@ -141,7 +143,6 @@ function StageStepper({ status, tone }: Readonly<{ status: string; tone: StatusT
 
 function AppliedJobCard({ job, onWithdraw }: Readonly<{ job: AppliedJob; onWithdraw: () => void }>) {
   const meta = applicationStatusMeta(job.status);
-  const onTrack = stageIndex(job.status) >= 0;
   const StatusGlyph = STATUS_ICONS[job.status] ?? InfoCircleOutlined;
 
   return (
@@ -210,7 +211,7 @@ function AppliedJobCard({ job, onWithdraw }: Readonly<{ job: AppliedJob; onWithd
           </div>
         </div>
 
-        {onTrack && <StageStepper status={job.status} tone={meta.tone} />}
+        <StageStepper job={job} tone={meta.tone} />
 
         {meta.description && (
           <p className={`m-0 flex items-start gap-2.5 rounded-xl px-4 py-3 text-small font-medium ${meta.tone.soft} ${meta.tone.text}`}>
@@ -359,17 +360,22 @@ export function MyApplicationsPage() {
               Every job you have applied for, and where each application stands.
             </p>
           </div>
-          <Button variant="primary" icon={<SearchOutlined aria-hidden />} onClick={() => navigate('/')}>
-            Find more jobs
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button icon={<CalendarOutlined aria-hidden />} onClick={() => navigate('/interviews')}>
+              My interviews
+            </Button>
+            <Button variant="primary" icon={<SearchOutlined aria-hidden />} onClick={() => navigate('/')}>
+              Find more jobs
+            </Button>
+          </div>
         </div>
 
         {jobs && counts.all > 0 && (
           <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
             <HeroStat value={counts.all} label={counts.all === 1 ? 'Application' : 'Applications'} />
             <HeroStat value={counts.active} label="In progress" />
-            <HeroStat value={progress.shortlisted} label="Shortlisted or further" />
-            <HeroStat value={progress.offers} label={progress.offers === 1 ? 'Offer' : 'Offers'} />
+            <HeroStat value={progress.interviewing} label="Interviewing or further" />
+            <HeroStat value={progress.hired} label="Hired" />
           </div>
         )}
       </header>

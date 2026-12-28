@@ -1,5 +1,5 @@
 import { api } from './client';
-import type { ApplicantReview, PipelineBoard, Scorecard, ScorecardCriterionRequest } from './types';
+import type { ApplicantReview, PipelineBoard, Scorecard, ScorecardCriterionRequest, ScorecardSummary } from './types';
 
 /**
  * A vacancy's live pipeline board, moving candidates across it, and the
@@ -30,6 +30,12 @@ export const pipelineBoardApi = {
       stageId,
       version,
     });
+    return data;
+  },
+
+  /** Every interview round of the vacancy, in pipeline order. Other stages are left out. */
+  async scorecards(jobId: string, signal?: AbortSignal): Promise<ScorecardSummary[]> {
+    const { data } = await api.get<ScorecardSummary[]>(`/jobs/${encodeURIComponent(jobId)}/scorecards`, { signal });
     return data;
   },
 

@@ -1,11 +1,12 @@
-import { HolderOutlined } from '@ant-design/icons';
+import { CalendarOutlined, HolderOutlined } from '@ant-design/icons';
 import { useDraggable } from '@dnd-kit/core';
-import { Spin } from 'antd';
+import { Spin, Tooltip } from 'antd';
 import type { ApplicantThresholds, BoardCard, BoardColumn } from '../../api/types';
 import { isInactive } from '../../dashboard/pipelineBoard';
 import { formatRelativeTime } from '../../utils/format';
 import { ReviewStatusTag, ScoreBadge } from '../applicants/ApplicantsTable';
 import { Avatar } from '../dashboard/Avatar';
+import { Button } from '../ui/Button';
 import { MoveMenu } from './MoveMenu';
 import { StageHistoryButton } from './StageHistoryButton';
 
@@ -67,6 +68,8 @@ export function CandidateCard({
   onMove,
   onHistory,
   onOpen,
+  canSchedule = false,
+  onSchedule,
 }: Readonly<{
   card: BoardCard;
   stages: BoardColumn[];
@@ -77,8 +80,15 @@ export function CandidateCard({
   onMove: (card: BoardCard, toStageId: string) => void;
   onHistory: (card: BoardCard) => void;
   onOpen: (card: BoardCard) => void;
+  canSchedule?: boolean;
+  onSchedule?: (card: BoardCard) => void;
 }>) {
   const movable = canMove && !isInactive(card) && !!card.stageId;
+  const schedulable =
+    canSchedule &&
+    !!onSchedule &&
+    !isInactive(card) &&
+    stages.some((stage) => stage.id === card.stageId && stage.type === 'INTERVIEW');
   // No transform on the card itself: the copy in the DragOverlay follows the
   // pointer, and the card stays dimmed in its column to show where it came from.
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({
@@ -115,7 +125,22 @@ export function CandidateCard({
       </div>
 
       <div className="mt-3 flex items-center justify-between gap-2 border-0 border-t border-solid border-slate-100 pt-2">
-        <StageHistoryButton card={card} onHistory={onHistory} />
+        <span className="inline-flex items-center gap-1">
+          <StageHistoryButton card={card} onHistory={onHistory} />
+          {schedulable && (
+            <Tooltip title="Schedule interview">
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<CalendarOutlined aria-hidden />}
+                aria-label={`Schedule interview for ${card.candidateName}`}
+                onClick={() => onSchedule?.(card)}
+              >
+                {null}
+              </Button>
+            </Tooltip>
+          )}
+        </span>
         {movable && (
           <MoveMenu
             stages={stages}

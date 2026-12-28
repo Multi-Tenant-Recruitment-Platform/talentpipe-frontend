@@ -35,6 +35,8 @@ export function KanbanView({
   onHistory,
   onOpen,
   onDragging,
+  canSchedule = false,
+  onSchedule,
 }: Readonly<{
   board: PipelineBoard;
   canMove: boolean;
@@ -47,6 +49,8 @@ export function KanbanView({
   onOpen: (card: BoardCard) => void;
   /** A card was picked up (true) or put down (false). */
   onDragging: (dragging: boolean) => void;
+  canSchedule?: boolean;
+  onSchedule?: (card: BoardCard) => void;
 }>) {
   const [active, setActive] = useState<BoardCard | null>(null);
   const sensors = useSensors(
@@ -97,6 +101,8 @@ export function KanbanView({
       onMove={onMove}
       onHistory={onHistory}
       onOpen={onOpen}
+      canSchedule={canSchedule}
+      onSchedule={onSchedule}
     />
   );
 

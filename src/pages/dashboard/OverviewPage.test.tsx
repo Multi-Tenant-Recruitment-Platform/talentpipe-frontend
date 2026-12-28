@@ -149,7 +149,7 @@ describe('the figures', () => {
     expect(card('Top candidates').getByText('Strong match')).toBeInTheDocument();
   });
 
-  it('lists who is in interviews, marks your rounds and long waits, and claims no date', async () => {
+  it('lists who is in interviews, marks your rounds and long waits', async () => {
     renderAs('Recruiter');
     await screen.findByText('Amara Silva');
 
@@ -160,7 +160,7 @@ describe('the figures', () => {
     expect(other).not.toHaveTextContent('Your round');
     expect(other).toHaveTextContent('No interviewer chosen yet');
     expect(other).toHaveTextContent('Waiting 20 days');
-    expect(screen.getByText(/Showing 2 of 6\..*Interview dates can.t be planned/)).toBeInTheDocument();
+    expect(screen.getByText('Showing 2 of 6.')).toBeInTheDocument();
   });
 
   it('tells recent activity as sentences', async () => {
