@@ -1314,6 +1314,15 @@ export interface Scorecard {
   updatedAt: string | null;
 }
 
+/** One interview round of a vacancy, and whether its scorecard is defined (GET /jobs/{jobId}/scorecards). */
+export interface ScorecardSummary {
+  stageId: string;
+  stageName: string;
+  position: number;
+  defined: boolean;
+  criterionCount: number;
+}
+
 export interface ScorecardCriterionRequest {
   name: string;
   guidance?: string;

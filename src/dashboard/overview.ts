@@ -71,7 +71,12 @@ export function activityText(
     REJECTED: 'was rejected',
     HIRED: 'was hired',
     WITHDRAWN: 'withdrew their application',
-    INTERVIEW_RESULT: to ? `received an interview result for ${to}` : 'received an interview result',
+    INTERVIEW_RESULT:
+      event.toStatus === 'REJECTED'
+        ? 'was rejected after their interview'
+        : to
+          ? `received an interview result for ${to}`
+          : 'got an interview result',
   }[event.type];
   return event.origin === 'MANUAL' ? `${what} by ${event.actorName ?? 'a former member'}` : what;
 }

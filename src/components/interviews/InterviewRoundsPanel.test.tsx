@@ -179,6 +179,8 @@ describe('InterviewRoundsPanel', () => {
 
     fireEvent.change(screen.getByLabelText('Score for Problem solving'), { target: { value: '8' } });
     fireEvent.change(screen.getByLabelText('Score for Communication'), { target: { value: '9' } });
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Recommendation' }));
+    fireEvent.click(await screen.findByTitle('Hire'));
     await user.type(screen.getByLabelText('Interview notes'), 'Solid candidate');
     await user.click(screen.getByRole('button', { name: /Submit feedback/ }));
 

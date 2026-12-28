@@ -55,6 +55,12 @@ describe('pipeline board API', () => {
     expect(new URL(asked).searchParams.get('includeInactive')).toBe('true');
   });
 
+  it('reads the interview rounds of a vacancy', async () => {
+    const rounds = [{ stageId: INTERVIEW, stageName: 'Technical interview', position: 2, defined: true, criterionCount: 3 }];
+    server.use(http.get(`*/api/v1/jobs/${JOB}/scorecards`, () => HttpResponse.json(rounds)));
+    await expect(pipelineBoardApi.scorecards(JOB)).resolves.toEqual(rounds);
+  });
+
   it('moves with the stage and the version on the board', async () => {
     let sent: unknown;
     server.use(

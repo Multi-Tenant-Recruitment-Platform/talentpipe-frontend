@@ -73,6 +73,16 @@ describe('activityText', () => {
     expect(activityText({ ...event, type: 'REJECTED', origin: 'MANUAL' })).toBe('was rejected by a former member');
   });
 
+  it('tells an interview result apart from a rejection it caused', () => {
+    expect(activityText({ ...event, type: 'INTERVIEW_RESULT' })).toBe('got an interview result');
+    expect(activityText({ ...event, type: 'INTERVIEW_RESULT', toStatus: 'REJECTED' })).toBe(
+      'was rejected after their interview',
+    );
+    expect(activityText({ ...event, type: 'INTERVIEW_RESULT', toStage: 'Technical interview' })).toBe(
+      'received an interview result for Technical interview',
+    );
+  });
+
   it('puts a status change in words, even an unknown one', () => {
     expect(activityText({ ...event, type: 'STATUS_CHANGED', toStatus: 'IN_REVIEW' })).toBe('was marked as in review');
     expect(activityText({ ...event, type: 'STATUS_CHANGED', toStatus: 'NEW_ONE' })).toBe('had their status changed');

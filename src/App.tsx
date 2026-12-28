@@ -64,6 +64,12 @@ const VacancyApplicantsPage = lazy(() =>
 const ApplicantPanelRoute = lazy(() =>
   import('./pages/dashboard/VacancyApplicantsPage').then((m) => ({ default: m.ApplicantPanelRoute })),
 );
+const InterviewerInterviewsPage = lazy(() =>
+  import('./pages/dashboard/InterviewerInterviewsPage').then((m) => ({ default: m.InterviewerInterviewsPage })),
+);
+const InterviewFeedbackRoute = lazy(() =>
+  import('./pages/dashboard/InterviewerInterviewsPage').then((m) => ({ default: m.InterviewFeedbackRoute })),
+);
 const VacancyDetailPage = lazy(() => import('./pages/dashboard/VacancyDetailPage').then((m) => ({ default: m.VacancyDetailPage })));
 
 /**
@@ -220,6 +226,19 @@ export default function App() {
             }
           >
             <Route path=":applicationId" element={<ApplicantPanelRoute />} />
+          </Route>
+          {/* An interviewer's own interviews, and the feedback form for one of
+              them as a child route over the list. Only for members who conduct
+              interviews. */}
+          <Route
+            path="interviews"
+            element={
+              <RequirePermission permission="interviews.conduct">
+                <InterviewerInterviewsPage />
+              </RequirePermission>
+            }
+          >
+            <Route path=":interviewId/feedback" element={<InterviewFeedbackRoute />} />
           </Route>
           <Route
             path="pipeline"
