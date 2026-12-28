@@ -37,17 +37,27 @@ function person(name: string, overrides: Partial<OverviewPerson> = {}): Overview
 
 const thresholds = { auto: 80, manual: 70, fromPipeline: true };
 
+const months = (...counts: number[]) =>
+  counts.map((count, i) => ({ month: `2026-${String(i + 7).padStart(2, '0')}`, count }));
+
+const NO_HIRES: Overview['hires'] = {
+  last30Days: 0,
+  averageDaysToHire: null,
+  months: months(0, 0, 0, 0, 0, 0),
+  recent: [],
+};
+
 /** Three open jobs with eleven active applicants. */
 function figures(overrides: Partial<Overview> = {}): Overview {
   return {
     scope: { allJobs: true, allApplicants: true },
     jobs: { open: 3, drafts: 1, total: 5 },
-    applicants: { active: 11, awaitingReview: 5, inInterview: 6, rejected: 1, withdrawn: 0 },
+    applicants: { active: 11, awaitingReview: 5, inInterview: 6, hired: 1, rejected: 1, withdrawn: 0 },
     stages: [
       { type: 'POST_APPLICATION', count: 5 },
       { type: 'SCREENING', count: 0 },
       { type: 'INTERVIEW', count: 6 },
-      { type: 'ONBOARD', count: 0 },
+      { type: 'ONBOARD', count: 1 },
     ],
     topCandidates: [{ person: person('Amara Silva'), score: 88, thresholds, appliedAt: daysAgo(2) }],
     interviews: [
@@ -72,16 +82,30 @@ function figures(overrides: Partial<Overview> = {}): Overview {
         at: daysAgo(3),
       },
     ],
+    hires: {
+      last30Days: 2,
+      averageDaysToHire: 23,
+      months: months(0, 0, 1, 0, 0, 2),
+      recent: [
+        {
+          person: person('Dinesh Kumara', { jobId: 'v-9', jobTitle: 'Mobile Developer' }),
+          hiredAt: '2026-12-20T09:00:00Z',
+          hiredBy: 'Kasun Perera',
+          daysToHire: 18,
+        },
+      ],
+    },
     ...overrides,
   };
 }
 
 const NOTHING: Partial<Overview> = {
-  applicants: { active: 0, awaitingReview: 0, inInterview: 0, rejected: 0, withdrawn: 0 },
+  applicants: { active: 0, awaitingReview: 0, inInterview: 0, hired: 0, rejected: 0, withdrawn: 0 },
   stages: figures().stages.map(({ type }) => ({ type, count: 0 })),
   topCandidates: [],
   interviews: [],
   activity: [],
+  hires: NO_HIRES,
 };
 
 afterEach(cleanup);
@@ -125,6 +149,7 @@ describe('the figures', () => {
     expect(await tile('Active applicants')).toHaveTextContent('11');
     expect(await tile('Waiting for review')).toHaveTextContent('5');
     expect(await tile('In interviews')).toHaveTextContent('6');
+    expect(await tile('Hired')).toHaveTextContent(/2.*Hired · last 30 days/);
     expect(screen.getByRole('link', { name: 'Open jobs' })).toHaveAttribute('href', '/dashboard/jobs');
     expect(screen.getByRole('link', { name: 'Active applicants' })).toHaveAttribute('href', '/dashboard/applicants');
   });
@@ -134,7 +159,7 @@ describe('the figures', () => {
     await screen.findByText('Amara Silva');
 
     const rows = card('Applicants by stage').getAllByRole('listitem').map((row) => row.textContent);
-    expect(rows).toEqual(['Applied5 · 45%', 'Screening0 · 0%', 'Interview6 · 55%', 'Onboarding0 · 0%']);
+    expect(rows).toEqual(['Applied5 · 42%', 'Screening0 · 0%', 'Interview6 · 50%', 'Hired1 · 8%']);
     expect(screen.getByText('1 rejected applicant is not counted.')).toBeInTheDocument();
   });
 
@@ -193,6 +218,49 @@ describe('the figures', () => {
     renderAs('Recruiter');
     expect(await screen.findByRole('link', { name: 'Applicant #3' })).toBeInTheDocument();
     expect(screen.getByText('Possible match')).toBeInTheDocument();
+  });
+});
+
+describe('hires', () => {
+  it('gives the average time to hire with the number of hires behind it', async () => {
+    renderAs('Recruiter');
+    await screen.findByText('Amara Silva');
+    expect(card('Hires per month').getByText('23 days')).toBeInTheDocument();
+    expect(card('Hires per month').getByText('from application, over 3 hires')).toBeInTheDocument();
+  });
+
+  it('writes out every month, quiet ones too', async () => {
+    renderAs('Recruiter');
+    await screen.findByText('Amara Silva');
+    const spoken = within(screen.getByRole('list', { name: 'Hires per month' }))
+      .getAllByRole('listitem')
+      .map((item) => item.querySelector('.sr-only')?.textContent);
+    expect(spoken).toEqual([
+      'July 2026: 0 hires',
+      'August 2026: 0 hires',
+      'September 2026: 1 hire',
+      'October 2026: 0 hires',
+      'November 2026: 0 hires',
+      'December 2026: 2 hires',
+    ]);
+  });
+
+  it('lists the latest hires, linked to the application', async () => {
+    renderAs('Recruiter');
+    await screen.findByText('Amara Silva');
+    const row = card('Recent hires').getByRole('listitem');
+    expect(row).toHaveTextContent('Dinesh Kumara was hired by Kasun Perera');
+    expect(row).toHaveTextContent('Hired 18 days after applying');
+    expect(within(row).getByRole('link')).toHaveAttribute('href', '/dashboard/applicants/v-9/a-Dinesh%20Kumara');
+  });
+
+  it('never shows an average of nothing as a number', async () => {
+    getOverview.mockResolvedValue(figures({ hires: { ...figures().hires, ...NO_HIRES, recent: figures().hires.recent } }));
+    renderAs('Recruiter');
+    await screen.findByText('Amara Silva');
+    expect(card('Hires per month').getByText('Not known yet')).toBeInTheDocument();
+    expect(card('Hires per month').getByText('Nobody was hired in these six months')).toBeInTheDocument();
+    expect(card('Recent hires').getByText('Dinesh Kumara')).toBeInTheDocument();
   });
 });
 
@@ -259,7 +327,7 @@ describe('while loading, and when it fails', () => {
   it('shows no figure before there is one', async () => {
     getOverview.mockReturnValue(new Promise(() => undefined));
     renderAs('Recruiter');
-    expect(screen.getAllByText('—')).toHaveLength(4);
+    expect(screen.getAllByText('—')).toHaveLength(5);
     expect(screen.getByText('Loading top candidates…')).toBeInTheDocument();
     await screen.findByText('5 to review');
   });
@@ -333,6 +401,7 @@ describe('with nothing to show yet', () => {
       'No active applicants',
       'Nobody is in an interview round',
       'No activity yet',
+      'No hires yet',
     ]) {
       expect(await screen.findByText(title)).toBeInTheDocument();
     }

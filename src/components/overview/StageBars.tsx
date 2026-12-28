@@ -4,17 +4,18 @@ import { notCountedSentence, stageBars } from '../../dashboard/overview';
 import { EmptyState } from '../dashboard/EmptyState';
 
 /**
- * Where the active applicants are now, one bar per kind of stage.
+ * Where everyone in the open jobs is now, one bar per kind of stage; the last
+ * is the people hired.
  *
  * <p>One accent for every bar: the stage is named beside it, so colour would
  * only repeat that, and one hue lets the eye compare lengths. The count and
  * share are written out, so the bars are decoration to a screen reader. The
- * share is of everyone active now, not a conversion rate: nobody's path
+ * share is of everyone counted here, not a conversion rate: nobody's path
  * through the stages is implied.</p>
  */
 export function StageBars({ stages, applicants }: Readonly<Pick<Overview, 'stages' | 'applicants'>>) {
   const notCounted = notCountedSentence(applicants);
-  if (applicants.active === 0) {
+  if (applicants.active + applicants.hired === 0) {
     return (
       <EmptyState
         icon={TeamOutlined}
