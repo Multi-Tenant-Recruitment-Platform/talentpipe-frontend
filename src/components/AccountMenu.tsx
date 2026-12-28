@@ -1,6 +1,6 @@
 import { AppstoreOutlined, CalendarOutlined, LogoutOutlined, SettingOutlined, SolutionOutlined, UserOutlined } from '@ant-design/icons';
 import { Dropdown } from 'antd';
-import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { UserResponse } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
@@ -10,6 +10,7 @@ import { RoleBadge } from './dashboard/RoleBadge';
 import { ProfileTrigger } from './ProfileTrigger';
 import { popoverShell } from './ui/classes';
 import type { IconComponent } from './ui/icon';
+import { usePopoverKeys } from './ui/usePopoverKeys';
 
 /**
  * The signed-in person's menu in the public header: avatar, name and role as
@@ -67,8 +68,8 @@ function AccountPanel({
   const panelRef = useRef<HTMLDivElement>(null);
   const items = ITEMS.filter((item) => can(user, item.permission));
 
-  // Everything the arrow keys step through: the page links, then Log out.
-  const links = () => Array.from(panelRef.current?.querySelectorAll<HTMLElement>('a[href], button') ?? []);
+  // The arrow keys step through the page links, then Log out.
+  const { stops, onKeyDown, onBlur } = usePopoverKeys({ panelRef, triggerRef, onClose });
 
   async function handleLogout() {
     onClose(false);
@@ -78,35 +79,11 @@ function AccountPanel({
 
   useEffect(() => {
     // After the popup has painted, or the focus lands on nothing.
-    const frame = requestAnimationFrame(() => links()[0]?.focus());
+    const frame = requestAnimationFrame(() => stops()[0]?.focus());
     return () => cancelAnimationFrame(frame);
+    // Once per opening.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  function handleKeyDown(event: KeyboardEvent) {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      onClose(true);
-      return;
-    }
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
-      return;
-    }
-    event.preventDefault();
-    const all = links();
-    const at = all.indexOf(document.activeElement as HTMLElement);
-    const step = event.key === 'ArrowDown' ? 1 : -1;
-    all[(at + step + all.length) % all.length]?.focus();
-  }
-
-  function handleBlur(event: FocusEvent) {
-    // Only a Tab that takes focus somewhere else closes the panel here. No
-    // relatedTarget means a click, which antd's outside-click already handles;
-    // the trigger toggles the panel itself, so closing first would reopen it.
-    const next = event.relatedTarget as Node | null;
-    if (next && !panelRef.current?.contains(next) && next !== triggerRef.current) {
-      onClose(false);
-    }
-  }
 
   return (
     // The dashboard's popover shell (.tp-popover), holding links rather than
@@ -115,8 +92,8 @@ function AccountPanel({
       id={PANEL_ID}
       ref={panelRef}
       className={`w-70 ${popoverShell}`}
-      onKeyDown={handleKeyDown}
-      onBlur={handleBlur}
+      onKeyDown={onKeyDown}
+      onBlur={onBlur}
     >
       <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-3.5">
         <Avatar firstName={user.firstName || user.email} lastName={user.lastName} size="md" />
