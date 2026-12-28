@@ -18,6 +18,8 @@ import {
 import { Segmented } from 'antd';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { withdrawApplication } from '../api/applications';
+import { apiErrorMessage } from '../api/client';
 import {
   applicationProgress,
   applicationStatusMeta,
@@ -36,6 +38,7 @@ import { EmptyState } from '../components/dashboard/EmptyState';
 import { ErrorState, RowsSkeleton } from '../components/dashboard/ErrorState';
 import { HeroBackdrop, heroSurface } from '../components/jobs/HeroBand';
 import { Button } from '../components/ui/Button';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import type { IconComponent } from '../components/ui/icon';
 import { formatDate, formatRelativeTime } from '../utils/format';
 
@@ -138,7 +141,7 @@ function StageStepper({ job, tone }: Readonly<{ job: AppliedJob; tone: StatusTon
   );
 }
 
-function AppliedJobCard({ job }: Readonly<{ job: AppliedJob }>) {
+function AppliedJobCard({ job, onWithdraw }: Readonly<{ job: AppliedJob; onWithdraw: () => void }>) {
   const meta = applicationStatusMeta(job.status);
   const StatusGlyph = STATUS_ICONS[job.status] ?? InfoCircleOutlined;
 
@@ -195,6 +198,16 @@ function AppliedJobCard({ job }: Readonly<{ job: AppliedJob }>) {
                 <ArrowRightOutlined aria-hidden className="text-[12px]" />
               </Link>
             )}
+            {!meta.closed && (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={`Withdraw your application for ${job.jobTitle}`}
+                onClick={onWithdraw}
+              >
+                Withdraw
+              </Button>
+            )}
           </div>
         </div>
 
@@ -238,6 +251,24 @@ export function MyApplicationsPage() {
   const { state, retry } = useMyApplications();
   const [view, setView] = useState<ApplicationsView>('all');
   const navigate = useNavigate();
+  const [withdrawing, setWithdrawing] = useState<AppliedJob | null>(null);
+  const [sending, setSending] = useState(false);
+  const [withdrawError, setWithdrawError] = useState<string | null>(null);
+
+  async function withdraw() {
+    if (!withdrawing) return;
+    setSending(true);
+    setWithdrawError(null);
+    try {
+      await withdrawApplication(withdrawing.id);
+      setWithdrawing(null);
+      retry();
+    } catch (err: unknown) {
+      setWithdrawError(apiErrorMessage(err, "We couldn't withdraw this application. Try again in a moment."));
+    } finally {
+      setSending(false);
+    }
+  }
 
   const jobs = state.status === 'ready' ? state.jobs : null;
   const counts = viewCounts(jobs ?? []);
@@ -302,7 +333,14 @@ export function MyApplicationsPage() {
         ) : (
           <ul aria-label="Your applications" className="m-0 flex list-none flex-col gap-4 p-0">
             {shown.map((job) => (
-              <AppliedJobCard key={job.id} job={job} />
+              <AppliedJobCard
+                key={job.id}
+                job={job}
+                onWithdraw={() => {
+                  setWithdrawError(null);
+                  setWithdrawing(job);
+                }}
+              />
             ))}
           </ul>
         )}
@@ -343,6 +381,24 @@ export function MyApplicationsPage() {
       </header>
 
       {body}
+
+      <ConfirmDialog
+        open={withdrawing !== null}
+        title="Withdraw this application?"
+        description={
+          <>
+            The company will be told you withdrew from <strong>{withdrawing?.jobTitle}</strong>. This can&rsquo;t be
+            undone, and you won&rsquo;t be able to apply for this job again.
+          </>
+        }
+        confirmLabel="Withdraw application"
+        busyLabel="Withdrawing…"
+        cancelLabel="Keep application"
+        busy={sending}
+        error={withdrawError}
+        onConfirm={() => void withdraw()}
+        onCancel={() => setWithdrawing(null)}
+      />
     </div>
   );
 }

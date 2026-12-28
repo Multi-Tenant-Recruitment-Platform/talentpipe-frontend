@@ -1,5 +1,6 @@
 import { FallOutlined, RiseOutlined } from '@ant-design/icons';
 import { Card, Flex, Statistic, Typography } from 'antd';
+import { Link } from 'react-router-dom';
 import { fontSize, fontWeight, slate, space } from '../../theme/tokens';
 import type { IconComponent } from '../ui/icon';
 
@@ -13,17 +14,25 @@ import type { IconComponent } from '../ui/icon';
  * would read as a legend for a classification that does not exist, and would
  * compete with the one place on the card where colour carries real
  * information — the delta.</p>
+ *
+ * <p>With `to`, the whole tile is one link, named by its label, to the list
+ * the figure counts.</p>
  */
 export function StatCard({
   label,
   value,
   icon: Glyph,
   delta,
+  hint,
+  to,
 }: Readonly<{
   label: string;
   value: string;
   icon: IconComponent;
   delta?: { value: string; direction: 'up' | 'down'; hint?: string };
+  /** A few words after the label that qualify the figure, e.g. "2 drafts". */
+  hint?: string;
+  to?: string;
 }>) {
   // The only colour on the tile, and it is genuinely semantic: which way the
   // number moved. Contrast-checked against its own tint in tokens.test.ts.
@@ -31,7 +40,10 @@ export function StatCard({
     delta?.direction === 'up' ? 'bg-success-bg text-success-text' : 'bg-error-bg text-error-text';
 
   return (
-    <Card styles={{ body: { padding: space[2.5] } }} className="h-full">
+    <Card
+      styles={{ body: { padding: space[2.5] } }}
+      className={`h-full ${to ? 'relative transition-shadow duration-(--tp-motion-base) hover:shadow-md' : ''}`}
+    >
       <Flex align="center" justify="space-between">
         <span className="inline-flex size-11 items-center justify-center rounded-xl bg-primary-50 text-primary-600">
           <Glyph aria-hidden className="text-[20px]" />
@@ -61,7 +73,17 @@ export function StatCard({
         className="mt-4"
       />
       <Typography.Text type="secondary" className="mt-1 block">
-        {label}
+        {to ? (
+          <Link
+            to={to}
+            className="text-inherit no-underline after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-primary-600"
+          >
+            {label}
+          </Link>
+        ) : (
+          label
+        )}
+        {hint && <span> · {hint}</span>}
         {delta?.hint && <span className="opacity-75"> · {delta.hint}</span>}
       </Typography.Text>
     </Card>

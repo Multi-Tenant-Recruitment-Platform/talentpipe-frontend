@@ -42,8 +42,8 @@ describe('creating a vacancy with a pipeline template', () => {
     expect(screen.getByText('Pipeline template is required.')).toBeVisible();
     expect(screen.getByText('Fill in the marked fields to continue.')).toBeVisible();
     await selectTemplate();
-    expect(screen.getByRole('spinbutton', { name: /Auto.*threshold/i })).toHaveValue('80');
-    expect(screen.getByRole('spinbutton', { name: /Manual.*threshold/i })).toHaveValue('70');
+    expect(screen.getByRole('spinbutton', { name: /Strong-match threshold/i })).toHaveValue('80');
+    expect(screen.getByRole('spinbutton', { name: /Possible-match threshold/i })).toHaveValue('70');
     expect(screen.getByRole('switch', { name: /Blind screening/i })).toBeChecked();
     expect(screen.getByText(/Defaults from Standard Engineering/)).toBeVisible();
     let submitted: unknown;
@@ -62,14 +62,14 @@ describe('creating a vacancy with a pipeline template', () => {
   it('rejects inverted thresholds on Next and clears the error when corrected', async () => {
     await open();
     await selectTemplate();
-    const manual = screen.getByRole('spinbutton', { name: /Manual.*threshold/i });
+    const manual = screen.getByRole('spinbutton', { name: /Possible-match threshold/i });
     fireEvent.change(manual, { target: { value: '85' } });
     pressNext();
-    expect(screen.getByText('The manual threshold must be lower than the auto threshold.')).toBeVisible();
+    expect(screen.getByText('The possible-match threshold must be lower than the strong-match threshold.')).toBeVisible();
     expect(manual).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByText('Fill in the marked fields to continue.')).toBeVisible();
     fireEvent.change(manual, { target: { value: '70' } });
-    expect(screen.queryByText('The manual threshold must be lower than the auto threshold.')).not.toBeInTheDocument();
+    expect(screen.queryByText('The possible-match threshold must be lower than the strong-match threshold.')).not.toBeInTheDocument();
   });
 
   it('shows a load failure, will not move on, and recovers with Retry', async () => {
@@ -81,7 +81,7 @@ describe('creating a vacancy with a pipeline template', () => {
     server.resetHandlers();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await selectTemplate();
-    expect(screen.getByRole('spinbutton', { name: /Auto.*threshold/i })).toHaveValue('80');
+    expect(screen.getByRole('spinbutton', { name: /Strong-match threshold/i })).toHaveValue('80');
   });
 
   it('explains an empty active-template list and will not move on without a template', async () => {

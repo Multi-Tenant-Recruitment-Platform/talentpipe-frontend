@@ -26,12 +26,13 @@ import type { VacancySectionProps } from './sectionProps';
 import { vacancyGroupId, vacancyLabelId } from './vacancyFieldIds';
 
 /**
- * The ideal candidate AI screening scores applicants against.
+ * The ideal candidate: a scorecard for the people who review applicants. The AI
+ * match score compares the whole CV with the vacancy and does not use the weights.
  *
  * <p>Only skills take a share of the 100%: the required skills as must-haves
  * and the preferred skills as preferred. Tools and technologies, the minimum
  * experience and education sit outside it — read from Candidate requirements
- * and shown here as the context screening also gets, like degree types and
+ * and shown here as context, like degree types and
  * nice-to-have certifications, never a score of their own.</p>
  *
  * <p>Switching matching on the first time fills the rows from Candidate
@@ -54,7 +55,7 @@ export function IdealMatchingSection({ values, errors, set, mode }: Readonly<Vac
         <Alert tone="info">
           {noTemplate
             ? 'Choose a pipeline template first. Ideal candidate matching is available when the template offers it.'
-            : 'This vacancy’s pipeline template doesn’t offer ideal candidate matching, so AI screening uses its general criteria. An admin can turn it on for the template.'}
+            : 'This vacancy’s pipeline template doesn’t offer ideal candidate matching, so there is no scorecard to fill in. An admin can turn it on for the template.'}
         </Alert>
       </Col>
     );
@@ -78,8 +79,8 @@ export function IdealMatchingSection({ values, errors, set, mode }: Readonly<Vac
               Use ideal candidate matching
             </span>
             <Typography.Text type="secondary" className="text-small">
-              Score applicants against your required and preferred skills, weighted. Off, AI screening uses its
-              general criteria.
+              Weigh your required and preferred skills, so everyone reviewing looks for the same things. The weights
+              guide people; they don’t change the AI match score.
             </Typography.Text>
           </div>
           <Switch
@@ -369,7 +370,7 @@ function Unweighted({
         Not part of the 100%
       </h3>
       <Typography.Text type="secondary" className="mb-4 block text-small">
-        Tools, experience, education and certifications guide AI screening but are not weighted. Tools added here are
+        Tools, experience, education and certifications guide reviewers but are not weighted. Tools added here are
         the same list as in Candidate requirements; experience and education are set there.
       </Typography.Text>
 

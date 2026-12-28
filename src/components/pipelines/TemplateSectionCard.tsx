@@ -23,7 +23,7 @@ export function TemplateSectionCard({
         <legend className="mb-1.5 flex w-full items-center gap-3 p-0">
           <span
             aria-hidden="true"
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm bg-slate-100 text-small font-semibold tabular-nums tracking-[0.02em] text-slate-500"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm bg-slate-100 text-small font-semibold tabular-nums tracking-[0.02em] text-slate-600"
           >
             {section.index}
           </span>

@@ -281,7 +281,7 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
       <p className="m-0 mb-4 flex max-w-prose items-start gap-1.5 text-caption text-slate-500">
         <InfoCircleOutlined aria-hidden className="mt-0.5 text-slate-400" />
         {canMove
-          ? 'Candidates move on by their screening score. You can also move them yourself: drag a card on the Kanban board, or use Move to.'
+          ? 'You decide who moves on; the AI score is advice. Drag a card on the Kanban board, or use Move to.'
           : 'You can view this pipeline. Moving candidates needs permission to manage applicants.'}
       </p>
 

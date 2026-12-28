@@ -145,6 +145,7 @@ export function CompanyProfileView({
             </Typography.Text>
           </Flex>
           <Progress
+            aria-label="Company profile completeness"
             percent={completeness.percent}
             showInfo={false}
             size="small"

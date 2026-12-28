@@ -29,7 +29,8 @@ export function Card({
 }>) {
   const header =
     title || subtitle ? (
-      <div className="min-w-0 py-1">
+      // antd keeps a card's title on one line, which cuts the subtitle off beside an action on a phone.
+      <div className="min-w-0 whitespace-normal py-1">
         {title && (
           <Typography.Title level={2} className="m-0 text-title tracking-heading">
             {title}

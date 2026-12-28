@@ -35,7 +35,7 @@ export function TemplateSectionRail({
               >
                 <span
                   aria-hidden="true"
-                  className="inline-flex size-6 shrink-0 items-center justify-center rounded-pill bg-slate-100 text-caption font-semibold tabular-nums text-slate-500 data-[failing=true]:bg-error-bg data-[failing=true]:text-error-text"
+                  className="inline-flex size-6 shrink-0 items-center justify-center rounded-pill bg-slate-100 text-caption font-semibold tabular-nums text-slate-600 data-[failing=true]:bg-error-bg data-[failing=true]:text-error-text"
                   data-failing={failing}
                 >
                   {failing ? <WarningOutlined aria-hidden className="text-[13px]" /> : section.index}

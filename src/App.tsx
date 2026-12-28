@@ -4,6 +4,7 @@ import { AuthProvider } from './auth/AuthContext';
 import { LoginRedirect } from './components/auth/LoginRedirect';
 import { RegisterRedirect } from './components/auth/RegisterRedirect';
 import { Layout } from './components/Layout';
+import { PageErrorBoundary } from './components/PageErrorBoundary';
 import { PageLoader } from './components/PageLoader';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { RequirePermission } from './components/RequirePermission';
@@ -138,9 +139,11 @@ export default function App() {
           path="/dashboard"
           element={
             <ProtectedRoute requires="dashboard.view" redirectTo="/">
-              <Suspense fallback={<PageLoader />}>
-                <DashboardLayout />
-              </Suspense>
+              <PageErrorBoundary>
+                <Suspense fallback={<PageLoader />}>
+                  <DashboardLayout />
+                </Suspense>
+              </PageErrorBoundary>
             </ProtectedRoute>
           }
         >

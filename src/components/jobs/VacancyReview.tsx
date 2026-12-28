@@ -199,9 +199,9 @@ function PipelineFacts({ values }: Readonly<{ values: JobVacancyFormValues }>) {
     <>
       <Fact label="Pipeline template" value={values.pipelineTemplateName || 'Chosen template'} />
       <Fact label="Blind screening" value={values.blindModeEnabled ? 'On' : 'Off'} />
-      <Fact label="Auto-advance threshold" value={values.autoThreshold === null ? '' : String(values.autoThreshold)} />
+      <Fact label="Strong-match threshold" value={values.autoThreshold === null ? '' : String(values.autoThreshold)} />
       <Fact
-        label="Manual-review threshold"
+        label="Possible-match threshold"
         value={values.manualThreshold === null ? '' : String(values.manualThreshold)}
       />
       {panels.length > 0 && (
