@@ -45,6 +45,16 @@ beforeEach(() => {
 });
 
 describe('Layout — signed-in candidate', () => {
+  it('has the notification bell beside the account menu, and none for a visitor', () => {
+    const { unmount } = renderAt();
+    expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument();
+    unmount();
+
+    setAuth({ user: null });
+    renderAt();
+    expect(screen.queryByRole('button', { name: 'Notifications' })).not.toBeInTheDocument();
+  });
+
   it('shows the name and role as the account trigger, and keeps My profile out of the site links', () => {
     renderAt();
     expect(trigger()).toHaveTextContent('Jane Perera');

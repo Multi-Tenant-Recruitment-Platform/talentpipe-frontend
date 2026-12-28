@@ -47,6 +47,7 @@ const ROUTE_GUARDS: Record<string, Permission> = {
   applicants: 'jobs.view',
   'applicants/:jobId': 'jobs.view',
   interviews: 'interviews.conduct',
+  notifications: 'dashboard.view',
   'pipeline-templates': 'templates.view',
   'pipeline-templates/new': 'templates.manage',
   'pipeline-templates/:id': 'templates.view',
@@ -68,11 +69,12 @@ const OPENS: Record<DemoMemberName, string[]> = {
     'jobs/:id/edit',
     'applicants',
     'applicants/:jobId',
+    'notifications',
     'pipeline-templates',
     'pipeline-templates/:id',
     'profile',
   ],
-  Interviewer: ['', 'jobs', 'jobs/:id', 'applicants', 'applicants/:jobId', 'interviews', 'profile'],
+  Interviewer: ['', 'jobs', 'jobs/:id', 'applicants', 'applicants/:jobId', 'interviews', 'notifications', 'profile'],
   'Hiring Coordinator': [
     '',
     'team',
@@ -83,6 +85,7 @@ const OPENS: Record<DemoMemberName, string[]> = {
     'jobs/:id',
     'applicants',
     'applicants/:jobId',
+    'notifications',
     'profile',
   ],
   'Junior Recruiter': [
@@ -93,6 +96,7 @@ const OPENS: Record<DemoMemberName, string[]> = {
     'jobs/:id/edit',
     'applicants',
     'applicants/:jobId',
+    'notifications',
     'pipeline-templates',
     'pipeline-templates/:id',
     'profile',
@@ -171,6 +175,12 @@ describe('the sidebar', () => {
 
     const [primary] = await screen.findAllByRole('menu');
     expect(within(primary).getAllByRole('link').map((link) => link.textContent)).toEqual(NAV[name]);
+  });
+
+  it('comes with the notification bell for every member', async () => {
+    setAuth({ user: DEMO_MEMBERS.Interviewer, initializing: false });
+    renderLayout();
+    expect(await screen.findByRole('button', { name: 'Notifications' })).toBeInTheDocument();
   });
 
   it('only loads the team for a member who may see it', async () => {

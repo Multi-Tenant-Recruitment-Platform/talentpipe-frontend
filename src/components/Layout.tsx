@@ -5,9 +5,11 @@ import { useAuth } from '../auth/AuthContext';
 import { useOpenLogin } from '../auth/loginIntent';
 import { useOpenRegister } from '../auth/registerIntent';
 import { can } from '../auth/permissions';
+import { NotificationsProvider } from '../notifications/NotificationsContext';
 import { AccountMenu } from './AccountMenu';
 import { LoginModal } from './auth/LoginModal';
 import { RegisterModal } from './auth/RegisterModal';
+import { NotificationBell } from './notifications/NotificationBell';
 import { PageErrorBoundary } from './PageErrorBoundary';
 import { PageLoader } from './PageLoader';
 import { Button } from './ui/Button';
@@ -32,6 +34,15 @@ const navLinkClass = (isActive: boolean) =>
 
 /** Shared page chrome: top navigation + content outlet. */
 export function Layout() {
+  return (
+    // Above the header and the routed outlet: the bell and the notifications page share one count.
+    <NotificationsProvider>
+      <PublicChrome />
+    </NotificationsProvider>
+  );
+}
+
+function PublicChrome() {
   const { user } = useAuth();
   const { pathname } = useLocation();
   const screens = Grid.useBreakpoint();
@@ -87,7 +98,10 @@ export function Layout() {
             {user ? (
               // The person's own pages — and Log out — live behind their name,
               // as in the dashboard, not in the site navigation beside Find jobs.
-              <AccountMenu user={user} tone="dark" />
+              <>
+                <NotificationBell tone="dark" />
+                <AccountMenu user={user} tone="dark" />
+              </>
             ) : (
               <>
                 {/* Opens the login popup over this page, so a visitor reading

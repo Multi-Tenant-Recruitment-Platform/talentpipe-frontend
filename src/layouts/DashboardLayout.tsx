@@ -39,8 +39,10 @@ import { useCan } from '../auth/useCan';
 import { Avatar } from '../components/dashboard/Avatar';
 import { CompanyLogo } from '../components/dashboard/CompanyLogo';
 import { RoleBadge } from '../components/dashboard/RoleBadge';
+import { NotificationBell } from '../components/notifications/NotificationBell';
 import { CompanyProfileProvider, useCompanyIdentity } from '../dashboard/CompanyProfileContext';
 import { TeamSummaryProvider } from '../dashboard/TeamSummaryContext';
+import { NotificationsProvider } from '../notifications/NotificationsContext';
 import type { IconComponent } from '../components/ui/icon';
 import { primary, slate, surface } from '../theme/tokens';
 import { BrandLogo } from '../components/BrandLogo';
@@ -259,12 +261,14 @@ function SidebarContent({ onNavigate }: Readonly<{ onNavigate?: () => void }>) {
  */
 export function DashboardLayout() {
   return (
-    // Both providers sit above the sidebar and the routed outlet, so the
-    // roster and the company profile are each fetched once for the session and
-    // shared — not re-requested per surface, and never two copies that drift.
+    // The providers sit above the sidebar and the routed outlet, so the
+    // roster, the company profile and the unread count are each fetched once
+    // and shared — not re-requested per surface, and never two copies that drift.
     <TeamSummaryProvider>
       <CompanyProfileProvider>
-        <DashboardChrome />
+        <NotificationsProvider>
+          <DashboardChrome />
+        </NotificationsProvider>
       </CompanyProfileProvider>
     </TeamSummaryProvider>
   );
@@ -344,6 +348,8 @@ function DashboardChrome() {
             </Link>
 
             <Divider type="vertical" className="mx-1 h-6 border-slate-200" />
+
+            <NotificationBell />
 
             {/* Account. The whole block is the trigger — avatar, name, role and
                 chevron together — so the hit target matches what reads as one
