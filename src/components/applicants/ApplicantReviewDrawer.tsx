@@ -10,12 +10,22 @@ import {
 } from '@ant-design/icons';
 import { Descriptions, Drawer, Grid, Progress, Skeleton, Steps, Tabs, Typography } from 'antd';
 import { useState } from 'react';
+import { applicantsApi } from '../../api/applicants';
+import { apiErrorMessage } from '../../api/client';
+import { apiErrorStatus } from '../../api/errors';
 import type { ApplicantReview, ApplicantRow, Interview } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
 import { useCan } from '../../auth/useCan';
 import { ScheduleInterviewModal } from '../interviews/ScheduleInterviewModal';
 import { InterviewRoundsPanel } from '../interviews/InterviewRoundsPanel';
-import { pipelineSteps, scorePlaceholder, scoreTone, type Tone } from '../../dashboard/applicants';
+import {
+  awaitsRecruiter,
+  pipelineSteps,
+  reviewThresholds,
+  scorePlaceholder,
+  scoreTone,
+  type Tone,
+} from '../../dashboard/applicants';
 import { useApplicantReview } from '../../dashboard/useApplicantReview';
 import { useSendToInterview } from '../../dashboard/useSendToInterview';
 import { slate, status as statusColor } from '../../theme/tokens';
@@ -74,6 +84,10 @@ export function ApplicantReviewDrawer({
   const { state, retry, replace } = useApplicantReview(applicationId);
   const allow = useCan();
   const { user } = useAuth();
+  // The rejection being confirmed; sending to interview has its own flow below.
+  const [confirmingReject, setConfirmingReject] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
+  const [rejectError, setRejectError] = useState<string | null>(null);
   // Cleared when moving to another applicant, so a notice never sits on the wrong person.
   const [notice, setNotice] = useState<{ for: string; text: string } | null>(null);
   const [interviewVersion, setInterviewVersion] = useState(0);
@@ -94,15 +108,27 @@ export function ApplicantReviewDrawer({
   });
 
   const review = state.status === 'ready' ? state.review : null;
-  // Only a person deciding on a manual-review applicant sends them on: auto-advanced
-  // applicants are at interview already, and rejected ones stay rejected.
-  const canSend = !!review && review.application.reviewStatus === 'MANUAL_REVIEW' && allow('pipeline.manage');
+  // Anyone still waiting for a decision can be sent on: advanced applicants are
+  // at interview already, and rejected ones stay rejected.
+  const canSend = !!review && awaitsRecruiter(review.application.reviewStatus) && allow('pipeline.manage');
+  const canReject =
+    !!review && !['REJECTED', 'WITHDRAWN'].includes(review.application.reviewStatus) && allow('pipeline.manage');
   const currentStage = review?.stages.find((stage) => stage.id === review.currentStageId) ?? null;
   const canSchedule =
     !!review &&
     allow('interviews.schedule') &&
     currentStage?.type === 'INTERVIEW' &&
     review.application.vacancy.status !== 'ARCHIVED';
+
+  /** Someone else decided first: show what is true now rather than retry blindly. */
+  function showLatest(id: string) {
+    setNotice({
+      for: id,
+      text: 'Someone else updated this applicant after you opened it. The latest version is now showing.',
+    });
+    retry();
+    onChanged?.();
+  }
 
   async function reject() {
     if (!review) return;
@@ -153,6 +179,17 @@ export function ApplicantReviewDrawer({
               onClick={() => setScheduleTarget({ stageId: review.currentStageId, interview: null })}
             >
               Schedule interview
+            </Button>
+          )}
+          {canReject && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setRejectError(null);
+                setConfirmingReject(true);
+              }}
+            >
+              Reject
             </Button>
           )}
           {canSend && (
