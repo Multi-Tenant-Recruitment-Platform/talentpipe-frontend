@@ -1,34 +1,29 @@
-import {
-  AuditOutlined,
-  CheckCircleOutlined,
-  MailOutlined,
-  SolutionOutlined,
-  TeamOutlined,
-  UserAddOutlined,
-} from '@ant-design/icons';
-import { Col, Row, Typography } from 'antd';
-import { useEffect, useState } from 'react';
+import { AuditOutlined, CommentOutlined, SolutionOutlined, TeamOutlined, UserAddOutlined } from '@ant-design/icons';
+import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { applicantsApi } from '../../api/applicants';
-import { jobsApi } from '../../api/jobs';
 import { teamApi } from '../../api/team';
-import type { ApplicantVacancy } from '../../api/types';
+import type { Overview } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
 import { useCan } from '../../auth/useCan';
 import { Card } from '../../components/dashboard/Card';
 import { EmptyState } from '../../components/dashboard/EmptyState';
-import { RowsSkeleton } from '../../components/dashboard/ErrorState';
+import { ErrorState, RowsSkeleton } from '../../components/dashboard/ErrorState';
 import { InviteMemberModal, type InviteFormValues } from '../../components/dashboard/InviteMemberModal';
 import { PageHeader } from '../../components/dashboard/PageHeader';
 import { StatCard } from '../../components/dashboard/StatCard';
+import { ActivityList } from '../../components/overview/ActivityList';
+import { GetStarted } from '../../components/overview/GetStarted';
+import { InterviewList } from '../../components/overview/InterviewList';
+import { ReviewList } from '../../components/overview/ReviewList';
+import { StageBars } from '../../components/overview/StageBars';
+import { TopCandidates } from '../../components/overview/TopCandidates';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
-import { needReview } from '../../dashboard/applicants';
+import { overviewKind } from '../../dashboard/overview';
 import { describeTeamError, type TeamErrorPlan } from '../../dashboard/teamErrors';
 import { useTeamSummary } from '../../dashboard/TeamSummaryContext';
-
-/** How many vacancies the review card lists before pointing at the full page. */
-const REVIEW_ROWS = 5;
+import { useApplicantVacancies } from '../../dashboard/useApplicantVacancies';
+import { useOverview } from '../../dashboard/useOverview';
 
 function greeting(): string {
   const hour = new Date().getHours();
@@ -38,68 +33,28 @@ function greeting(): string {
 }
 
 /**
- * The workspace overview: live roles, their applicants, and the ones waiting
- * for a person to decide.
+ * The workspace overview: how hiring is going, and what needs the reader now.
  *
- * <p>Every member lands here, so each section shows only to a member whose
- * role reaches what it is about. A member who works on a few vacancies gets
- * their own vacancy count and a pointer to them, not the whole company's
- * hiring. Everything shown comes from the API: interviews, hires and activity
- * have no endpoint yet, so they are not here.</p>
+ * <p>In that order of urgency: the headline figures, the decisions waiting,
+ * where everyone is, then what happened lately. Every member gets the same
+ * sections; the server narrows them to the jobs that member may see, and the
+ * labels say "your" when it did.</p>
+ *
+ * <p>Everything shown comes from GET /overview and GET /applicants/vacancies.
+ * Interview dates, offers and hires are not recorded, so nothing here is
+ * derived from them.</p>
  */
 export function OverviewPage() {
   const { user } = useAuth();
   const allow = useCan();
   const navigate = useNavigate();
-  const { pendingInvites, loading: teamLoading, refresh: refreshTeam } = useTeamSummary();
+  const { members, pendingInvites, refresh: refreshTeam } = useTeamSummary();
+  const { state, retry } = useOverview();
+  const review = useApplicantVacancies('published');
   const [inviteOpen, setInviteOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [inviteSubmitting, setInviteSubmitting] = useState(false);
   const [inviteError, setInviteError] = useState<TeamErrorPlan | null>(null);
-  const [activeJobs, setActiveJobs] = useState<number | null>(null);
-  // GET /jobs/counts counts the vacancies the member works on, or every one
-  // with jobs.view.all, so it is safe for anyone who may list vacancies.
-  const canSeeJobs = allow('jobs.view');
-  const seesAllJobs = allow('jobs.viewAll');
-  const canSeePipeline = allow('pipeline.view');
-  const canSeeTeam = allow('team.view');
-  const [vacancies, setVacancies] = useState<ApplicantVacancy[] | 'failed' | null>(null);
-  const kpis = [canSeeJobs, canSeePipeline, canSeePipeline, canSeeTeam].filter(Boolean).length;
-  const kpiXs = kpis > 1 ? 12 : 24;
-  const kpiXl = kpis > 0 ? 24 / kpis : 24;
-
-  useEffect(() => {
-    if (!canSeeJobs) {
-      return;
-    }
-    let live = true;
-    jobsApi
-      .counts()
-      .then((counts) => live && setActiveJobs(counts.PUBLISHED ?? 0))
-      // A failed count leaves the tile at "—"; the rest of the overview still works.
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [canSeeJobs]);
-
-  useEffect(() => {
-    if (!canSeePipeline) {
-      return undefined;
-    }
-    const controller = new AbortController();
-    applicantsApi
-      .vacancies('published', controller.signal)
-      .then(setVacancies)
-      .catch(() => {
-        if (!controller.signal.aborted) setVacancies('failed');
-      });
-    return () => controller.abort();
-  }, [canSeePipeline]);
-
-  const total = (pick: (vacancy: ApplicantVacancy) => number) =>
-    Array.isArray(vacancies) ? vacancies.reduce((sum, vacancy) => sum + pick(vacancy), 0).toLocaleString() : '—';
 
   const today = new Date().toLocaleDateString('en-US', {
     weekday: 'long',
@@ -108,7 +63,6 @@ export function OverviewPage() {
   });
 
   async function handleInvite(values: InviteFormValues) {
-    setError(null);
     setInviteError(null);
     setInviteSubmitting(true);
     try {
@@ -138,6 +92,15 @@ export function OverviewPage() {
       <PageHeader
         title={`${greeting()}, ${user?.firstName ?? 'there'}`}
         subtitle={`Here's what's happening with your hiring — ${today}`}
+        meta={
+          pendingInvites.length > 0 && (
+            <Link to="/dashboard/team" className="text-small text-white underline underline-offset-4">
+              {pendingInvites.length === 1
+                ? '1 invitation is waiting for a reply'
+                : `${pendingInvites.length} invitations are waiting for a reply`}
+            </Link>
+          )
+        }
       >
         {allow('jobs.manage') && (
           <Button
@@ -167,93 +130,12 @@ export function OverviewPage() {
         </Alert>
       )}
 
-      {error && (
-        <Alert tone="error" className="mb-6">
-          {error}
-        </Alert>
-      )}
-
-      {/* KPI row: one tile per thing the member's role can see. */}
-      <Row gutter={[20, 20]}>
-        {/* Published vacancies, from GET /jobs/counts. No trend delta: the API
-            keeps no history to compare against. */}
-        {canSeeJobs && (
-          <Col xs={kpiXs} xl={kpiXl}>
-            <StatCard
-              label={seesAllJobs ? 'Active jobs' : 'Your active jobs'}
-              value={activeJobs === null ? '—' : String(activeJobs)}
-              icon={SolutionOutlined}
-            />
-          </Col>
-        )}
-        {canSeePipeline && (
-          <Col xs={kpiXs} xl={kpiXl}>
-            <StatCard
-              label="Applicants to live roles"
-              value={total((vacancy) => vacancy.counts.all)}
-              icon={TeamOutlined}
-            />
-          </Col>
-        )}
-        {canSeePipeline && (
-          <Col xs={kpiXs} xl={kpiXl}>
-            <StatCard
-              label="Waiting for your review"
-              value={total((vacancy) => needReview(vacancy.counts))}
-              icon={AuditOutlined}
-            />
-          </Col>
-        )}
-        {/* From GET /team, which needs team.view. */}
-        {canSeeTeam && (
-          <Col xs={kpiXs} xl={kpiXl}>
-            <StatCard
-              label="Pending invites"
-              value={teamLoading ? '—' : String(pendingInvites.length)}
-              icon={MailOutlined}
-            />
-          </Col>
-        )}
-      </Row>
-
-      {/* A member who sees only their own vacancies would otherwise get a
-          near-empty page with no hint of where their work is. */}
-      {!canSeePipeline && (
-        <Row gutter={[24, 24]} className="mt-6">
-          <Col xs={24}>
-            <Card title="Your work here" subtitle="What your role covers in this workspace">
-              <Typography.Paragraph className="mb-0">
-                Your role works on particular vacancies rather than the whole company&rsquo;s hiring, so
-                there are no company-wide figures here.
-                {canSeeJobs && (
-                  <>
-                    {' '}
-                    Open <Link to="/dashboard/jobs">Job Vacancies</Link> to see the ones you&rsquo;re on.
-                  </>
-                )}
-              </Typography.Paragraph>
-            </Card>
-          </Col>
-        </Row>
-      )}
-
-      {canSeePipeline && (
-        <Row gutter={[24, 24]} className="mt-6">
-          <Col xs={24}>
-            <Card
-              title="Applicants to review"
-              subtitle="Live roles with people waiting for a decision"
-              action={
-                <Link to="/dashboard/applicants" className="font-semibold">
-                  All applicants
-                </Link>
-              }
-            >
-              <ReviewList vacancies={vacancies} />
-            </Card>
-          </Col>
-        </Row>
-      )}
+      <OverviewBody
+        state={state}
+        onRetry={retry}
+        review={<ReviewList state={review.state} onRetry={review.retry} />}
+        getStarted={<GetStarted hasTeam={members.length > 1} onInvite={() => setInviteOpen(true)} />}
+      />
 
       {/* Mounted only while open, so each invite starts from a clean form. */}
       {allow('team.invite') && inviteOpen && (
@@ -274,42 +156,147 @@ export function OverviewPage() {
   );
 }
 
-/** The live roles with applicants waiting for a decision, the longest queue first. */
-function ReviewList({ vacancies }: Readonly<{ vacancies: ApplicantVacancy[] | 'failed' | null }>) {
-  if (vacancies === null) {
-    return <RowsSkeleton rows={3} label="Loading applicants…" />;
-  }
-  if (vacancies === 'failed') {
-    return <Alert tone="error">We couldn&rsquo;t load your applicants. Reload the page to try again.</Alert>;
-  }
-  const waiting = vacancies
-    .filter((vacancy) => needReview(vacancy.counts) > 0)
-    .sort((a, b) => needReview(b.counts) - needReview(a.counts))
-    .slice(0, REVIEW_ROWS);
-  if (waiting.length === 0) {
+/** Below the header: the figures, or what stands in for them. */
+function OverviewBody({
+  state,
+  onRetry,
+  review,
+  getStarted,
+}: Readonly<{
+  state: ReturnType<typeof useOverview>['state'];
+  onRetry: () => void;
+  review: ReactNode;
+  getStarted: ReactNode;
+}>) {
+  const allow = useCan();
+  if (state.status === 'error') {
     return (
-      <EmptyState
-        icon={CheckCircleOutlined}
-        title="Nobody is waiting"
-        description="Applicants who need a person to decide appear here."
-      />
+      <Card>
+        <ErrorState title="We couldn't load your overview" description={state.message} onRetry={onRetry} />
+      </Card>
     );
   }
+  const overview = state.status === 'ready' ? state.overview : null;
+  const kind = overview ? overviewKind(overview) : 'figures';
+  if (kind === 'new-company') {
+    return getStarted;
+  }
+  if (kind === 'no-jobs') {
+    return (
+      <Card>
+        <EmptyState
+          icon={SolutionOutlined}
+          title="You're not on any job yet"
+          description="When someone adds you to a job's hiring team or interview panel, its applicants and progress appear here."
+          action={allow('jobs.manage') ? <Link to="/dashboard/jobs/new">Post a job</Link> : undefined}
+        />
+      </Card>
+    );
+  }
+  return <Figures overview={overview} review={review} />;
+}
+
+/** Two cards side by side, equally tall, on a wide screen; stacked in the same order on a narrow one. */
+const PAIR = 'grid grid-cols-1 gap-6 lg:grid-cols-2 [&>.ant-card]:h-full [&>.ant-card]:min-w-0';
+
+/** Every section, or its skeleton while `overview` is null. */
+function Figures({ overview, review }: Readonly<{ overview: Overview | null; review: ReactNode }>) {
+  const allow = useCan();
+  // Known before the figures are, so a label never changes under the reader.
+  const allJobs = allow('jobs.viewAll');
+  const allApplicants = allow('pipeline.view');
+  const figure = (value: number | undefined) => (value === undefined ? '—' : value.toLocaleString());
+  const drafts = overview?.jobs.drafts ?? 0;
+  const applicants = overview?.applicants;
+
   return (
-    <ul className="m-0 list-none divide-y divide-slate-100 p-0">
-      {waiting.map((vacancy) => (
-        <li key={vacancy.id} className="flex items-center justify-between gap-4 py-3">
-          <Link
-            to={`/dashboard/applicants/${vacancy.id}?band=${vacancy.counts.pending > 0 ? 'pending' : 'manual'}`}
-            className="min-w-0 truncate font-semibold"
-          >
-            {vacancy.title}
-          </Link>
-          <span className="shrink-0 text-small tabular-nums text-slate-600">
-            {needReview(vacancy.counts)} to review
-          </span>
-        </li>
-      ))}
-    </ul>
+    <div className="flex flex-col gap-6" aria-busy={overview === null}>
+      <section aria-label="Key figures" className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <StatCard
+          label={allJobs ? 'Open jobs' : 'Your open jobs'}
+          value={figure(overview?.jobs.open)}
+          hint={drafts > 0 ? `${drafts} ${drafts === 1 ? 'draft' : 'drafts'}` : undefined}
+          icon={SolutionOutlined}
+          to="/dashboard/jobs"
+        />
+        <StatCard
+          label={allApplicants ? 'Active applicants' : 'Your active applicants'}
+          value={figure(applicants?.active)}
+          icon={TeamOutlined}
+          to="/dashboard/applicants"
+        />
+        <StatCard
+          label="Waiting for review"
+          value={figure(applicants?.awaitingReview)}
+          icon={AuditOutlined}
+          to="/dashboard/applicants"
+        />
+        <StatCard
+          label="In interviews"
+          value={figure(applicants?.inInterview)}
+          icon={CommentOutlined}
+          to={allow('pipeline.view') ? '/dashboard/pipeline' : undefined}
+        />
+      </section>
+
+      <div className={PAIR}>
+        <Card
+          title="Jobs to review"
+          subtitle="Open jobs with people waiting for a decision"
+          action={
+            <Link to="/dashboard/applicants" className="font-semibold">
+              All applicants
+            </Link>
+          }
+        >
+          {review}
+        </Card>
+        <Card title="Top candidates" subtitle="Best AI match among people waiting for a decision">
+          {overview ? (
+            <TopCandidates
+              candidates={overview.topCandidates}
+              awaitingReview={overview.applicants.awaitingReview}
+            />
+          ) : (
+            <RowsSkeleton rows={4} label="Loading top candidates…" />
+          )}
+        </Card>
+      </div>
+
+      <div className={PAIR}>
+        <Card
+          title="Applicants by stage"
+          subtitle="Where everyone in your open jobs is now"
+          action={
+            allow('pipeline.view') && (
+              <Link to="/dashboard/pipeline" className="font-semibold">
+                View pipeline
+              </Link>
+            )
+          }
+        >
+          {overview ? (
+            <StageBars stages={overview.stages} applicants={overview.applicants} />
+          ) : (
+            <RowsSkeleton rows={4} label="Loading stages…" />
+          )}
+        </Card>
+        <Card title="People in interviews" subtitle="Your own rounds first, then the longest waiting">
+          {overview ? (
+            <InterviewList interviews={overview.interviews} total={overview.applicants.inInterview} />
+          ) : (
+            <RowsSkeleton rows={4} label="Loading interviews…" />
+          )}
+        </Card>
+      </div>
+
+      <Card title="Recent activity" subtitle="The latest on your applicants, closed jobs included">
+        {overview ? (
+          <ActivityList activity={overview.activity} />
+        ) : (
+          <RowsSkeleton rows={5} label="Loading activity…" />
+        )}
+      </Card>
+    </div>
   );
 }

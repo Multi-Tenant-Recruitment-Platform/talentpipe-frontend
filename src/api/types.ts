@@ -1173,6 +1173,68 @@ export interface CvJobMatchList {
   matches: CvJobMatch[];
 }
 
+/* --- Overview --------------------------------------------------------------- *
+ * Mirrors of `com.talentpipe.analytics.dto.Overview` (GET /overview).
+ */
+
+/** An applicant as an overview row names them: "Applicant #n" while blind mode hides who they are. */
+export interface OverviewPerson {
+  applicationId: string;
+  jobId: string;
+  jobTitle: string;
+  name: string;
+  blind: boolean;
+}
+
+/** One of the best matches nobody has decided on yet. */
+export interface OverviewTopCandidate {
+  person: OverviewPerson;
+  score: number;
+  /** The job's own, so the same score can be a strong match for one job and a possible one for another. */
+  thresholds: ApplicantThresholds;
+  appliedAt: string;
+}
+
+/** Someone in an interview round now. There is no interview date: scheduling is not stored. */
+export interface OverviewInterview {
+  person: OverviewPerson;
+  stageName: string;
+  /** Names of the round's panel. */
+  interviewers: string[];
+  /** The signed-in member is on that panel. */
+  yours: boolean;
+  /** When they entered the round. */
+  since: string;
+}
+
+export interface OverviewActivity {
+  id: string;
+  person: OverviewPerson;
+  type: ApplicationEventType;
+  toStage: string | null;
+  /** The status a `STATUS_CHANGED` set. */
+  toStatus: string | null;
+  /** Null when the candidate or the platform did it. */
+  actorName: string | null;
+  origin: HistoryOrigin;
+  at: string;
+}
+
+export interface Overview {
+  /** False: that part covers only the jobs the signed-in member works on. */
+  scope: { allJobs: boolean; allApplicants: boolean };
+  /** `total` counts every status, so zero means no job was ever created. */
+  jobs: { open: number; drafts: number; total: number };
+  /** Applicants to published jobs. */
+  applicants: { active: number; awaitingReview: number; inInterview: number; rejected: number; withdrawn: number };
+  /** All four kinds in pipeline order; the counts add up to `applicants.active`. */
+  stages: { type: PipelineStageType; count: number }[];
+  topCandidates: OverviewTopCandidate[];
+  interviews: OverviewInterview[];
+  /** Newest first. */
+  activity: OverviewActivity[];
+}
+
 /* --- Pipeline board -------------------------------------------------------- *
  * Mirrors of `com.talentpipe.application.dto.PipelineBoard` (GET
  * /jobs/{jobId}/board, PATCH /applications/{id}/stage) and of the interview
