@@ -1,6 +1,6 @@
 import { Timeline } from 'antd';
 import type { ApplicantHistoryEntry } from '../../api/types';
-import { HISTORY_LABEL, HISTORY_ORIGIN_LABEL, historyOriginOf, TONE_CLASS } from '../../dashboard/applicants';
+import { HISTORY_ORIGIN_LABEL, historyLabel, historyOriginOf, TONE_CLASS } from '../../dashboard/applicants';
 import { formatDate, formatRelativeTime } from '../../utils/format';
 
 /** The details a history line adds after its label, in plain words. */
@@ -11,6 +11,8 @@ function details(entry: ApplicantHistoryEntry): string | null {
     case 'STAGE_CHANGED':
     case 'ADVANCED':
       return entry.toStage ? `Now in ${entry.toStage}` : null;
+    case 'HIRED':
+      return `On ${formatDate(entry.at)}`;
     case 'REJECTED':
       return entry.toStage ? `Stopped at ${entry.toStage}` : null;
     case 'SUBMITTED':
@@ -30,7 +32,7 @@ export function ApplicantHistory({ history }: Readonly<{ history: ApplicantHisto
   return (
     <Timeline
       items={newestFirst.map((entry, index) => {
-        const meta = HISTORY_LABEL[entry.type] ?? { label: entry.type, tone: 'neutral' as const };
+        const meta = historyLabel(entry) ?? { label: entry.type, tone: 'neutral' as const };
         const origin = historyOriginOf(entry);
         const extra = details(entry);
         return {

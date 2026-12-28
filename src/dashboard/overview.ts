@@ -25,10 +25,10 @@ export const OVERVIEW_STAGE_LABEL: Record<PipelineStageType, string> = {
   POST_APPLICATION: 'Applied',
   SCREENING: 'Screening',
   INTERVIEW: 'Interview',
-  ONBOARD: 'Onboarding',
+  ONBOARD: 'Hired',
 };
 
-/** A stage's bar: its length against the fullest stage, and its share of all active applicants. */
+/** A stage's bar: its length against the fullest stage, and its share of everyone counted. */
 export function stageBars(stages: Overview['stages']) {
   const most = Math.max(0, ...stages.map((stage) => stage.count));
   const total = stages.reduce((sum, stage) => sum + stage.count, 0);
@@ -46,6 +46,36 @@ export function notCountedSentence({ rejected, withdrawn }: Pick<Overview['appli
   if (parts.length === 0) return null;
   const one = rejected + withdrawn === 1;
   return `${parts.join(' and ')} ${one ? 'applicant is' : 'applicants are'} not counted.`;
+}
+
+/** A column of the hires chart: the month's names, its count, and its height against the busiest month. */
+export function hireMonths(months: Overview['hires']['months']) {
+  const most = Math.max(0, ...months.map(({ count }) => count));
+  return months.map(({ month, count }) => {
+    const [year, number] = month.split('-').map(Number);
+    const first = new Date(year, number - 1, 1);
+    return {
+      month,
+      count,
+      short: first.toLocaleDateString(undefined, { month: 'short' }),
+      long: first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }),
+      height: most === 0 ? 0 : (count / most) * 100,
+    };
+  });
+}
+
+/** How many hires the chart shows, which are also the ones behind the average time to hire. */
+export function hiresShown({ months }: Pick<Overview['hires'], 'months'>): number {
+  return months.reduce((sum, { count }) => sum + count, 0);
+}
+
+export const countOfHires = (count: number): string => `${count.toLocaleString()} ${count === 1 ? 'hire' : 'hires'}`;
+
+export const countOfDays = (days: number): string => `${days.toLocaleString()} ${days === 1 ? 'day' : 'days'}`;
+
+/** "Hired 23 days after applying". */
+export function timeToHireText(days: number): string {
+  return days === 0 ? 'Hired the day they applied' : `Hired ${countOfDays(days)} after applying`;
 }
 
 const STATUS_WORDS: Record<string, string> = {

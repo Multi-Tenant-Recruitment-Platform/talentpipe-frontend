@@ -63,6 +63,7 @@ describe('what a candidate reads and opens', () => {
   it.each([
     ['IN_REVIEW', 'Your application is being reviewed'],
     ['SHORTLISTED', 'You made the shortlist'],
+    ['HIRED', "You're hired!"],
     ['REJECTED', "Your application wasn't taken forward"],
   ] as const)('a status change to %s', (applicationStatus, title) => {
     const notification = toCandidate({ type: 'APPLICATION_STATUS_CHANGED', applicationStatus });

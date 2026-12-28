@@ -1,4 +1,11 @@
-import { AuditOutlined, CommentOutlined, SolutionOutlined, TeamOutlined, UserAddOutlined } from '@ant-design/icons';
+import {
+  AuditOutlined,
+  CommentOutlined,
+  SolutionOutlined,
+  TeamOutlined,
+  TrophyOutlined,
+  UserAddOutlined,
+} from '@ant-design/icons';
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { teamApi } from '../../api/team';
@@ -13,13 +20,15 @@ import { PageHeader } from '../../components/dashboard/PageHeader';
 import { StatCard } from '../../components/dashboard/StatCard';
 import { ActivityList } from '../../components/overview/ActivityList';
 import { GetStarted } from '../../components/overview/GetStarted';
+import { HiresChart } from '../../components/overview/HiresChart';
 import { InterviewList } from '../../components/overview/InterviewList';
+import { RecentHires } from '../../components/overview/RecentHires';
 import { ReviewList } from '../../components/overview/ReviewList';
 import { StageBars } from '../../components/overview/StageBars';
 import { TopCandidates } from '../../components/overview/TopCandidates';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
-import { overviewKind } from '../../dashboard/overview';
+import { hiresShown, overviewKind } from '../../dashboard/overview';
 import { describeTeamError, type TeamErrorPlan } from '../../dashboard/teamErrors';
 import { useTeamSummary } from '../../dashboard/TeamSummaryContext';
 import { useApplicantVacancies } from '../../dashboard/useApplicantVacancies';
@@ -36,13 +45,13 @@ function greeting(): string {
  * The workspace overview: how hiring is going, and what needs the reader now.
  *
  * <p>In that order of urgency: the headline figures, the decisions waiting,
- * where everyone is, then what happened lately. Every member gets the same
+ * where everyone is, how hiring has gone, then what happened lately. Every member gets the same
  * sections; the server narrows them to the jobs that member may see, and the
  * labels say "your" when it did.</p>
  *
  * <p>Everything shown comes from GET /overview and GET /applicants/vacancies.
- * Neither carries interview dates, offers or hires, so nothing here is
- * derived from them.</p>
+ * Neither carries interview dates or offers, so nothing here is derived from
+ * them.</p>
  */
 export function OverviewPage() {
   const { user } = useAuth();
@@ -211,7 +220,7 @@ function Figures({ overview, review }: Readonly<{ overview: Overview | null; rev
 
   return (
     <div className="flex flex-col gap-6" aria-busy={overview === null}>
-      <section aria-label="Key figures" className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+      <section aria-label="Key figures" className="grid grid-cols-2 gap-4 xl:grid-cols-5 max-xl:[&>*:first-child]:col-span-2">
         <StatCard
           label={allJobs ? 'Open jobs' : 'Your open jobs'}
           value={figure(overview?.jobs.open)}
@@ -237,6 +246,7 @@ function Figures({ overview, review }: Readonly<{ overview: Overview | null; rev
           icon={CommentOutlined}
           to={allow('pipeline.view') ? '/dashboard/pipeline' : undefined}
         />
+        <StatCard label="Hired" value={figure(overview?.hires.last30Days)} hint="last 30 days" icon={TrophyOutlined} />
       </section>
 
       <div className={PAIR}>
@@ -290,12 +300,40 @@ function Figures({ overview, review }: Readonly<{ overview: Overview | null; rev
         </Card>
       </div>
 
+      <Hires overview={overview} />
+
       <Card title="Recent activity" subtitle="The latest on your applicants, closed jobs included">
         {overview ? (
           <ActivityList activity={overview.activity} />
         ) : (
           <RowsSkeleton rows={5} label="Loading activity…" />
         )}
+      </Card>
+    </div>
+  );
+}
+
+/** How hiring has gone. One card while nobody has been hired: two empty ones would say the same thing twice. */
+function Hires({ overview }: Readonly<{ overview: Overview | null }>) {
+  const hires = overview?.hires;
+  if (hires && hiresShown(hires) === 0 && hires.recent.length === 0) {
+    return (
+      <Card title="Hires">
+        <EmptyState
+          icon={TrophyOutlined}
+          title="No hires yet"
+          description="When someone reaches the last stage of a job's pipeline they are marked as hired. Your hires per month and average time to hire then appear here."
+        />
+      </Card>
+    );
+  }
+  return (
+    <div className={PAIR}>
+      <Card title="Hires per month" subtitle="The last six months, closed jobs included">
+        {hires ? <HiresChart hires={hires} /> : <RowsSkeleton rows={4} label="Loading hires…" />}
+      </Card>
+      <Card title="Recent hires" subtitle="The latest people to join">
+        {hires ? <RecentHires hires={hires.recent} /> : <RowsSkeleton rows={4} label="Loading recent hires…" />}
       </Card>
     </div>
   );

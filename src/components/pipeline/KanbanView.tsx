@@ -114,7 +114,7 @@ export function KanbanView({
           <span aria-hidden> · </span>
           <strong className="font-semibold tabular-nums text-slate-900">{summary.interviewing}</strong> in interview
           <span aria-hidden> · </span>
-          <strong className="font-semibold tabular-nums text-slate-900">{summary.onboarded}</strong> onboarding
+          <strong className="font-semibold tabular-nums text-slate-900">{summary.hired}</strong> hired
         </p>
         <label className="inline-flex cursor-pointer items-center gap-2 text-small text-slate-700">
           <Switch size="small" checked={showInactive} onChange={onShowInactiveChange} />

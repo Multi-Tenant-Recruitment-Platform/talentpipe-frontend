@@ -46,9 +46,11 @@ board that stores candidate records. Funnel analytics, recruitment-health
 signals and candidate scoring are the mechanism meant to separate TalentPipe
 from a conventional ATS or a spreadsheet.
 
-**AI scoring is shipped; analytics is a committed direction, not a capability.**
+**AI scoring and hire figures are shipped; the rest of analytics is a committed
+direction, not a capability.**
 Applicants are scored against each vacancy, and the overview counts where they
-are now, but nothing implements conversion or recruitment-health analytics yet. Future work may build toward this claim and
+are now, who was hired each month and how long it took on average. Nothing
+implements conversion or recruitment-health analytics yet. Future work may build toward this claim and
 may state it as intent, but must not present it as something the product
 demonstrably does until the capability exists.
 
@@ -91,8 +93,8 @@ and a full page for staff and for candidates.
 overview (it lists who is in an interview round, not when they meet),
 recruitment health, pipeline insights, global search and seat limits.
 
-**Not yet built:** conversion and recruitment-health analytics (offers and hire
-dates are not recorded); `PATCH /tenant`
+**Not yet built:** conversion and recruitment-health analytics (hire dates are
+recorded, offers are not); `PATCH /tenant`
 for editing settings; any public, candidate-facing company page.
 
 **Technical constraints:**
@@ -141,8 +143,8 @@ to ask, not to invent evidence.
 2. **Role-scoped truth.** A user sees exactly what their permission allows —
    never a control that only fails at the API, never a page that greets them
    with a 403.
-3. **Claim only what exists.** AI scoring is in the product; analytics is still
-   the direction. Placeholder data must never be dressed up as insight.
+3. **Claim only what exists.** AI scoring, hires and time to hire are in
+   the product; the rest of analytics is still the direction. Placeholder data must never be dressed up as insight.
 4. **One workspace, many people.** Design for a team sharing a tenant, not a
    single operator — invitations, roles and handoffs are core, not admin trivia.
 5. **Email is part of the product.** Verification, reset and invitation links

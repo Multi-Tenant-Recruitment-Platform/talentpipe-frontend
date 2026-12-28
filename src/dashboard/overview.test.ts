@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { activityText, notCountedSentence, overviewKind, stageBars } from './overview';
+import {
+  activityText,
+  hireMonths,
+  hiresShown,
+  notCountedSentence,
+  overviewKind,
+  stageBars,
+  timeToHireText,
+} from './overview';
 
 const scope = (allJobs: boolean, allApplicants: boolean) => ({ allJobs, allApplicants });
 const jobs = (total: number) => ({ open: 0, drafts: 0, total });
@@ -29,12 +37,41 @@ describe('stageBars', () => {
       ['Applied', 50, 25],
       ['Screening', 0, 0],
       ['Interview', 100, 50],
-      ['Onboarding', 50, 25],
+      ['Hired', 50, 25],
     ]);
   });
 
   it('never divides by zero', () => {
     expect(stageBars([{ type: 'SCREENING', count: 0 }])[0]).toMatchObject({ width: 0, share: 0 });
+  });
+});
+
+describe('hires', () => {
+  const months = [
+    { month: '2026-11', count: 0 },
+    { month: '2026-12', count: 4 },
+    { month: '2027-01', count: 1 },
+  ];
+
+  it('names each month, across a new year, and measures it against the busiest', () => {
+    expect(hireMonths(months).map(({ short, long, height }) => [short, long, height])).toEqual([
+      ['Nov', 'November 2026', 0],
+      ['Dec', 'December 2026', 100],
+      ['Jan', 'January 2027', 25],
+    ]);
+    expect(hiresShown({ months })).toBe(5);
+  });
+
+  it('never divides by zero', () => {
+    expect(hireMonths([{ month: '2026-12', count: 0 }])[0].height).toBe(0);
+  });
+
+  it('says how long a hire took', () => {
+    expect([0, 1, 23].map(timeToHireText)).toEqual([
+      'Hired the day they applied',
+      'Hired 1 day after applying',
+      'Hired 23 days after applying',
+    ]);
   });
 });
 

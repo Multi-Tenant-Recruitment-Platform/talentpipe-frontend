@@ -21,6 +21,7 @@ import { InterviewRoundsPanel } from '../interviews/InterviewRoundsPanel';
 import {
   awaitsRecruiter,
   pipelineSteps,
+  reachedOnboard,
   reviewThresholds,
   scorePlaceholder,
   scoreTone,
@@ -111,8 +112,9 @@ export function ApplicantReviewDrawer({
   // Anyone still waiting for a decision can be sent on: advanced applicants are
   // at interview already, and rejected ones stay rejected.
   const canSend = !!review && awaitsRecruiter(review.application.reviewStatus) && allow('pipeline.manage');
+  // Someone hired can't be rejected; the hire is undone on the pipeline.
   const canReject =
-    !!review && !['REJECTED', 'WITHDRAWN'].includes(review.application.reviewStatus) && allow('pipeline.manage');
+    !!review && !['HIRED', 'REJECTED', 'WITHDRAWN'].includes(review.application.reviewStatus) && allow('pipeline.manage');
   const currentStage = review?.stages.find((stage) => stage.id === review.currentStageId) ?? null;
   const canSchedule =
     !!review &&
@@ -332,7 +334,8 @@ function ReviewBody({
   const { candidate, application, score } = review;
   const steps = pipelineSteps(review);
   const currentStage = review.stages.find((stage) => stage.id === review.currentStageId)?.name;
-  const blind = application.vacancy.blindMode;
+  // Blind mode ends at Onboard: from there the server sends who they are, and the CV itself.
+  const blind = application.vacancy.blindMode && !reachedOnboard(review);
   const overall = score?.overallScore ?? null;
 
   const contact = [
@@ -424,11 +427,13 @@ function ReviewBody({
                     { key: 'vacancy', label: 'Vacancy', children: application.vacancy.title },
                     { key: 'applied', label: 'Applied', children: formatDate(application.appliedAt) },
                     { key: 'stage', label: 'Current stage', children: currentStage ?? steps.titles[steps.current] },
-                    {
-                      key: 'decided',
-                      label: 'Last decision',
-                      children: application.decidedAt ? formatDate(application.decidedAt) : 'None yet',
-                    },
+                    application.hiredAt
+                      ? { key: 'hired', label: 'Hired on', children: formatDate(application.hiredAt) }
+                      : {
+                          key: 'decided',
+                          label: 'Last decision',
+                          children: application.decidedAt ? formatDate(application.decidedAt) : 'None yet',
+                        },
                   ]}
                 />
                 <ApplicantEvaluation review={review} />

@@ -3,11 +3,12 @@ import { useDraggable } from '@dnd-kit/core';
 import { Spin, Tooltip } from 'antd';
 import type { ApplicantThresholds, BoardCard, BoardColumn } from '../../api/types';
 import { isInactive } from '../../dashboard/pipelineBoard';
-import { formatRelativeTime } from '../../utils/format';
+import { formatDate, formatRelativeTime } from '../../utils/format';
 import { ReviewStatusTag, ScoreBadge } from '../applicants/ApplicantsTable';
 import { Avatar } from '../dashboard/Avatar';
 import { Button } from '../ui/Button';
 import { MoveMenu } from './MoveMenu';
+import { moveTriggerId } from './moveTrigger';
 import { StageHistoryButton } from './StageHistoryButton';
 
 /** The face of a card: shared by the card in its column and the copy that follows the pointer. */
@@ -36,7 +37,15 @@ function CardFace({
           name
         )}
         <p className="m-0 mt-0.5 text-caption text-slate-500">
-          Applied <time dateTime={card.appliedAt}>{formatRelativeTime(card.appliedAt)}</time>
+          {card.hiredAt ? (
+            <>
+              Hired on <time dateTime={card.hiredAt}>{formatDate(card.hiredAt)}</time>
+            </>
+          ) : (
+            <>
+              Applied <time dateTime={card.appliedAt}>{formatRelativeTime(card.appliedAt)}</time>
+            </>
+          )}
         </p>
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
           <ScoreBadge row={card} thresholds={thresholds} />
@@ -143,6 +152,7 @@ export function CandidateCard({
         </span>
         {movable && (
           <MoveMenu
+            id={moveTriggerId(card.applicationId)}
             stages={stages}
             currentStageId={card.stageId}
             disabled={pending}

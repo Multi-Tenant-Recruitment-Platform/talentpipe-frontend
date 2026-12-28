@@ -7,6 +7,7 @@ import {
   daysInStage,
   formatDaysInStage,
   isInactive,
+  isStale,
   STALE_DAYS,
   type StageSort,
 } from '../../dashboard/pipelineBoard';
@@ -15,6 +16,7 @@ import { ReviewStatusTag, ScoreBadge } from '../applicants/ApplicantsTable';
 import { Avatar } from '../dashboard/Avatar';
 import { Button } from '../ui/Button';
 import { MoveMenu } from './MoveMenu';
+import { moveTriggerId } from './moveTrigger';
 import { StageHistoryButton } from './StageHistoryButton';
 
 /** Above this many candidates, the table pages. */
@@ -30,13 +32,27 @@ function NotAvailable() {
   );
 }
 
-/** Days in the current stage; flagged once it reaches {@link STALE_DAYS}. */
+/** What the time column holds: the hire date where people are hired, else how long they have been in the stage. */
+function timeLabel(cards: BoardCard[]): string {
+  return cards.some((card) => card.reviewStatus === 'HIRED') ? 'Hired on' : 'In stage';
+}
+
+/** Days in the current stage; flagged once it reaches {@link STALE_DAYS}. For someone hired, the date instead. */
 export function DaysValue({ card, now }: Readonly<{ card: BoardCard; now: number }>) {
+  if (card.reviewStatus === 'HIRED') {
+    return card.hiredAt ? (
+      <time dateTime={card.hiredAt} className="whitespace-nowrap text-small tabular-nums text-slate-600">
+        {formatDate(card.hiredAt)}
+      </time>
+    ) : (
+      <NotAvailable />
+    );
+  }
   const days = daysInStage(card, now);
   if (days === null) return <NotAvailable />;
   const text = formatDaysInStage(days);
   const entered = card.stageEnteredAt ? `In this stage since ${formatDate(card.stageEnteredAt)}` : undefined;
-  if (days < STALE_DAYS) {
+  if (!isStale(card, now)) {
     return (
       <span className="whitespace-nowrap text-small tabular-nums text-slate-600" title={entered}>
         {text}
@@ -79,6 +95,7 @@ function MoveAction({ card, controls }: Readonly<{ card: BoardCard; controls: Mo
       {busy && <Spin size="small" aria-label="Moving" />}
       <MoveMenu
         look="button"
+        id={moveTriggerId(card.applicationId)}
         stages={controls.stages}
         currentStageId={card.stageId}
         disabled={busy}
@@ -245,7 +262,7 @@ export function StageCandidatesTable({
     },
     {
       key: 'days',
-      title: 'In stage',
+      title: timeLabel(cards),
       ...sortable('days'),
       render: (_, card) => <DaysValue card={card} now={now} />,
     },
@@ -335,7 +352,7 @@ export function StageCandidateList({
               </dd>
             </div>
             <div className="min-w-0">
-              <dt className="text-caption text-slate-500">In stage</dt>
+              <dt className="text-caption text-slate-500">{timeLabel([card])}</dt>
               <dd className="m-0 mt-1">
                 <DaysValue card={card} now={now} />
               </dd>

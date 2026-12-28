@@ -18,7 +18,8 @@ export function ApplicantVacancyCard({ vacancy }: Readonly<{ vacancy: ApplicantV
   const waiting = needReview(counts);
   const chips = [
     { label: 'Need review', value: waiting, tone: TONE_CLASS.warning },
-    { label: 'Advanced', value: counts.autoAdvanced, tone: TONE_CLASS.success },
+    { label: 'Advanced', value: counts.autoAdvanced, tone: TONE_CLASS.highlight },
+    { label: 'Hired', value: counts.hired, tone: TONE_CLASS.success },
     { label: 'Rejected', value: counts.rejected, tone: TONE_CLASS.error },
   ];
 
