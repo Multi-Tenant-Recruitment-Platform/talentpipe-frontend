@@ -197,6 +197,7 @@ export function PlatformCompaniesPage() {
         if (company.status === 'ACTIVE') {
           return (
             <Button
+              size="sm"
               variant="danger"
               aria-label={`Suspend ${company.name}`}
               onClick={() => openAction(company, 'suspend')}
@@ -208,6 +209,7 @@ export function PlatformCompaniesPage() {
         if (company.status === 'SUSPENDED') {
           return (
             <Button
+              size="sm"
               variant="secondary"
               aria-label={`Reactivate ${company.name}`}
               onClick={() => openAction(company, 'reactivate')}
@@ -291,30 +293,17 @@ export function PlatformCompaniesPage() {
 
       {body}
 
-      <CompanyActionModal
-        key={pending ? `${pending.action}-${pending.company.id}` : 'closed'}
-        open={pending !== null}
-        company={
-          pending?.company ??
-          ({
-            id: '',
-            name: '',
-            subdomain: '',
-            planTier: '',
-            status: 'ACTIVE',
-            createdAt: '',
-            lastAction: null,
-            lastReason: null,
-            lastChangedAt: null,
-            lastActorId: null,
-          } satisfies PlatformCompany)
-        }
-        action={pending?.action ?? 'suspend'}
-        busy={busy}
-        error={actionError}
-        onClose={closeAction}
-        onConfirm={(reason) => void handleConfirm(reason)}
-      />
+      {pending && (
+        <CompanyActionModal
+          open
+          company={pending.company}
+          action={pending.action}
+          busy={busy}
+          error={actionError}
+          onClose={closeAction}
+          onConfirm={(reason) => void handleConfirm(reason)}
+        />
+      )}
     </section>
   );
 }
