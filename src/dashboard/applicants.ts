@@ -17,7 +17,7 @@ import type {
  * hold markup and state only.
  *
  * <p>The ranking itself is the server's (advanced, then manual review, then
- * pending, then rejected; highest score first within each), so paging and the
+ * pending, then hired, then rejected; highest score first within each), so paging and the
  * counts always agree. Nothing here re-sorts a page.</p>
  */
 
@@ -38,6 +38,7 @@ export const REVIEW_STATUS: Record<ReviewStatus, { label: string; tone: Tone }> 
   ADVANCED_BY_RECRUITER: { label: 'Advanced by recruiter', tone: 'highlight' },
   MANUAL_REVIEW: { label: 'Manual review', tone: 'warning' },
   PENDING_SCREENING: { label: 'Awaiting review', tone: 'neutral' },
+  HIRED: { label: 'Hired', tone: 'success' },
   REJECTED: { label: 'Rejected', tone: 'error' },
   WITHDRAWN: { label: 'Withdrawn', tone: 'neutral' },
 };
@@ -48,6 +49,7 @@ export const BANDS: { id: ApplicantBand; label: string; count: (counts: Applican
   { id: 'pending', label: 'Awaiting Review', count: (c) => c.pending },
   { id: 'manual', label: 'Manual Review', count: (c) => c.manualReview },
   { id: 'auto', label: 'Advanced', count: (c) => c.autoAdvanced },
+  { id: 'hired', label: 'Hired', count: (c) => c.hired },
   { id: 'rejected', label: 'Rejected', count: (c) => c.rejected },
 ];
 
@@ -69,6 +71,7 @@ export const EMPTY_COUNTS: ApplicantCounts = {
   pending: 0,
   rejected: 0,
   withdrawn: 0,
+  hired: 0,
 };
 
 /** The score badge's tone: which side of the vacancy's thresholds it falls. */
@@ -112,7 +115,7 @@ const IMPLICIT_STEPS = ['Applied', 'Screening', 'Interview'];
 /** Which of {@link IMPLICIT_STEPS} an application is on: advanced ones have gone on to interview. */
 function implicitStep(status: ReviewStatus): number {
   if (status === 'PENDING_SCREENING') return 0;
-  if (status === 'AUTO_ADVANCED' || status === 'ADVANCED_BY_RECRUITER') return 2;
+  if (status === 'AUTO_ADVANCED' || status === 'ADVANCED_BY_RECRUITER' || status === 'HIRED') return 2;
   return 1;
 }
 
@@ -235,6 +238,7 @@ export function verdictSentence(review: Pick<ApplicantReview, 'score' | 'thresho
   }
   if (awaitsRecruiter(status)) return `${sentence} It is waiting for a recruiter to decide.`;
   if (status === 'ADVANCED_BY_RECRUITER') return `${sentence} A recruiter has advanced them.`;
+  if (status === 'HIRED') return `${sentence} They were hired.`;
   if (status === 'REJECTED') return `${sentence} The application was rejected.`;
   return sentence;
 }
@@ -254,6 +258,16 @@ export const HISTORY_LABEL: Record<ApplicationEventType, { label: string; tone: 
   WITHDRAWN: { label: 'Withdrew', tone: 'neutral' },
   INTERVIEW_RESULT: { label: 'Interview result', tone: 'highlight' },
 };
+
+/** How one history line reads. Moving a hired applicant back is a stage change, but what matters is that the hire was undone. */
+export function historyLabel(
+  entry: Pick<ApplicantHistoryEntry, 'type' | 'fromReviewStatus' | 'toReviewStatus'>,
+): { label: string; tone: Tone } {
+  if (entry.fromReviewStatus === 'HIRED' && entry.toReviewStatus !== 'HIRED') {
+    return { label: 'Hire undone', tone: 'warning' };
+  }
+  return HISTORY_LABEL[entry.type];
+}
 
 /** How each history origin reads on the timeline. */
 export const HISTORY_ORIGIN_LABEL: Record<HistoryOrigin, string> = {
@@ -310,6 +324,11 @@ export function pipelineSteps(review: Pick<ApplicantReview, 'stages' | 'currentS
   // Waiting to be screened is the screening step in progress, not still "applied".
   const current = Math.max(1, implicitStep(status));
   return { titles: IMPLICIT_STEPS, current, status: ended ? 'error' : 'process' };
+}
+
+/** Whether the applicant is on the Onboard stage: hired, and the point where blind mode stops hiding who they are. */
+export function reachedOnboard(review: Pick<ApplicantReview, 'stages' | 'currentStageId'>): boolean {
+  return review.stages.some((stage) => stage.id === review.currentStageId && stage.type === 'ONBOARD');
 }
 
 /** The address of one applicant's panel, keeping the list's filters so closing returns to the same view. */

@@ -6,6 +6,7 @@ import {
   FormOutlined,
   RollbackOutlined,
   StarOutlined,
+  TrophyOutlined,
   UserAddOutlined,
 } from '@ant-design/icons';
 import type { AppNotification } from '../api/types';
@@ -63,6 +64,8 @@ function statusText(notification: AppNotification, detail: string): Notification
       return { title: 'Your application is being reviewed', detail, icon: EyeOutlined, tone: TONES.info };
     case 'SHORTLISTED':
       return { title: 'You made the shortlist', detail, icon: StarOutlined, tone: TONES.good };
+    case 'HIRED':
+      return { title: "You're hired!", detail, icon: TrophyOutlined, tone: TONES.good };
     case 'REJECTED':
       return { title: "Your application wasn't taken forward", detail, icon: CloseCircleOutlined, tone: TONES.ended };
     default:

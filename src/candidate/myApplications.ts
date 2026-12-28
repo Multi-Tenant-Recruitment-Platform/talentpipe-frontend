@@ -50,8 +50,13 @@ export interface StatusMeta {
   tone: StatusTone;
   /** One sentence telling the candidate what this status means for them. */
   description: string;
-  /** Rejected and withdrawn applications are finished: nothing more will happen. */
+  /** Rejected and withdrawn: it ended without the job. */
   closed: boolean;
+}
+
+/** Nothing more will happen: hired, rejected or withdrawn. The server refuses to withdraw one of these. */
+export function isFinished(status: string): boolean {
+  return status === 'HIRED' || applicationStatusMeta(status).closed;
 }
 
 const NEUTRAL = 'border-slate-200 bg-slate-100 text-slate-700';
@@ -103,7 +108,7 @@ const STATUS_META: Record<ApplicationStatus, StatusMeta> = {
     label: 'Hired',
     className: 'border-success-bg bg-success-bg text-success-text',
     tone: { solid: 'bg-success', soft: 'bg-success-bg', text: 'text-success-text' },
-    description: 'You have been hired for this role.',
+    description: 'Congratulations, you got the job.',
     closed: false,
   },
   REJECTED: {
@@ -209,6 +214,8 @@ export interface AppliedJob {
   submittedAt: string;
   /** Null until the status changes after submission. */
   updatedAt: string | null;
+  /** When they were hired; null for every other status. */
+  hiredAt?: string | null;
 }
 
 /**
@@ -246,6 +253,7 @@ export function toAppliedJobs(
         currentStageName: application.currentStageName ?? null,
         submittedAt: application.createdAt,
         updatedAt: changed ? application.updatedAt : null,
+        hiredAt: application.hiredAt ?? null,
       };
     })
     .sort((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt));
@@ -257,8 +265,8 @@ export function inView(job: Pick<AppliedJob, 'status'>, view: ApplicationsView):
   if (view === 'all') {
     return true;
   }
-  const closed = applicationStatusMeta(job.status).closed;
-  return view === 'closed' ? closed : !closed;
+  const finished = isFinished(job.status);
+  return view === 'closed' ? finished : !finished;
 }
 
 /** How many applications reached an interview or beyond, and how many were hired. */

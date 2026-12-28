@@ -172,6 +172,30 @@ describe('MyApplicationsPage', () => {
     expect(await screen.findByText('Withdrawn', { selector: '.ant-tag' })).toBeInTheDocument();
   });
 
+  it('shows a hire with its date under Closed, with nothing left to withdraw', async () => {
+    listMyApplications.mockResolvedValue([
+      ...APPLICATIONS,
+      application({
+        id: 'a-3',
+        jobId: 'j-3',
+        jobTitle: 'Technical Writer',
+        status: 'HIRED',
+        currentStageType: 'ONBOARD',
+        updatedAt: '2026-12-20T10:00:00Z',
+        hiredAt: '2026-12-20T10:00:00Z',
+      }),
+    ]);
+    renderPage();
+    await screen.findByRole('heading', { name: 'Technical Writer' });
+    await userEvent.setup().click(screen.getByText('Closed (2)'));
+
+    const row = rowFor('Technical Writer');
+    expect(row).toHaveTextContent('Hired on Dec 20, 2026');
+    expect(row).toHaveTextContent('Congratulations, you got the job.');
+    expect(row.querySelector('[aria-current="step"]')).toHaveTextContent('Hired');
+    expect(within(row).queryByRole('button', { name: /Withdraw/ })).not.toBeInTheDocument();
+  });
+
   it('says why when an application cannot be withdrawn', async () => {
     const user = userEvent.setup();
     withdrawApplication.mockRejectedValue(new Error('offline'));

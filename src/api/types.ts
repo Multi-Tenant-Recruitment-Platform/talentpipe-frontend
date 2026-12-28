@@ -622,8 +622,8 @@ export interface JobSummary {
 
 /**
  * Where an application stands. The backend sends APPLIED, IN_REVIEW,
- * SHORTLISTED, REJECTED and WITHDRAWN today; INTERVIEW and OFFERED are the
- * stages the hiring pipeline adds next, and anything else is shown by name.
+ * SHORTLISTED, HIRED, REJECTED and WITHDRAWN today; INTERVIEW and OFFERED are
+ * not sent yet, and anything else is shown by name.
  */
 export type ApplicationStatus =
   | 'APPLIED'
@@ -649,6 +649,8 @@ export interface CandidateApplicationResponse {
   /** ISO timestamp of the last status change. */
   updatedAt: string;
   withdrawnAt: string | null;
+  /** When they were hired; null unless `status` is HIRED. Absent on older servers. */
+  hiredAt?: string | null;
   /** The stage the applicant is really in, for honest progress steps. Absent on older servers. */
   currentStageId?: string | null;
   currentStageName?: string | null;
@@ -1002,6 +1004,8 @@ export type ReviewStatus =
   | 'AUTO_ADVANCED'
   | 'MANUAL_REVIEW'
   | 'ADVANCED_BY_RECRUITER'
+  /** Reached the Onboard stage. Only a move there sets it, and only undoing the hire clears it. */
+  | 'HIRED'
   | 'REJECTED'
   | 'WITHDRAWN';
 
@@ -1027,6 +1031,8 @@ export interface ApplicantRow {
   reviewStatus: ReviewStatus;
   /** Null when the vacancy does not run on a pipeline. */
   currentStage: ApplicantStageRef | null;
+  /** When they were hired; null unless `reviewStatus` is HIRED. */
+  hiredAt?: string | null;
 }
 
 /** Per group, independent of the list's filter and search. */
@@ -1040,6 +1046,8 @@ export interface ApplicantCounts {
   pending: number;
   rejected: number;
   withdrawn: number;
+  /** Not part of `autoAdvanced`: they are no longer in the running. */
+  hired: number;
 }
 
 export interface ApplicantThresholds {
@@ -1127,6 +1135,8 @@ export interface ApplicantReview {
     status: string;
     reviewStatus: ReviewStatus;
     decidedAt: string | null;
+    /** When they were hired; null unless `reviewStatus` is HIRED. */
+    hiredAt?: string | null;
     /** Sent back with a decision, so one made on a stale copy is refused (409). */
     version: number;
     vacancy: { id: string; title: string; status: VacancyStatus; blindMode: boolean };
@@ -1226,19 +1236,48 @@ export interface OverviewActivity {
   at: string;
 }
 
+/** Someone hired: they reached the Onboard stage of a job, whatever became of the job since. */
+export interface OverviewHire {
+  person: OverviewPerson;
+  hiredAt: string;
+  /** Null when whoever moved them is no longer known. */
+  hiredBy: string | null;
+  /** Whole days from application to hire. */
+  daysToHire: number;
+}
+
+export interface OverviewHires {
+  last30Days: number;
+  /** Over the hires in `months`; null when there are none, so it is never a made-up 0. */
+  averageDaysToHire: number | null;
+  /** Six calendar months in the company's time zone, oldest first, quiet months included. `month` is "2026-12". */
+  months: { month: string; count: number }[];
+  /** Newest first. */
+  recent: OverviewHire[];
+}
+
 export interface Overview {
   /** False: that part covers only the jobs the signed-in member works on. */
   scope: { allJobs: boolean; allApplicants: boolean };
   /** `total` counts every status, so zero means no job was ever created. */
   jobs: { open: number; drafts: number; total: number };
-  /** Applicants to published jobs. */
-  applicants: { active: number; awaitingReview: number; inInterview: number; rejected: number; withdrawn: number };
-  /** All four kinds in pipeline order; the counts add up to `applicants.active`. */
+  /** Applicants to published jobs. `active` leaves out the hired, who are no longer in the running. */
+  applicants: {
+    active: number;
+    awaitingReview: number;
+    inInterview: number;
+    hired: number;
+    rejected: number;
+    withdrawn: number;
+  };
+  /** All four kinds in pipeline order; the counts add up to `applicants.active` and `applicants.hired`. */
   stages: { type: PipelineStageType; count: number }[];
   topCandidates: OverviewTopCandidate[];
   interviews: OverviewInterview[];
   /** Newest first. */
   activity: OverviewActivity[];
+  /** Hires for closed and archived jobs too: a hire stays a hire once its job is filled. */
+  hires: OverviewHires;
 }
 
 /* --- Pipeline board -------------------------------------------------------- *
@@ -1275,6 +1314,8 @@ export interface BoardCard {
   version: number;
   /** When the applicant entered the stage they are on now. Absent or null until the server sends it. */
   stageEnteredAt?: string | null;
+  /** When they were hired; null unless `reviewStatus` is HIRED. */
+  hiredAt?: string | null;
 }
 
 export interface PipelineBoard {

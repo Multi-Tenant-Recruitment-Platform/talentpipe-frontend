@@ -24,6 +24,7 @@ import {
   applicationProgress,
   applicationStatusMeta,
   inView,
+  isFinished,
   progressCounts,
   viewCounts,
   type ApplicationStage,
@@ -193,7 +194,13 @@ function AppliedJobCard({
                 <CalendarOutlined aria-hidden className="text-[13px]" />
                 Applied on <time dateTime={job.submittedAt}>{formatDate(job.submittedAt)}</time>
               </span>
-              {job.updatedAt && (
+              {job.hiredAt && (
+                <span className="inline-flex items-center gap-1.5">
+                  <TrophyOutlined aria-hidden className="text-[13px]" />
+                  Hired on <time dateTime={job.hiredAt}>{formatDate(job.hiredAt)}</time>
+                </span>
+              )}
+              {job.updatedAt && !job.hiredAt && (
                 <span className="inline-flex items-center gap-1.5">
                   <ClockCircleOutlined aria-hidden className="text-[13px]" />
                   Updated <time dateTime={job.updatedAt}>{formatRelativeTime(job.updatedAt)}</time>
@@ -214,7 +221,7 @@ function AppliedJobCard({
                 <ArrowRightOutlined aria-hidden className="text-[12px]" />
               </Link>
             )}
-            {!meta.closed && (
+            {!isFinished(job.status) && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -317,7 +324,7 @@ export function MyApplicationsPage() {
         <EmptyState
           icon={SolutionOutlined}
           title="No applications yet"
-          description="Jobs you apply for will appear here, so you can follow each one from review to offer."
+          description="Jobs you apply for will appear here, so you can follow each one from review to hire."
           action={
             <Button variant="primary" icon={<SearchOutlined aria-hidden />} onClick={() => navigate('/')}>
               Browse jobs
@@ -348,8 +355,8 @@ export function MyApplicationsPage() {
               title={view === 'closed' ? 'No closed applications' : 'No active applications'}
               description={
                 view === 'closed'
-                  ? 'Applications that are rejected or withdrawn will show here.'
-                  : 'Every application you have sent has been closed. Find your next role on the job board.'
+                  ? 'Applications that end, because you are hired, rejected or withdraw, will show here.'
+                  : 'Every application you have sent has ended. Find your next role on the job board.'
               }
             />
           </div>

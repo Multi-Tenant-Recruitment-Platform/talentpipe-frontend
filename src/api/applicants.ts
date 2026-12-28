@@ -8,9 +8,9 @@ import type {
 } from './types';
 
 /** Which applicants the list shows; `all` includes withdrawn ones. */
-export type ApplicantBand = 'all' | 'pending' | 'manual' | 'auto' | 'rejected';
+export type ApplicantBand = 'all' | 'pending' | 'manual' | 'auto' | 'hired' | 'rejected';
 
-/** `default`: advanced, then manual review, then pending, then rejected — highest Semantic Match first within each. */
+/** `default`: advanced, then manual review, then pending, then hired, then rejected — highest Semantic Match first within each. */
 export type ApplicantSort = 'default' | 'score' | 'appliedAt' | 'name';
 
 export interface ApplicantQuery {
