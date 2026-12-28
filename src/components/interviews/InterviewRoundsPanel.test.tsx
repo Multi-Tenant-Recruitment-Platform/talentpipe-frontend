@@ -169,7 +169,7 @@ describe('InterviewRoundsPanel', () => {
     const user = userEvent.setup();
     renderPanel();
     const round = await screen.findByRole('article', { name: 'Technical interview round' });
-    await user.click(within(round).getByRole('button', { name: /Give feedback/ }));
+    await user.click(await within(round).findByRole('button', { name: /Give feedback/ }));
 
     expect(await screen.findByText('Interview feedback')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Submit feedback/ }));
