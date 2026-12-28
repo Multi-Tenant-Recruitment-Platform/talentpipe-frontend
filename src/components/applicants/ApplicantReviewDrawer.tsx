@@ -1,5 +1,6 @@
 import {
   ArrowRightOutlined,
+  CalendarOutlined,
   EnvironmentOutlined,
   EyeInvisibleOutlined,
   LeftOutlined,
@@ -9,12 +10,12 @@ import {
 } from '@ant-design/icons';
 import { Descriptions, Drawer, Grid, Progress, Skeleton, Steps, Tabs, Typography } from 'antd';
 import { useState } from 'react';
-import { applicantsApi } from '../../api/applicants';
-import { apiErrorMessage } from '../../api/client';
-import { apiErrorStatus } from '../../api/errors';
-import type { ApplicantReview, ApplicantRow } from '../../api/types';
+import type { ApplicantReview, ApplicantRow, Interview } from '../../api/types';
+import { useAuth } from '../../auth/AuthContext';
 import { useCan } from '../../auth/useCan';
-import { awaitsRecruiter, pipelineSteps, reviewThresholds, scorePlaceholder, scoreTone, type Tone } from '../../dashboard/applicants';
+import { ScheduleInterviewModal } from '../interviews/ScheduleInterviewModal';
+import { InterviewRoundsPanel } from '../interviews/InterviewRoundsPanel';
+import { pipelineSteps, scorePlaceholder, scoreTone, type Tone } from '../../dashboard/applicants';
 import { useApplicantReview } from '../../dashboard/useApplicantReview';
 import { useSendToInterview } from '../../dashboard/useSendToInterview';
 import { slate, status as statusColor } from '../../theme/tokens';
@@ -72,12 +73,14 @@ export function ApplicantReviewDrawer({
 }>) {
   const { state, retry, replace } = useApplicantReview(applicationId);
   const allow = useCan();
-  // The rejection being confirmed; sending to interview has its own flow below.
-  const [confirmingReject, setConfirmingReject] = useState(false);
-  const [rejecting, setRejecting] = useState(false);
-  const [rejectError, setRejectError] = useState<string | null>(null);
+  const { user } = useAuth();
   // Cleared when moving to another applicant, so a notice never sits on the wrong person.
   const [notice, setNotice] = useState<{ for: string; text: string } | null>(null);
+  const [interviewVersion, setInterviewVersion] = useState(0);
+  const [scheduleTarget, setScheduleTarget] = useState<{
+    stageId: string | null;
+    interview: Interview | null;
+  } | null>(null);
   const send = useSendToInterview({
     onSent: (updated) => {
       replace(updated);
@@ -91,21 +94,15 @@ export function ApplicantReviewDrawer({
   });
 
   const review = state.status === 'ready' ? state.review : null;
-  // Anyone still waiting for a decision can be sent on: advanced applicants are
-  // at interview already, and rejected ones stay rejected.
-  const canSend = !!review && awaitsRecruiter(review.application.reviewStatus) && allow('pipeline.manage');
-  const canReject =
-    !!review && !['REJECTED', 'WITHDRAWN'].includes(review.application.reviewStatus) && allow('pipeline.manage');
-
-  /** Someone else decided first: show what is true now rather than retry blindly. */
-  function showLatest(id: string) {
-    setNotice({
-      for: id,
-      text: 'Someone else updated this applicant after you opened it. The latest version is now showing.',
-    });
-    retry();
-    onChanged?.();
-  }
+  // Only a person deciding on a manual-review applicant sends them on: auto-advanced
+  // applicants are at interview already, and rejected ones stay rejected.
+  const canSend = !!review && review.application.reviewStatus === 'MANUAL_REVIEW' && allow('pipeline.manage');
+  const currentStage = review?.stages.find((stage) => stage.id === review.currentStageId) ?? null;
+  const canSchedule =
+    !!review &&
+    allow('interviews.schedule') &&
+    currentStage?.type === 'INTERVIEW' &&
+    review.application.vacancy.status !== 'ARCHIVED';
 
   async function reject() {
     if (!review) return;
@@ -140,6 +137,7 @@ export function ApplicantReviewDrawer({
   const title = state.status === 'ready' ? state.review.candidate.name : 'Applicant';
 
   return (
+    <>
     <Drawer
       open
       placement="right"
@@ -149,15 +147,12 @@ export function ApplicantReviewDrawer({
       closable={{ 'aria-label': 'Close' }}
       extra={
         <span className="flex items-center gap-2">
-          {canReject && (
+          {canSchedule && (
             <Button
-              variant="secondary"
-              onClick={() => {
-                setRejectError(null);
-                setConfirmingReject(true);
-              }}
+              icon={<CalendarOutlined aria-hidden />}
+              onClick={() => setScheduleTarget({ stageId: review.currentStageId, interview: null })}
             >
-              Reject
+              Schedule interview
             </Button>
           )}
           {canSend && (
@@ -230,7 +225,17 @@ export function ApplicantReviewDrawer({
         ) : (
           <ErrorState title="We couldn't load this application" description={state.message} onRetry={retry} />
         ))}
-      {state.status === 'ready' && <ReviewBody review={state.review} />}
+      {state.status === 'ready' && (
+        <ReviewBody
+          review={state.review}
+          currentUserId={user?.id}
+          canSchedule={allow('interviews.schedule')}
+          canConduct={allow('interviews.conduct')}
+          interviewVersion={interviewVersion}
+          onSchedule={(stageId, interview) => setScheduleTarget({ stageId, interview: interview ?? null })}
+          onInterviewsChanged={() => setInterviewVersion((n) => n + 1)}
+        />
+      )}
 
       <SendToInterviewDialog flow={send} />
       {review && (
@@ -253,10 +258,40 @@ export function ApplicantReviewDrawer({
         />
       )}
     </Drawer>
+    {scheduleTarget && review && (
+      <ScheduleInterviewModal
+        open
+        applicationId={review.application.id}
+        jobId={review.application.vacancy.id}
+        candidateName={review.candidate.name}
+        stages={review.stages}
+        defaultStageId={scheduleTarget.stageId}
+        interview={scheduleTarget.interview}
+        onClose={() => setScheduleTarget(null)}
+        onSaved={() => setInterviewVersion((n) => n + 1)}
+      />
+    )}
+    </>
   );
 }
 
-function ReviewBody({ review }: Readonly<{ review: ApplicantReview }>) {
+function ReviewBody({
+  review,
+  currentUserId,
+  canSchedule,
+  canConduct,
+  interviewVersion,
+  onSchedule,
+  onInterviewsChanged,
+}: Readonly<{
+  review: ApplicantReview;
+  currentUserId?: string;
+  canSchedule: boolean;
+  canConduct: boolean;
+  interviewVersion: number;
+  onSchedule: (stageId: string | null, interview?: Interview | null) => void;
+  onInterviewsChanged: () => void;
+}>) {
   const { candidate, application, score } = review;
   const steps = pipelineSteps(review);
   const currentStage = review.stages.find((stage) => stage.id === review.currentStageId)?.name;
@@ -371,6 +406,24 @@ function ReviewBody({ review }: Readonly<{ review: ApplicantReview }>) {
                 candidateName={candidate.name}
                 blind={blind}
                 cv={review.cv}
+              />
+            ),
+          },
+          {
+            key: 'interviews',
+            label: 'Interviews',
+            children: (
+              <InterviewRoundsPanel
+                applicationId={application.id}
+                stages={review.stages}
+                currentStageId={review.currentStageId}
+                aiScore={overall}
+                canSchedule={canSchedule}
+                canConduct={canConduct}
+                currentUserId={currentUserId}
+                refreshKey={interviewVersion}
+                onSchedule={onSchedule}
+                onChanged={onInterviewsChanged}
               />
             ),
           },

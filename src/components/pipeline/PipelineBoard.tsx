@@ -33,8 +33,10 @@ import { usePipelineActions } from '../../dashboard/usePipelineActions';
 import { usePipelineBoard } from '../../dashboard/usePipelineBoard';
 import { ApplicantReviewDrawer } from '../applicants/ApplicantReviewDrawer';
 import { StageHistoryDrawer } from '../applicants/StageHistoryDrawer';
+import { ScheduleInterviewModal } from '../interviews/ScheduleInterviewModal';
 import { EmptyState } from '../dashboard/EmptyState';
 import { ErrorState } from '../dashboard/ErrorState';
+import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
 import { KanbanView } from './KanbanView';
 import { PipelineNotices } from './PipelineNotices';
@@ -91,6 +93,7 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
   const canMove = allow('pipeline.manage');
   const canDefineScorecard = allow('scorecards.edit');
   const canOpenApplicants = allow('jobs.view');
+  const canSchedule = allow('interviews.schedule');
   const [params, setParams] = useSearchParams();
   const view = parsePipelineView(params);
   const query = useMemo(() => parseStageQuery(params), [params]);
@@ -101,6 +104,8 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
   const { editing } = actions;
   const [showInactive, setShowInactive] = useState(false);
   const [historyFor, setHistoryFor] = useState<BoardCard | null>(null);
+  const [scheduleFor, setScheduleFor] = useState<BoardCard | null>(null);
+  const [scheduleNotice, setScheduleNotice] = useState<string | null>(null);
   // When "days in stage" is counted to. Fixed while the page is open, so a list doesn't reorder on its own.
   const [now] = useState(() => Date.now());
 
@@ -179,6 +184,8 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
         onHistory={setHistoryFor}
         onOpen={openApplicant}
         onDragging={setDragging}
+        canSchedule={canSchedule}
+        onSchedule={setScheduleFor}
       />
     );
   } else if (unknownStage) {
@@ -213,7 +220,14 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
         onDefineScorecard={(stage) => actions.defineScorecard(stage.id)}
         onHistory={setHistoryFor}
         onOpen={openApplicant}
-        controls={{ stages: data.stages, canMove, pending, onMove }}
+        controls={{
+          stages: data.stages,
+          canMove,
+          pending,
+          onMove,
+          canSchedule,
+          onSchedule: setScheduleFor,
+        }}
       />
     );
   } else {
@@ -271,6 +285,12 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
           : 'You can view this pipeline. Moving candidates needs permission to manage applicants.'}
       </p>
 
+      {scheduleNotice && (
+        <Alert tone="success" className="mb-4">
+          {scheduleNotice}
+        </Alert>
+      )}
+
       <PipelineNotices actions={actions} canDefineScorecard={canDefineScorecard} />
 
       {body}
@@ -293,6 +313,20 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
           candidateName={historyFor.candidateName}
           open
           onClose={() => setHistoryFor(null)}
+        />
+      )}
+
+      {scheduleFor && (
+        <ScheduleInterviewModal
+          key={scheduleFor.applicationId}
+          open
+          applicationId={scheduleFor.applicationId}
+          jobId={jobId}
+          candidateName={scheduleFor.candidateName}
+          stages={data.stages}
+          defaultStageId={scheduleFor.stageId}
+          onClose={() => setScheduleFor(null)}
+          onSaved={() => setScheduleNotice(`Interview scheduled for ${scheduleFor.candidateName}.`)}
         />
       )}
 

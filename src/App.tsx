@@ -25,6 +25,7 @@ const DashboardLayout = lazy(() => import('./layouts/DashboardLayout').then((m) 
 const AcceptInvitePage = lazy(() => import('./pages/AcceptInvitePage').then((m) => ({ default: m.AcceptInvitePage })));
 const ApplyPage = lazy(() => import('./pages/ApplyPage').then((m) => ({ default: m.ApplyPage })));
 const MyApplicationsPage = lazy(() => import('./pages/MyApplicationsPage').then((m) => ({ default: m.MyApplicationsPage })));
+const MyInterviewsPage = lazy(() => import('./pages/MyInterviewsPage').then((m) => ({ default: m.MyInterviewsPage })));
 const CandidateProfilePage = lazy(() => import('./pages/CandidateProfilePage').then((m) => ({ default: m.CandidateProfilePage })));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
@@ -115,6 +116,15 @@ export default function App() {
             element={
               <ProtectedRoute requires="applications.viewOwn">
                 <MyApplicationsPage />
+              </ProtectedRoute>
+            }
+          />
+          {/* My interviews: only the candidate's own interviews, with calendar files. */}
+          <Route
+            path="/interviews"
+            element={
+              <ProtectedRoute requires="applications.viewOwn">
+                <MyInterviewsPage />
               </ProtectedRoute>
             }
           />

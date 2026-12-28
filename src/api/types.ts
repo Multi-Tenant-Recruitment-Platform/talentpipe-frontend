@@ -631,6 +631,7 @@ export type ApplicationStatus =
   | 'SHORTLISTED'
   | 'INTERVIEW'
   | 'OFFERED'
+  | 'HIRED'
   | 'REJECTED'
   | 'WITHDRAWN';
 
@@ -648,6 +649,10 @@ export interface CandidateApplicationResponse {
   /** ISO timestamp of the last status change. */
   updatedAt: string;
   withdrawnAt: string | null;
+  /** The stage the applicant is really in, for honest progress steps. Absent on older servers. */
+  currentStageId?: string | null;
+  currentStageName?: string | null;
+  currentStageType?: PipelineStageType | null;
 }
 
 /** Public vacancy details: the card plus the rest of the advert. ASSUMED shape; there is no details endpoint yet. */
@@ -1085,7 +1090,8 @@ export type ApplicationEventType =
   | 'STATUS_CHANGED'
   | 'REJECTED'
   | 'HIRED'
-  | 'WITHDRAWN';
+  | 'WITHDRAWN'
+  | 'INTERVIEW_RESULT';
 
 export type ScreeningOutcome = 'AUTO_ADVANCED' | 'MANUAL_REVIEW' | 'AUTO_REJECTED';
 
@@ -1311,4 +1317,154 @@ export interface Scorecard {
 export interface ScorecardCriterionRequest {
   name: string;
   guidance?: string;
+}
+
+/* --- Interviews ------------------------------------------------------------ *
+ * Mirrors of the backend interview DTOs (S9-FS1 / S9-FS2).
+ */
+
+export type InterviewStatus = 'SCHEDULED' | 'RESCHEDULED' | 'CANCELLED';
+export type InterviewLocationType = 'IN_PERSON' | 'ONLINE';
+export type InterviewRecommendation = 'STRONG_HIRE' | 'HIRE' | 'NO_HIRE' | 'STRONG_NO_HIRE';
+export type InterviewResultOutcome = 'PASSED' | 'BELOW_PASS_MARK';
+export type InterviewAction = 'SCHEDULED' | 'RESCHEDULED' | 'CANCELLED';
+
+export interface InterviewHistoryEntry {
+  action: InterviewAction;
+  at: string;
+  actorName: string | null;
+  previousState: Record<string, unknown>;
+  newState: Record<string, unknown>;
+}
+
+export interface InterviewFeedbackScore {
+  criterionId: string | null;
+  criterionName: string;
+  position: number;
+  score: number;
+}
+
+export interface InterviewFeedback {
+  id: string;
+  interviewerId: string;
+  interviewerName: string | null;
+  recommendation: InterviewRecommendation;
+  notes: string | null;
+  submittedAt: string;
+  averageScore: number | null;
+  scores: InterviewFeedbackScore[];
+}
+
+export interface InterviewFeedbackSummary {
+  submittedCount: number;
+  panelCount: number;
+  complete: boolean;
+  averageScore: number | null;
+  passMark: number | null;
+  outcome: InterviewResultOutcome | null;
+  recordedAt: string | null;
+}
+
+/** One interview as the company's applicant screens see it. */
+export interface Interview {
+  id: string;
+  applicationId: string;
+  jobId: string;
+  stageId: string;
+  roundName: string;
+  roundPosition: number;
+  passMark: number | null;
+  startAt: string;
+  endAt: string;
+  date: string;
+  time: string;
+  durationMinutes: number;
+  timeZone: string;
+  locationType: InterviewLocationType;
+  location: string;
+  status: InterviewStatus;
+  createdBy: string | null;
+  createdByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+  cancelledAt: string | null;
+  panel: MemberSummary[];
+  history: InterviewHistoryEntry[];
+  feedback: InterviewFeedback[];
+  feedbackSummary: InterviewFeedbackSummary;
+  myFeedbackSubmitted: boolean;
+}
+
+export interface ScheduleInterviewRequest {
+  stageId: string;
+  date: string;
+  time: string;
+  timeZone: string;
+  durationMinutes?: number;
+  locationType: InterviewLocationType;
+  location: string;
+  panelUserIds: string[];
+}
+
+export interface RescheduleInterviewRequest {
+  date: string;
+  time: string;
+  timeZone: string;
+  durationMinutes?: number;
+  locationType: InterviewLocationType;
+  location: string;
+  panelUserIds: string[];
+}
+
+export interface InterviewFeedbackRequest {
+  recommendation: InterviewRecommendation;
+  notes?: string;
+  scores: { criterionId: string; score: number }[];
+}
+
+/** One of the signed-in candidate's own interviews (never carries scores or notes). */
+export interface CandidateInterview {
+  id: string;
+  applicationId: string;
+  jobId: string;
+  jobTitle: string | null;
+  stageId: string;
+  roundName: string;
+  roundPosition: number;
+  startAt: string;
+  endAt: string;
+  date: string;
+  time: string;
+  durationMinutes: number;
+  timeZone: string;
+  locationType: InterviewLocationType;
+  location: string;
+  status: InterviewStatus;
+  updatedAt: string;
+  panel: { id: string; name: string }[];
+}
+
+/** One interview the signed-in company member is on the panel of. */
+export interface InterviewerInterview {
+  id: string;
+  applicationId: string;
+  jobId: string;
+  jobTitle: string;
+  candidateName: string;
+  stageId: string;
+  roundName: string;
+  roundPosition: number;
+  passMark: number | null;
+  startAt: string;
+  endAt: string;
+  date: string;
+  time: string;
+  durationMinutes: number;
+  timeZone: string;
+  locationType: InterviewLocationType;
+  location: string;
+  status: InterviewStatus;
+  feedbackSubmitted: boolean;
+  feedbackComplete: boolean;
+  resultOutcome: InterviewResultOutcome | null;
 }

@@ -1,4 +1,4 @@
-import { ClockCircleOutlined, EyeOutlined } from '@ant-design/icons';
+import { CalendarOutlined, ClockCircleOutlined, EyeOutlined } from '@ant-design/icons';
 import { Spin, Table, Tooltip } from 'antd';
 import type { ColumnsType, SorterResult } from 'antd/es/table/interface';
 import type { HTMLAttributes, ReactNode } from 'react';
@@ -65,6 +65,9 @@ export interface MoveControls {
   /** Candidates whose move is waiting for the server. */
   pending: ReadonlySet<string>;
   onMove: (card: BoardCard, toStageId: string) => void;
+  /** Scheduling is a separate permission from moving; both are hidden without it. */
+  canSchedule?: boolean;
+  onSchedule?: (card: BoardCard) => void;
 }
 
 /** "Move to" for one candidate. Nothing for someone who may not move them, or a candidate out of the process. */
@@ -86,7 +89,30 @@ function MoveAction({ card, controls }: Readonly<{ card: BoardCard; controls: Mo
   );
 }
 
-/** Opens the candidate's application, where a decision is taken. */
+/** Books an interview for a candidate already in an interview stage. */
+function ScheduleAction({ card, controls }: Readonly<{ card: BoardCard; controls: MoveControls }>) {
+  const inInterview = controls.stages.some(
+    (stage) => stage.id === card.stageId && stage.type === 'INTERVIEW',
+  );
+  if (!controls.canSchedule || !controls.onSchedule || isInactive(card) || !inInterview) {
+    return null;
+  }
+  return (
+    <Tooltip title="Schedule interview">
+      <Button
+        size="sm"
+        variant="ghost"
+        icon={<CalendarOutlined aria-hidden />}
+        aria-label={`Schedule interview for ${card.candidateName}`}
+        onClick={() => controls.onSchedule?.(card)}
+      >
+        {null}
+      </Button>
+    </Tooltip>
+  );
+}
+
+/** Opens the candidate's application, where a manual-review decision is taken. */
 function ViewApplication({ card, onOpen }: Readonly<{ card: BoardCard; onOpen: (card: BoardCard) => void }>) {
   return (
     <Tooltip title="View application">
@@ -229,6 +255,7 @@ export function StageCandidatesTable({
       align: 'right',
       render: (_, card) => (
         <span className="inline-flex items-center justify-end gap-2">
+          <ScheduleAction card={card} controls={controls} />
           <StageHistoryButton card={card} onHistory={onHistory} />
           <MoveAction card={card} controls={controls} />
           <ViewApplication card={card} onOpen={onOpen} />
@@ -317,6 +344,7 @@ export function StageCandidateList({
           <div className="mt-3 flex items-center justify-between gap-2">
             <Applied card={card} />
             <span className="inline-flex items-center gap-2">
+              <ScheduleAction card={card} controls={controls} />
               <StageHistoryButton card={card} onHistory={onHistory} />
               <MoveAction card={card} controls={controls} />
             </span>
