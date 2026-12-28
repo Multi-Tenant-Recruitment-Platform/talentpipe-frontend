@@ -1,6 +1,6 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CandidateInterview } from '../api/types';
 
@@ -51,6 +51,24 @@ afterEach(() => {
 });
 
 describe('MyInterviewsPage', () => {
+  it('brings the interview a notification points at into view, even one booked since the page was opened', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <Link to="/?interview=new">the notification</Link>
+        <MyInterviewsPage />
+      </MemoryRouter>,
+    );
+    expect(await screen.findAllByTestId('interview-card')).toHaveLength(1);
+    mineForCandidate.mockResolvedValue([interview(), interview({ id: 'new', jobTitle: 'Data Engineer' })]);
+
+    await user.click(screen.getByRole('link', { name: 'the notification' }));
+
+    const card = (await screen.findByRole('heading', { name: 'Data Engineer' })).closest('li')!;
+    await waitFor(() => expect(card).toHaveFocus());
+    expect(card).toHaveAttribute('aria-current', 'true');
+  });
+
   it('lists upcoming and past interviews with their details and status', async () => {
     mineForCandidate.mockResolvedValue([
       interview({ id: 'upcoming', jobTitle: 'Backend Engineer' }),

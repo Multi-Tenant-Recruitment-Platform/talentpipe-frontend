@@ -1,6 +1,6 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CandidateApplicationResponse, JobDetail } from '../api/types';
 
@@ -73,6 +73,28 @@ afterEach(() => {
 });
 
 describe('MyApplicationsPage', () => {
+  it('frames the application a notification points at, reading the list again and lifting the filter', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <Link to="/?application=a-2">the notification</Link>
+        <MyApplicationsPage />
+      </MemoryRouter>,
+    );
+    await screen.findByRole('heading', { name: 'Data Analyst' });
+    await user.click(screen.getByText('Active (1)'));
+    expect(screen.queryByRole('heading', { name: 'Front Office Executive' })).not.toBeInTheDocument();
+    expect(listMyApplications).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('link', { name: 'the notification' }));
+
+    await screen.findByRole('heading', { name: 'Front Office Executive' });
+    expect(rowFor('Front Office Executive')).toHaveAttribute('aria-current', 'true');
+    expect(rowFor('Front Office Executive')).toHaveFocus();
+    expect(rowFor('Data Analyst')).not.toHaveAttribute('aria-current');
+    expect(listMyApplications).toHaveBeenCalledTimes(2);
+  });
+
   it('lists each application with its company, date and colour-coded status', async () => {
     renderPage();
     const analyst = await screen.findByRole('heading', { name: 'Data Analyst' });

@@ -10,8 +10,12 @@ export type InterviewerInterviewsState =
   | { status: 'error'; message: string }
   | { status: 'ready'; interviews: InterviewerInterview[] };
 
-/** The interviews the signed-in member is on the panel of, whatever their job. */
-export function useInterviewerInterviews() {
+/**
+ * The interviews the signed-in member is on the panel of, whatever their job.
+ *
+ * @param visit changes when something asks for the latest list, such as a notification that was opened
+ */
+export function useInterviewerInterviews(visit = '') {
   const [state, setState] = useState<InterviewerInterviewsState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
@@ -30,7 +34,7 @@ export function useInterviewerInterviews() {
         );
       });
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, visit]);
 
   const retry = useCallback(() => {
     setState({ status: 'loading' });

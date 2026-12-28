@@ -40,35 +40,37 @@ async function fetchAppliedJobs(adverts: Map<string, JobSummary | null>): Promis
  * minute while it is visible, so a status the company changes shows up without
  * a reload. Only the first load shows a skeleton or an error; a failed
  * background refresh keeps the list already on screen.</p>
+ *
+ * @param visit changes when something asks for the latest list, such as a notification that was opened
  */
-export function useMyApplications() {
+export function useMyApplications(visit = '') {
   const [state, setState] = useState<MyApplicationsState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const adverts = useRef(new Map<string, JobSummary | null>());
 
   useEffect(() => {
     let cancelled = false;
-    let hasList = false;
 
-    const load = (background: boolean) =>
+    const load = () =>
       fetchAppliedJobs(adverts.current)
         .then((jobs) => {
           if (!cancelled) {
-            hasList = true;
             setState({ status: 'ready', jobs });
           }
         })
         .catch((err: unknown) => {
-          if (!cancelled && !(background && hasList)) {
-            setState({ status: 'error', message: apiErrorMessage(err, LOAD_ERROR) });
+          if (!cancelled) {
+            setState((current) =>
+              current.status === 'ready' ? current : { status: 'error', message: apiErrorMessage(err, LOAD_ERROR) },
+            );
           }
         });
 
-    void load(false);
+    void load();
 
     const refresh = () => {
       if (document.visibilityState === 'visible') {
-        void load(true);
+        void load();
       }
     };
     const timer = window.setInterval(refresh, REFRESH_INTERVAL_MS);
@@ -80,7 +82,7 @@ export function useMyApplications() {
       document.removeEventListener('visibilitychange', refresh);
       window.removeEventListener('focus', refresh);
     };
-  }, [attempt]);
+  }, [attempt, visit]);
 
   const retry = useCallback(() => {
     setState({ status: 'loading' });

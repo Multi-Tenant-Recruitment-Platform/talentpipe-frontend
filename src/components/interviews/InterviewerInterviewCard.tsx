@@ -6,6 +6,7 @@ import {
   VideoCameraOutlined,
 } from '@ant-design/icons';
 import { Button as AntButton } from 'antd';
+import type { Ref } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { InterviewerInterview, ScorecardSummary } from '../../api/types';
 import { useCan } from '../../auth/useCan';
@@ -19,6 +20,7 @@ import {
   roundOrdinal,
 } from '../../dashboard/interviewerInterviews';
 import { formatRelativeTime } from '../../utils/format';
+import { linkedItemClass } from '../../utils/useLinkedItem';
 import { Button } from '../ui/Button';
 
 const TAG = 'rounded-pill px-2 py-0.5 text-caption font-medium';
@@ -66,6 +68,7 @@ export function InterviewerInterviewCard({
   rounds,
   now,
   search,
+  linkedRef,
 }: Readonly<{
   interview: InterviewerInterview;
   /** The job's interview rounds, once known. */
@@ -73,6 +76,8 @@ export function InterviewerInterviewCard({
   now: number;
   /** The list's own tab and filter, kept when the feedback form opens over it. */
   search: string;
+  /** Set on the one a notification points at, which is framed. */
+  linkedRef?: Ref<HTMLLIElement>;
 }>) {
   const allow = useCan();
   const navigate = useNavigate();
@@ -85,7 +90,15 @@ export function InterviewerInterviewCard({
   const ordinal = roundOrdinal(interview, rounds);
 
   return (
-    <li className="flex flex-col gap-4 py-4 first:pt-0 last:pb-0 md:flex-row md:items-center md:justify-between">
+    <li
+      ref={linkedRef}
+      tabIndex={linkedRef ? -1 : undefined}
+      aria-current={linkedRef ? 'true' : undefined}
+      className={`flex flex-col gap-4 md:flex-row md:items-center md:justify-between ${
+        // Its own padding, so the frame does not sit on the text.
+        linkedRef ? `my-3 rounded-lg p-3 first:mt-0 last:mb-0 ${linkedItemClass}` : 'py-4 first:pt-0 last:pb-0'
+      }`}
+    >
       <div className="flex min-w-0 items-start gap-4">
         <DateTile startAt={interview.startAt} muted={!attending && !feedback} />
         <div className="min-w-0">
