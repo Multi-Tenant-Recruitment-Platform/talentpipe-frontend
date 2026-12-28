@@ -135,7 +135,7 @@ describe('ScheduleInterviewModal', () => {
     );
 
     expect(await screen.findByText('Reschedule interview')).toBeInTheDocument();
-    const link = screen.getByLabelText('Meeting link');
+    const link = await screen.findByLabelText('Meeting link');
     expect(link).toHaveValue('https://meet.example.com/old');
     await user.clear(link);
     await user.type(link, 'https://meet.example.com/new');
