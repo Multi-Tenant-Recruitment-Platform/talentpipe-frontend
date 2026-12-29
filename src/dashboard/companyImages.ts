@@ -9,7 +9,7 @@ import type { CompanyImageKind } from '../api/types';
  * ever advice.</p>
  */
 
-export const ACCEPTED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/svg+xml', 'image/webp'];
+export const ACCEPTED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
 /** What the file picker offers, derived so the two can never drift apart. */
 export const IMAGE_ACCEPT_ATTRIBUTE = ACCEPTED_IMAGE_TYPES.join(',');
@@ -43,7 +43,7 @@ export function formatBytes(bytes: number): string {
 /** Returns the reason this file cannot be used, or null when it is fine. */
 export function validateImageFile(file: File, kind: CompanyImageKind): string | null {
   if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) {
-    return 'Choose a PNG, JPG, SVG or WebP image.';
+    return 'Choose a PNG, JPG or WebP image.';
   }
   const ceiling = MAX_IMAGE_BYTES[kind];
   if (file.size > ceiling) {

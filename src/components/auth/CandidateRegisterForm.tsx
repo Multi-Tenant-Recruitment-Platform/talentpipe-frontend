@@ -89,7 +89,7 @@ export function CandidateRegisterForm({
       if (Object.keys(found).length > 0) {
         showFieldErrors(found);
       } else if (apiErrorStatus(err) === 409) {
-        showFieldErrors({ email: 'This email already has a candidate account. Sign in instead, or use another email.' });
+        showFieldErrors({ email: 'That email address cannot be used. Try signing in or use another email.' });
       } else {
         setError(apiErrorMessage(err, 'Registration failed. Please try again.'));
       }

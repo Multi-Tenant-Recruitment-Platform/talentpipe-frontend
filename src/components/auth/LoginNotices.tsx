@@ -3,7 +3,7 @@ import { Alert, type AlertTone } from '../ui/Alert';
 
 const REGISTERED_MESSAGE = {
   candidate:
-    'Account created. Check your email for the verification link — you can sign in once it is confirmed.',
+    'If that email can be registered, a verification link is on its way. Check your inbox, or sign in if you already have an account.',
   company:
     'Company registered. Check your email for the verification link — you can sign in once it is confirmed.',
 } as const;

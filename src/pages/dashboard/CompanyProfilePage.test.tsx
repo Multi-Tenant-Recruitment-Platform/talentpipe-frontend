@@ -323,7 +323,7 @@ describe('the logo and cover image', () => {
 
     // Matched on the error's own wording: both pickers also carry a hint
     // listing the same formats, so a looser pattern hits three elements.
-    expect(await screen.findByText(/choose a png, jpg, svg or webp image/i)).toBeInTheDocument();
+    expect(await screen.findByText(/choose a png, jpg or webp image/i)).toBeInTheDocument();
     // Scoped by name: the point is that the rejected file never became the
     // company's picture. Unscoped, this also catches the decorative icons Ant
     // Design renders inside its own controls, which say nothing about the file.

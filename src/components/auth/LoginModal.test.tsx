@@ -295,7 +295,7 @@ describe('what the popup says', () => {
     });
     const dialog = await screen.findByRole('dialog', { name: 'Welcome back' });
 
-    expect(within(dialog).getByText(/account created/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/if that email can be registered/i)).toBeInTheDocument();
     expect(within(dialog).getByLabelText(/email/i)).toHaveValue('jo@example.test');
   });
 
