@@ -90,7 +90,7 @@ describe('pipeline page', () => {
     renderPage('/dashboard/pipeline?jobId=j-2');
 
     expect(await screen.findByTestId('board')).toHaveTextContent('Board for j-2');
-    const picker = screen.getByRole('combobox', { name: 'Job' }).closest('.ant-select') as HTMLElement;
+    const picker = (await screen.findByRole('combobox', { name: 'Job' })).closest('.ant-select') as HTMLElement;
     expect(within(picker).getByText('QA Engineer')).toBeVisible();
   });
 
@@ -117,7 +117,7 @@ describe('pipeline page', () => {
     renderPage('/dashboard/pipeline?jobId=j-1');
     await screen.findByTestId('board');
 
-    await user.click(screen.getByRole('combobox', { name: 'Job' }));
+    await user.click(await screen.findByRole('combobox', { name: 'Job' }));
     await waitFor(() => expect(jobRow(/QA Engineer/)).toBeDefined());
     await user.click(jobRow(/QA Engineer/)!);
 
@@ -130,7 +130,7 @@ describe('pipeline page', () => {
     renderPage('/dashboard/pipeline?jobId=j-1');
     await screen.findByTestId('board');
 
-    const box = screen.getByRole('combobox', { name: 'Job' });
+    const box = await screen.findByRole('combobox', { name: 'Job' });
     await user.click(box);
     expect(await screen.findByText('Live jobs (2)')).toBeInTheDocument();
     expect(screen.getByText('Closed (1)')).toBeInTheDocument();

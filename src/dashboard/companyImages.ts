@@ -9,6 +9,7 @@ import type { CompanyImageKind } from '../api/types';
  * ever advice.</p>
  */
 
+// No SVG: it can carry scripts, so the backend refuses it.
 export const ACCEPTED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
 /** What the file picker offers, derived so the two can never drift apart. */

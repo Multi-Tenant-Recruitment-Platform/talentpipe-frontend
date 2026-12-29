@@ -12,6 +12,7 @@ import { InterviewPanelsCard } from '../../components/jobs/InterviewPanelsCard';
 import { JobPipelinePanel } from '../../components/jobs/JobPipelinePanel';
 import { ErrorState, RowsSkeleton } from '../../components/dashboard/ErrorState';
 import { useVacancyLifecycle } from '../../components/jobs/useVacancyLifecycle';
+import { SuggestedCandidatesCard } from '../../components/jobs/SuggestedCandidatesCard';
 import { VacancyActions } from '../../components/jobs/VacancyActions';
 import { VacancyDetailsBody } from '../../components/jobs/VacancyDetailsBody';
 import { VacancyFeaturesCard } from '../../components/jobs/VacancyFeaturesCard';
@@ -189,6 +190,9 @@ export function VacancyDetailPage() {
           <InterviewPanelsCard vacancy={vacancy} />
           <IdealMatchingCard vacancy={vacancy} />
           <VacancyFeaturesCard vacancy={vacancy} onChanged={replace} />
+          {vacancy.status === 'PUBLISHED' && vacancy.candidateMatchingEnabled && (
+            <SuggestedCandidatesCard key={vacancy.id} vacancy={vacancy} />
+          )}
         </aside>
       </div>
     </>

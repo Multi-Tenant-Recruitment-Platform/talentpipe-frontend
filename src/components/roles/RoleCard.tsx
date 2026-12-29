@@ -125,7 +125,7 @@ export function RoleCard({
       </header>
 
       <p className="m-0 mt-3 line-clamp-2 min-h-10 text-small text-slate-600">
-        {role.description ?? <span className="text-slate-400">No description yet.</span>}
+        {role.description ?? <span className="text-slate-500">No description yet.</span>}
       </p>
 
       {catalogue.length > 0 && (

@@ -364,17 +364,19 @@ describe('backend rule refusals', () => {
 describe('score bands', () => {
   it('splits 0–100 with ≥ at both thresholds', () => {
     expect(scoreBands(80, 70)).toEqual([
-      { id: 'reject', label: 'Rejected', from: 0, to: 69 },
-      { id: 'manual', label: 'Manual review', from: 70, to: 79 },
-      { id: 'auto', label: 'Auto-advance', from: 80, to: 100 },
+      { id: 'reject', label: 'Low match', from: 0, to: 69 },
+      { id: 'manual', label: 'Possible match', from: 70, to: 79 },
+      { id: 'auto', label: 'Strong match', from: 80, to: 100 },
     ]);
   });
 
   it('says the rule in a sentence', () => {
     expect(describeScoreBands(80, 70)).toBe(
-      'Scores 80 and above advance automatically, 70 to 79 go to manual review, and below 70 are rejected.',
+      'Scores 80 and above are a strong match, 70 to 79 a possible match and below 70 a low match. A recruiter decides every application.',
     );
-    expect(describeScoreBands(80, 0)).toBe('Scores 80 and above advance automatically, and 0 to 79 go to manual review.');
+    expect(describeScoreBands(80, 0)).toBe(
+      'Scores 80 and above are a strong match and 0 to 79 a possible match. A recruiter decides every application.',
+    );
   });
 });
 

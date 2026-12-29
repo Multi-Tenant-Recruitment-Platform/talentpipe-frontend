@@ -1,7 +1,7 @@
 import { ClockCircleOutlined, RightOutlined } from '@ant-design/icons';
 import { Link } from 'react-router-dom';
 import type { ApplicantVacancy } from '../../api/types';
-import { TONE_CLASS, vacancyApplicantsPath } from '../../dashboard/applicants';
+import { needReview, TONE_CLASS, vacancyApplicantsPath } from '../../dashboard/applicants';
 import { deadlineSignal, employmentTypeLabel } from '../../dashboard/jobVacancy';
 import { formatRelativeTime } from '../../utils/format';
 import { VacancyStatusTag } from '../jobs/VacancyStatusTag';
@@ -15,9 +15,11 @@ export function ApplicantVacancyCard({ vacancy }: Readonly<{ vacancy: ApplicantV
   const { counts } = vacancy;
   const meta = [vacancy.department, vacancy.location, employmentTypeLabel(vacancy.employmentType)].filter(Boolean);
   const signal = vacancy.status === 'PUBLISHED' ? deadlineSignal(vacancy) : null;
+  const waiting = needReview(counts);
   const chips = [
-    { label: 'Auto-advanced', value: counts.autoAdvanced, tone: TONE_CLASS.success },
-    { label: 'Manual review', value: counts.manualReview, tone: TONE_CLASS.warning },
+    { label: 'Need review', value: waiting, tone: TONE_CLASS.warning },
+    { label: 'Advanced', value: counts.autoAdvanced, tone: TONE_CLASS.highlight },
+    { label: 'Hired', value: counts.hired, tone: TONE_CLASS.success },
     { label: 'Rejected', value: counts.rejected, tone: TONE_CLASS.error },
   ];
 
@@ -49,9 +51,9 @@ export function ApplicantVacancyCard({ vacancy }: Readonly<{ vacancy: ApplicantV
         ))}
       </ul>
 
-      {counts.manualReview > 0 && (
+      {waiting > 0 && (
         <p className="m-0 mt-3 text-small font-medium text-warning-text">
-          {counts.manualReview === 1 ? '1 applicant is' : `${counts.manualReview} applicants are`} waiting for a
+          {waiting === 1 ? '1 applicant is' : `${waiting} applicants are`} waiting for a
           person to review
         </p>
       )}
@@ -60,7 +62,7 @@ export function ApplicantVacancyCard({ vacancy }: Readonly<{ vacancy: ApplicantV
         <span className="inline-flex items-center gap-1.5">
           <ClockCircleOutlined aria-hidden />
           {vacancy.lastAppliedAt ? `Last applied ${formatRelativeTime(vacancy.lastAppliedAt)}` : 'No applications yet'}
-          {signal && <span className="text-slate-400"> · {signal.label}</span>}
+          {signal && <span> · {signal.label}</span>}
         </span>
         <span className="inline-flex items-center gap-1 font-medium text-primary-700">
           Review

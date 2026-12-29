@@ -82,6 +82,10 @@ function refuseNewJob(body: Partial<JobVacancyRequest>, path: string) {
 
 /** Shared handlers for the local test harness; individual tests may override them. */
 export const handlers = [
+  // Both headers ask for these as soon as someone is signed in.
+  http.get('*/api/v1/notifications/unread-count', () => HttpResponse.json({ count: 0 })),
+  http.get('*/api/v1/notifications', () =>
+    HttpResponse.json({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 })),
   http.get('*/api/v1/pipeline-templates', ({ request }) => {
     const query = new URL(request.url).searchParams;
     const page = Math.max(0, Number(query.get('page')) || 0);

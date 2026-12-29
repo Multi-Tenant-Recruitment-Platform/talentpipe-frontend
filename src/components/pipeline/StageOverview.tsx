@@ -32,7 +32,7 @@ export function StageOverview({
         <StatCard label="Active candidates" value={String(summary.active)} icon={TeamOutlined} />
         <StatCard label="Need review" value={String(summary.needReview)} icon={EyeOutlined} />
         <StatCard label="In interview" value={String(summary.interviewing)} icon={CommentOutlined} />
-        <StatCard label="Onboarding" value={String(summary.onboarded)} icon={TrophyOutlined} />
+        <StatCard label="Hired" value={String(summary.hired)} icon={TrophyOutlined} />
       </div>
 
       <PipelineFlow

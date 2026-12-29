@@ -1,24 +1,37 @@
-import type { ApplicationStatus, CandidateApplicationResponse, JobSummary } from '../api/types';
+import type { ApplicationStatus, CandidateApplicationResponse, JobSummary, PipelineStageType } from '../api/types';
 import { jobPath } from '../jobs/jobPaths';
 
 /**
  * Rules for the candidate's Applied jobs page: what each status means to the
  * person who applied, how far along the hiring steps it is, and how each
  * application is matched with the job advert it was sent to.
+ *
+ * The stepper follows the real stage on the application: Applied, In review,
+ * Interview, then Hired (or Closed when the application was rejected or
+ * withdrawn). An old server that predates the stage fields falls back to the
+ * status alone.
  */
 
-/** The hiring steps an application moves through, in order. */
-export const APPLICATION_STAGES = ['APPLIED', 'IN_REVIEW', 'SHORTLISTED', 'INTERVIEW', 'OFFERED'] as const;
+export const APPLICATION_STAGES = ['APPLIED', 'IN_REVIEW', 'INTERVIEW', 'HIRED'] as const;
 
-export type ApplicationStage = (typeof APPLICATION_STAGES)[number];
+export type ApplicationStage = 'APPLIED' | 'IN_REVIEW' | 'INTERVIEW' | 'HIRED' | 'CLOSED';
 
 export const STAGE_LABELS: Record<ApplicationStage, string> = {
   APPLIED: 'Applied',
   IN_REVIEW: 'In review',
-  SHORTLISTED: 'Shortlisted',
   INTERVIEW: 'Interview',
-  OFFERED: 'Offered',
+  HIRED: 'Hired',
+  CLOSED: 'Closed',
 };
+
+/** The steps shown on the card, plus which one is current and how many earlier ones were reached. */
+export interface ApplicationProgress {
+  steps: { key: ApplicationStage; label: string }[];
+  current: number;
+  /** Earlier steps the application genuinely reached (for a closed application: stop index). */
+  done: number;
+  closed: boolean;
+}
 
 /** The status colour in each strength the page uses it at. */
 export interface StatusTone {
@@ -37,8 +50,13 @@ export interface StatusMeta {
   tone: StatusTone;
   /** One sentence telling the candidate what this status means for them. */
   description: string;
-  /** Rejected and withdrawn applications are finished: nothing more will happen. */
+  /** Rejected and withdrawn: it ended without the job. */
   closed: boolean;
+}
+
+/** Nothing more will happen: hired, rejected or withdrawn. The server refuses to withdraw one of these. */
+export function isFinished(status: string): boolean {
+  return status === 'HIRED' || applicationStatusMeta(status).closed;
 }
 
 const NEUTRAL = 'border-slate-200 bg-slate-100 text-slate-700';
@@ -86,6 +104,13 @@ const STATUS_META: Record<ApplicationStatus, StatusMeta> = {
     description: 'The company has made you an offer.',
     closed: false,
   },
+  HIRED: {
+    label: 'Hired',
+    className: 'border-success-bg bg-success-bg text-success-text',
+    tone: { solid: 'bg-success', soft: 'bg-success-bg', text: 'text-success-text' },
+    description: 'Congratulations, you got the job.',
+    closed: false,
+  },
   REJECTED: {
     label: 'Rejected',
     className: 'border-error-bg bg-error-bg text-error-text',
@@ -117,9 +142,60 @@ export function applicationStatusMeta(status: string): StatusMeta {
   return { label: humanize(status), className: NEUTRAL, tone: NEUTRAL_TONE, description: '', closed: false };
 }
 
-/** How far along the hiring steps the application is, or -1 when it is off the track (rejected, withdrawn, unknown). */
-export function stageIndex(status: string): number {
-  return (APPLICATION_STAGES as readonly string[]).indexOf(status);
+/** How far the real stage has progressed: Applied 0, In review 1, Interview 2, Onboard/Hired 3. */
+function stageRank(currentStageType: PipelineStageType | null | undefined, status: string): number {
+  if (currentStageType === 'ONBOARD') return 3;
+  if (currentStageType === 'INTERVIEW') return 2;
+  if (currentStageType === 'SCREENING') return 1;
+  if (currentStageType === 'POST_APPLICATION') return 0;
+  // Older servers: only the status is available.
+  switch (status) {
+    case 'HIRED':
+    case 'OFFERED':
+      return 3;
+    case 'SHORTLISTED':
+    case 'INTERVIEW':
+      return 2;
+    case 'IN_REVIEW':
+      return 1;
+    default:
+      return 0;
+  }
+}
+
+/**
+ * The real hiring steps for one application. Rejected and withdrawn track a
+ * Closed final step rather than pretending they are still in progress.
+ */
+export function applicationProgress(
+  job: Pick<AppliedJob, 'status' | 'currentStageType'>,
+): ApplicationProgress {
+  const meta = applicationStatusMeta(job.status);
+  const rank = stageRank(job.currentStageType ?? null, job.status);
+  if (meta.closed) {
+    return {
+      steps: [
+        { key: 'APPLIED', label: STAGE_LABELS.APPLIED },
+        { key: 'IN_REVIEW', label: STAGE_LABELS.IN_REVIEW },
+        { key: 'INTERVIEW', label: STAGE_LABELS.INTERVIEW },
+        { key: 'CLOSED', label: STAGE_LABELS.CLOSED },
+      ],
+      current: 3,
+      done: Math.min(rank, 2),
+      closed: true,
+    };
+  }
+  return {
+    steps: [
+      { key: 'APPLIED', label: STAGE_LABELS.APPLIED },
+      { key: 'IN_REVIEW', label: STAGE_LABELS.IN_REVIEW },
+      { key: 'INTERVIEW', label: STAGE_LABELS.INTERVIEW },
+      { key: 'HIRED', label: STAGE_LABELS.HIRED },
+    ],
+    current: Math.min(rank, 3),
+    done: Math.min(rank, 3),
+    closed: false,
+  };
 }
 
 /** One row on the page: the application plus what its job advert adds. */
@@ -132,9 +208,14 @@ export interface AppliedJob {
   /** Link to the advert, or null once it is closed or unpublished. */
   jobPath: string | null;
   status: string;
+  /** The real stage the server reported, when it sent one. */
+  currentStageType?: PipelineStageType | null;
+  currentStageName?: string | null;
   submittedAt: string;
   /** Null until the status changes after submission. */
   updatedAt: string | null;
+  /** When they were hired; null for every other status. */
+  hiredAt?: string | null;
 }
 
 /**
@@ -168,8 +249,11 @@ export function toAppliedJobs(
         companyLogoUrl: company?.companyLogoUrl ?? null,
         jobPath: job ? jobPath(job) : null,
         status: application.status,
+        currentStageType: application.currentStageType ?? null,
+        currentStageName: application.currentStageName ?? null,
         submittedAt: application.createdAt,
         updatedAt: changed ? application.updatedAt : null,
+        hiredAt: application.hiredAt ?? null,
       };
     })
     .sort((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt));
@@ -181,16 +265,21 @@ export function inView(job: Pick<AppliedJob, 'status'>, view: ApplicationsView):
   if (view === 'all') {
     return true;
   }
-  const closed = applicationStatusMeta(job.status).closed;
-  return view === 'closed' ? closed : !closed;
+  const finished = isFinished(job.status);
+  return view === 'closed' ? finished : !finished;
 }
 
-/** How many applications reached the shortlist or beyond, and how many became offers. */
-export function progressCounts(jobs: readonly Pick<AppliedJob, 'status'>[]): { shortlisted: number; offers: number } {
-  const shortlistAt = stageIndex('SHORTLISTED');
+/** How many applications reached an interview or beyond, and how many were hired. */
+export function progressCounts(
+  jobs: readonly Pick<AppliedJob, 'status' | 'currentStageType'>[],
+): { interviewing: number; hired: number } {
   return {
-    shortlisted: jobs.filter((job) => stageIndex(job.status) >= shortlistAt).length,
-    offers: jobs.filter((job) => job.status === 'OFFERED').length,
+    interviewing: jobs.filter((job) => {
+      const progress = applicationProgress(job);
+      return progress.closed ? progress.done >= 2 : progress.current >= 2;
+    }).length,
+    hired: jobs.filter((job) => !applicationStatusMeta(job.status).closed
+      && (job.status === 'HIRED' || job.currentStageType === 'ONBOARD')).length,
   };
 }
 

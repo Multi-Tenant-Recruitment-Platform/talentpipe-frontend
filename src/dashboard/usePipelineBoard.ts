@@ -128,7 +128,7 @@ export function usePipelineBoard(jobId: string) {
   );
 
   const move = useCallback(
-    async (card: BoardCard, toStageId: string): Promise<MoveResult> => {
+    async (card: BoardCard, toStageId: string, options: { undoHire?: boolean } = {}): Promise<MoveResult> => {
       if (!card.stageId || card.stageId === toStageId) return { ok: true };
       const change = (next: (board: PipelineBoard) => PipelineBoard) =>
         setState((current) => (current.status === 'ready' ? { status: 'ready', board: next(current.board) } : current));
@@ -137,7 +137,7 @@ export function usePipelineBoard(jobId: string) {
       setPending((current) => new Set(current).add(card.applicationId));
       change((board) => applyMove(board, card.applicationId, toStageId));
       try {
-        const review = await pipelineBoardApi.move(card.applicationId, toStageId, card.version);
+        const review = await pipelineBoardApi.move(card.applicationId, toStageId, card.version, options);
         change((board) => confirmMove(board, review));
         // The rest comes with a reload: when they entered the stage, or a name blind mode now shows.
         reloadDue.current = true;

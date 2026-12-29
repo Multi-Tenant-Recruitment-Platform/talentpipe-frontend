@@ -1,60 +1,29 @@
 import { CheckOutlined } from '@ant-design/icons';
 import { Typography } from 'antd';
-import { Alert } from '../components/ui/Alert';
-import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { api, apiErrorMessage } from '../api/client';
+import { Link } from 'react-router-dom';
+import { api } from '../api/client';
+import { useOneShotTokenAction } from '../auth/useOneShotTokenAction';
 import { AuthShell } from '../components/AuthShell';
 import { AuthHeading } from '../components/auth/AuthHeading';
+import { Alert } from '../components/ui/Alert';
 
-type Status = 'verifying' | 'success' | 'error';
+const verifyEmailToken = (token: string) => api.post('/auth/verify-email', { token });
 
 /**
  * Landing page for the link in a verification email (PB-001). Exchanges the
  * token from the query string for account activation, then sends the user on
  * to log in.
- *
- * <p>Works for both identities: the backend resolves whether the token belongs
- * to a company user or a candidate.</p>
  */
 export function VerifyEmailPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [token] = useState(() => searchParams.get('token'));
-
-  const [status, setStatus] = useState<Status>('verifying');
-  const [message, setMessage] = useState('');
-  // React 18 StrictMode mounts effects twice in development; the token is
-  // single-use, so the second call would always report "already used".
-  const attempted = useRef(false);
-
-  useEffect(() => {
-    if (attempted.current) {
-      return;
-    }
-    attempted.current = true;
-
-    if (!token) {
-      setStatus('error');
-      setMessage('This link is missing its verification token. Please use the link from your email.');
-      return;
-    }
-
-    setSearchParams({}, { replace: true });
-
-    api
-      .post('/auth/verify-email', { token })
-      .then(() => setStatus('success'))
-      .catch((err: unknown) => {
-        setStatus('error');
-        setMessage(
-          apiErrorMessage(err, 'We could not verify this link. It may have expired or already been used.'),
-        );
-      });
-  }, [token]);
+  const { status, message } = useOneShotTokenAction(
+    verifyEmailToken,
+    'This link is missing its verification token. Please use the link from your email.',
+    'We could not verify this link. It may have expired or already been used.',
+  );
 
   return (
     <AuthShell>
-      {status === 'verifying' && (
+      {status === 'pending' && (
         <AuthHeading title="Verifying your email…">This only takes a moment.</AuthHeading>
       )}
 

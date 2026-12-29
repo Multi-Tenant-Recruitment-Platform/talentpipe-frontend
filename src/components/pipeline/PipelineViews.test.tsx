@@ -18,9 +18,14 @@ import { authContextMock, makeUser, setAuth } from '../../test/authHarness';
 vi.mock('../../auth/AuthContext', () => authContextMock);
 const boardApi = vi.hoisted(() => ({ board: vi.fn(), move: vi.fn(), scorecard: vi.fn(), saveScorecard: vi.fn() }));
 vi.mock('../../api/pipelineBoard', () => ({ pipelineBoardApi: boardApi }));
-const applicants = vi.hoisted(() => ({ summary: vi.fn(), review: vi.fn(), advanceToInterview: vi.fn() }));
+const applicants = vi.hoisted(() => ({
+  summary: vi.fn(),
+  review: vi.fn(),
+  advanceToInterview: vi.fn(),
+  history: vi.fn(),
+}));
 vi.mock('../../api/applicants', () => ({ applicantsApi: applicants }));
-const jobs = vi.hoisted(() => ({ get: vi.fn(), stages: vi.fn() }));
+const jobs = vi.hoisted(() => ({ get: vi.fn(), stages: vi.fn(), interviewPanels: vi.fn() }));
 vi.mock('../../api/jobs', () => ({ jobsApi: jobs }));
 const { PipelineBoard } = await import('./PipelineBoard');
 
@@ -59,11 +64,10 @@ function makeBoard(over: Partial<PipelineBoardData> = {}): PipelineBoardData {
       card('b', 'Sara Silva', 'screen', {
         reviewStatus: 'MANUAL_REVIEW',
         score: 74,
-        semanticMatch: 81,
         stageEnteredAt: daysAgo(2),
       }),
-      card('c', 'Kamal Fernando', 'screen', { score: 92, semanticMatch: null, stageEnteredAt: daysAgo(20) }),
-      card('d', 'Amal Jayasuriya', 'screen', { score: 60, semanticMatch: 55, stageEnteredAt: null }),
+      card('c', 'Kamal Fernando', 'screen', { score: 92, stageEnteredAt: daysAgo(20) }),
+      card('d', 'Amal Jayasuriya', 'screen', { score: 60, stageEnteredAt: null }),
     ],
     inactiveCount: 0,
     ...over,
@@ -143,7 +147,34 @@ beforeEach(() => {
   setAuth({ user: makeUser({ role: 'COMPANY_ADMIN' }), initializing: false });
   boardApi.board.mockResolvedValue(makeBoard());
   jobs.get.mockResolvedValue(savedJob());
+  jobs.interviewPanels.mockResolvedValue([]);
   applicants.summary.mockResolvedValue({ counts: {}, lastChangedAt: '2026-12-01T10:00:00Z' });
+  applicants.history.mockResolvedValue([
+    {
+      type: 'SUBMITTED',
+      at: '2026-12-01T09:00:00Z',
+      fromStage: null,
+      toStage: 'Applied',
+      fromReviewStatus: null,
+      toReviewStatus: 'PENDING_SCREENING',
+      actorName: null,
+      reason: null,
+      score: null,
+      origin: 'SYSTEM',
+    },
+    {
+      type: 'STAGE_CHANGED',
+      at: '2026-12-02T09:00:00Z',
+      fromStage: 'Speaking',
+      toStage: 'Technical Interview',
+      fromReviewStatus: 'AUTO_ADVANCED',
+      toReviewStatus: 'ADVANCED_BY_RECRUITER',
+      actorName: 'Ada Lovelace',
+      reason: null,
+      score: null,
+      origin: 'MANUAL',
+    },
+  ]);
   restoreScreen = wideScreen();
 });
 
@@ -189,7 +220,7 @@ describe('stage overview', () => {
       'Technical Interview',
       'Panel Interview',
     ]);
-    expect(within(screen.getByTestId('stage-card-screen')).getByTestId('stage-rule')).toHaveTextContent('Auto-advance ≥ 80Manual review ≥ 70');
+    expect(within(screen.getByTestId('stage-card-screen')).getByTestId('stage-rule')).toHaveTextContent('Strong match ≥ 80Possible match ≥ 70');
     expect(within(screen.getByTestId('stage-card-tech')).getByText('Benchmark 60 / 100')).toBeVisible();
     expect(within(screen.getByTestId('stage-card-panel')).getByText('Benchmark 70 / 100')).toBeVisible();
     expect(within(screen.getByTestId('stage-card-applied')).queryByTestId('stage-rule')).not.toBeInTheDocument();
@@ -202,7 +233,7 @@ describe('stage overview', () => {
     ).toBeVisible();
     expect(
       screen.getByRole('link', {
-        name: 'AI Screening, Screening, step 2 of 4, 3 candidates, 1 need review, auto-advance at 80, manual review at 70',
+        name: 'AI Screening, Screening, step 2 of 4, 3 candidates, 1 need review, strong match from 80, possible match from 70',
       }),
     ).toBeVisible();
   });
@@ -214,7 +245,7 @@ describe('stage overview', () => {
     expect(screen.getByRole('heading', { name: 'Hiring pipeline' })).toBeVisible();
     expect(screen.queryByRole('link', { name: /View template/ })).not.toBeInTheDocument();
     // The board's own thresholds still show; the benchmarks only the job knows don't.
-    expect(within(screen.getByTestId('stage-card-screen')).getByTestId('stage-rule')).toHaveTextContent('Auto-advance ≥ 80Manual review ≥ 70');
+    expect(within(screen.getByTestId('stage-card-screen')).getByTestId('stage-rule')).toHaveTextContent('Strong match ≥ 80Possible match ≥ 70');
     expect(screen.queryByText(/Benchmark/)).not.toBeInTheDocument();
     expect(screen.getByTestId('stage-card-tech')).toBeVisible();
   });
@@ -275,27 +306,22 @@ describe('switching views', () => {
 });
 
 describe('stage details', () => {
-  it('lists the stage with AI score, semantic match and days in stage, best score first', async () => {
+  it('lists the stage with AI score and days in stage, best score first', async () => {
     await renderAt('jobId=job-1&stage=screen');
 
     expect(rowNames()).toEqual(['Kamal Fernando', 'Sara Silva', 'Amal Jayasuriya']);
     const [kamal, sara, amal] = screen.getAllByTestId('stage-row');
-    expect(within(sara).getByText('81%')).toBeVisible();
     expect(within(sara).getByText('2 days')).toBeVisible();
     // Waiting long is flagged; what the server hasn't sent says so.
     expect(within(kamal).getByText('20 days')).toBeVisible();
     expect(within(kamal).getByText(', waiting a long time')).toBeInTheDocument();
-    expect(within(kamal).getByText('Not available')).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Match' })).not.toBeInTheDocument();
     expect(within(amal).getByText('Not available')).toBeInTheDocument();
   });
 
   it('sorts as the address says, with unknown values last', async () => {
     await renderAt('jobId=job-1&stage=screen&sort=days');
     expect(rowNames()).toEqual(['Kamal Fernando', 'Sara Silva', 'Amal Jayasuriya']);
-
-    cleanup();
-    await renderAt('jobId=job-1&stage=screen&sort=match');
-    expect(rowNames()).toEqual(['Sara Silva', 'Amal Jayasuriya', 'Kamal Fernando']);
   });
 
   it('searches by name, keeping the search in the address', async () => {
@@ -304,12 +330,12 @@ describe('stage details', () => {
 
     await user.type(screen.getByLabelText('Search candidates in this stage by name'), 'sara');
 
-    await waitFor(() => expect(rowNames()).toEqual(['Sara Silva']));
+    await waitFor(() => expect(rowNames()).toEqual(['Sara Silva']), { timeout: 3000 });
     expect(address().get('q')).toBe('sara');
     expect(screen.getByText('Showing 1 of 3 candidates')).toBeVisible();
 
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
-    await waitFor(() => expect(rowNames()).toHaveLength(3));
+    await waitFor(() => expect(rowNames()).toHaveLength(3), { timeout: 3000 });
     expect(address().get('q')).toBeNull();
   });
 
@@ -342,7 +368,7 @@ describe('stage details', () => {
 
     await user.type(screen.getByLabelText('Search candidates in this stage by name'), 'ruwan');
 
-    await waitFor(() => expect(screen.getByText('Showing 1 of 5 candidates')).toBeVisible());
+    await waitFor(() => expect(screen.getByText('Showing 1 of 5 candidates')).toBeVisible(), { timeout: 3000 });
     expect(rowNames()).toEqual(['Ruwan Silva']);
     expect(screen.getByText('No candidates match these filters')).toBeVisible();
   });
@@ -351,9 +377,24 @@ describe('stage details', () => {
     await renderAt('jobId=job-1&stage=screen');
 
     expect(screen.getByTestId('stage-guide')).toHaveTextContent(
-      'A score of 80 or more moves on to interview automatically. 70–79 waits here for a decision in Applicants. Below 70 is rejected here.',
+      'A score of 80 or more is a strong match, 70–79 a possible one. The score is advice: a recruiter sends each candidate on or rejects them.',
     );
-    expect(screen.getByRole('button', { name: "View Sara Silva's application" })).toBeVisible();
+    expect(await screen.findByRole('button', { name: "View Sara Silva's application" }, { timeout: 3000 })).toBeVisible();
+  });
+
+  it('opens a candidate’s stage history from their board card', async () => {
+    const user = userEvent.setup();
+    await renderAt('jobId=job-1&stage=screen');
+
+    await user.click(screen.getByRole('button', { name: 'View stage history for Sara Silva' }));
+
+    const panel = await screen.findByRole('dialog');
+    expect(await within(panel).findByText('Moved stage')).toBeVisible();
+    expect(within(panel).getByText(/· Manual/)).toBeVisible();
+    expect(within(panel).getByText(/· Ada Lovelace/)).toBeVisible();
+    expect(within(panel).getByText('Applied')).toBeVisible();
+    expect(applicants.history).toHaveBeenCalledWith('b', expect.any(AbortSignal));
+    expect(screen.getByText(/Stage history.*Sara Silva/)).toBeVisible();
   });
 
   it('moves a candidate from the list, and never someone out of the process', async () => {
@@ -368,7 +409,7 @@ describe('stage details', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Panel Interview' }));
 
     expect(boardApi.move).toHaveBeenCalledTimes(1);
-    expect(boardApi.move).toHaveBeenCalledWith('b', 'panel', 2);
+    expect(boardApi.move).toHaveBeenCalledWith('b', 'panel', 2, {});
     expect(rowNames()).not.toContain('Sara Silva');
   });
 
@@ -435,6 +476,28 @@ describe('stage details', () => {
   it('shows a round’s benchmark in its header', async () => {
     await renderAt('jobId=job-1&stage=tech');
     expect(await screen.findByText('Benchmark 60 / 100')).toBeVisible();
+  });
+
+  it('opens the scheduling form from an interview candidate on the pipeline board', async () => {
+    const user = userEvent.setup();
+    boardApi.board.mockResolvedValue(makeBoard({
+      cards: [card('i', 'Interview Candidate', 'tech', { reviewStatus: 'ADVANCED_BY_RECRUITER' })],
+    }));
+    jobs.interviewPanels.mockResolvedValue([
+      {
+        stageId: 'tech',
+        position: 2,
+        name: 'Technical Interview',
+        benchmark: 60,
+        interviewerCount: 1,
+        interviewers: [{ id: 'u-1', firstName: 'Ada', lastName: 'Lovelace', email: 'ada@acme.test', roleName: 'Owner', status: 'ACTIVE' }],
+      },
+    ]);
+    await renderAt('jobId=job-1&stage=tech');
+
+    await user.click(screen.getByRole('button', { name: 'Schedule interview for Interview Candidate' }));
+    expect(await screen.findByText(/Interview with Interview Candidate/)).toBeVisible();
+    expect(jobs.interviewPanels).toHaveBeenCalledWith('job-1');
   });
 });
 

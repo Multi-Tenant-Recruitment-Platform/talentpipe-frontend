@@ -4,7 +4,11 @@ import {
   DEFAULT_QUERY,
   EMPTY_COUNTS,
   applicantPath,
+  awaitsRecruiter,
   isDemoScore,
+  matchBand,
+  needReview,
+  orderSentence,
   pipelineSteps,
   verdictSentence,
   newArrivals,
@@ -30,11 +34,27 @@ describe('scoreTone', () => {
 });
 
 describe('scorePlaceholder', () => {
-  it('says scoring is under way only while the application waits to be screened', () => {
-    expect(scorePlaceholder({ scoreStatus: 'PENDING', reviewStatus: 'PENDING_SCREENING' })).toBe('Scoring…');
+  it('says a match is coming only while the application waits for a decision', () => {
+    expect(scorePlaceholder({ scoreStatus: 'PENDING', reviewStatus: 'PENDING_SCREENING' })).toBe('Match pending');
+    expect(scorePlaceholder({ scoreStatus: 'PENDING', reviewStatus: 'MANUAL_REVIEW' })).toBe('Match pending');
     expect(scorePlaceholder({ scoreStatus: 'SCORING_FAILED', reviewStatus: 'MANUAL_REVIEW' })).toBe('Not scored');
-    // A vacancy that does not screen: nothing is coming.
-    expect(scorePlaceholder({ scoreStatus: 'PENDING', reviewStatus: 'MANUAL_REVIEW' })).toBe('No score');
+    expect(scorePlaceholder({ scoreStatus: 'PENDING', reviewStatus: 'REJECTED' })).toBe('No score');
+  });
+});
+
+describe('orderSentence', () => {
+  it.each([
+    ['default', 'Ranked by review status, then Semantic Match.'],
+    ['score', 'Ranked by Semantic Match, highest first.'],
+    ['appliedAt', 'Sorted by application date, newest first.'],
+    ['name', 'Sorted by name, A to Z.'],
+  ] as const)('says what the %s order is', (sort, sentence) => {
+    expect(orderSentence(sort)).toBe(sentence);
+  });
+
+  it('does not claim a name order in blind mode, where the names are hidden', () => {
+    expect(orderSentence('name', true)).toBe('Sorted by applicant number.');
+    expect(orderSentence('score', true)).toBe('Ranked by Semantic Match, highest first.');
   });
 });
 
@@ -48,7 +68,33 @@ describe('stageLabel', () => {
   });
 });
 
+describe('awaitsRecruiter and needReview', () => {
+  it('counts new applications and those sent back for review, nobody already decided on', () => {
+    const waiting = (['PENDING_SCREENING', 'AUTO_ADVANCED', 'MANUAL_REVIEW', 'ADVANCED_BY_RECRUITER', 'REJECTED', 'WITHDRAWN'] as const)
+      .filter(awaitsRecruiter);
+    expect(waiting).toEqual(['PENDING_SCREENING', 'MANUAL_REVIEW']);
+    expect(needReview(counts({ all: 9, pending: 3, manualReview: 2, rejected: 4 }))).toBe(5);
+  });
+});
+
+describe('matchBand', () => {
+  it('names the band, a threshold itself counting as reached', () => {
+    expect([80, 79, 70, 69].map((score) => matchBand(score, thresholds))).toEqual([
+      'Strong match',
+      'Possible match',
+      'Possible match',
+      'Low match',
+    ]);
+  });
+});
+
 describe('thresholdsSentence', () => {
+  it('never says that a score advances or rejects anyone', () => {
+    expect(thresholdsSentence(thresholds)).toBe(
+      'A score of 80 or more is a strong match, 70 or more a possible one. A recruiter decides every application.',
+    );
+  });
+
   it('says when the default thresholds apply because the vacancy has no pipeline', () => {
     expect(thresholdsSentence(thresholds)).not.toContain('default');
     expect(thresholdsSentence({ ...thresholds, fromPipeline: false })).toContain('default thresholds apply');
@@ -64,6 +110,10 @@ describe('URL state', () => {
       page: 2,
       size: DEFAULT_QUERY.size,
     });
+  });
+
+  it('ignores an unsupported sort value and falls back to default', () => {
+    expect(parseApplicantQuery(new URLSearchParams('sort=semanticMatch')).sort).toBe('default');
   });
 
   it('falls back to the defaults for anything it does not know', () => {
@@ -118,25 +168,28 @@ function verdict(over: { overallScore?: number | null; status?: ApplicantReview[
 }
 
 describe('verdictSentence', () => {
-  it('says which band the score fell in, against the thresholds it was judged by', () => {
+  it('says which band the score fell in, against the thresholds sent with it', () => {
     expect(verdictSentence(verdict({ overallScore: 85, status: 'AUTO_ADVANCED', outcome: 'AUTO_ADVANCED' })))
-      .toContain('at or above the auto-advance threshold of 80');
-    expect(verdictSentence(verdict({ overallScore: 74, status: 'MANUAL_REVIEW', outcome: 'MANUAL_REVIEW' })))
-      .toContain('between the manual-review threshold of 70 and auto-advance at 80');
-    expect(verdictSentence(verdict({ overallScore: 40, status: 'REJECTED', outcome: 'AUTO_REJECTED' })))
-      .toBe('Scored 40, below the manual-review threshold of 70, so screening rejected them.');
+      .toBe('Scored 85, a strong match: at or above 80.');
+    expect(verdictSentence(verdict({ overallScore: 74, status: 'PENDING_SCREENING', outcome: 'MANUAL_REVIEW' })))
+      .toBe('Scored 74, a possible match: between 70 and 80. It is waiting for a recruiter to decide.');
   });
 
-  it('says when a recruiter has since decided otherwise', () => {
+  it('never says the score decided: a low one still waits for a recruiter', () => {
+    expect(verdictSentence(verdict({ overallScore: 40, status: 'PENDING_SCREENING', outcome: 'AUTO_REJECTED' })))
+      .toBe('Scored 40, a low match: below 70. It is waiting for a recruiter to decide.');
+  });
+
+  it('says what a recruiter decided', () => {
     expect(verdictSentence(verdict({ overallScore: 54, status: 'ADVANCED_BY_RECRUITER', outcome: 'AUTO_REJECTED' })))
-      .toMatch(/rejected them\. A recruiter has since advanced them\.$/);
+      .toMatch(/A recruiter has advanced them\.$/);
     expect(verdictSentence(verdict({ overallScore: 86, status: 'REJECTED', outcome: 'AUTO_ADVANCED' })))
-      .toMatch(/A recruiter has since rejected them\.$/);
+      .toMatch(/The application was rejected\.$/);
   });
 
   it('explains a missing score without inventing one', () => {
-    expect(verdictSentence(verdict({ status: 'PENDING_SCREENING' }))).toBe('Waiting to be screened.');
-    expect(verdictSentence(verdict({ status: 'MANUAL_REVIEW' }))).toContain('AI screening is off');
+    expect(verdictSentence(verdict({ status: 'PENDING_SCREENING' }))).toContain('no match score yet');
+    expect(verdictSentence(verdict({ status: 'REJECTED' }))).toBe('There is no AI score for this application.');
     expect(verdictSentence(verdict({ overallScore: null, scoreStatus: 'SCORING_FAILED' }))).toContain("couldn't be scored");
     expect(verdictSentence(verdict({ overallScore: 90, status: 'WITHDRAWN' }))).toBe('The candidate withdrew this application.');
   });
@@ -144,10 +197,10 @@ describe('verdictSentence', () => {
 
 describe('pipelineSteps', () => {
   const stages = [
-    { id: 'onboard', name: 'Onboard', type: 'ONBOARD' as const, position: 3 },
-    { id: 'applied', name: 'Applied', type: 'POST_APPLICATION' as const, position: 0 },
-    { id: 'screen', name: 'Screening', type: 'SCREENING' as const, position: 1 },
-    { id: 'interview', name: 'Technical interview', type: 'INTERVIEW' as const, position: 2 },
+    { id: 'onboard', name: 'Onboard', type: 'ONBOARD' as const, position: 3, benchmark: null },
+    { id: 'applied', name: 'Applied', type: 'POST_APPLICATION' as const, position: 0, benchmark: null },
+    { id: 'screen', name: 'Screening', type: 'SCREENING' as const, position: 1, benchmark: null },
+    { id: 'interview', name: 'Technical interview', type: 'INTERVIEW' as const, position: 2, benchmark: 70 },
   ];
   const app = (reviewStatus: ApplicantReview['application']['reviewStatus']) =>
     ({ reviewStatus }) as ApplicantReview['application'];

@@ -1,5 +1,5 @@
 import { api } from './client';
-import type { ApplicantReview, PipelineBoard, Scorecard, ScorecardCriterionRequest } from './types';
+import type { ApplicantReview, PipelineBoard, Scorecard, ScorecardCriterionRequest, ScorecardSummary } from './types';
 
 /**
  * A vacancy's live pipeline board, moving candidates across it, and the
@@ -24,12 +24,27 @@ export const pipelineBoardApi = {
    * someone else changed the application since, the server refuses with 409. A
    * move into an interview round with no scorecard is refused with 422
    * `SCORECARD_REQUIRED`.
+   *
+   * <p>A move to the Onboard stage marks them hired. Moving a hired applicant
+   * back is refused with 422 unless `undoHire` says it is meant.</p>
    */
-  async move(applicationId: string, stageId: string, version: number): Promise<ApplicantReview> {
+  async move(
+    applicationId: string,
+    stageId: string,
+    version: number,
+    options: { undoHire?: boolean } = {},
+  ): Promise<ApplicantReview> {
     const { data } = await api.patch<ApplicantReview>(`/applications/${encodeURIComponent(applicationId)}/stage`, {
       stageId,
       version,
+      ...(options.undoHire ? { undoHire: true } : {}),
     });
+    return data;
+  },
+
+  /** Every interview round of the vacancy, in pipeline order. Other stages are left out. */
+  async scorecards(jobId: string, signal?: AbortSignal): Promise<ScorecardSummary[]> {
+    const { data } = await api.get<ScorecardSummary[]>(`/jobs/${encodeURIComponent(jobId)}/scorecards`, { signal });
     return data;
   },
 

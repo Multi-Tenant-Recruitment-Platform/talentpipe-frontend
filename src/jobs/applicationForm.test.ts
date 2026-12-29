@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  INITIAL_APPLICATION,
-  canAttachCv,
-  formatFileSize,
-  toApplicationRequest,
-  validateApplication,
-  validateResume,
-  type ApplicationFormValues,
-} from './applicationForm';
+import { formatFileSize, validateApplication, validateResume, type ApplicationFormValues } from './applicationForm';
 
 function makeFile(name: string, size = 1024) {
   const file = new File(['x'], name);
@@ -15,40 +7,29 @@ function makeFile(name: string, size = 1024) {
   return file;
 }
 
-const SAVED = { fileName: 'saved.pdf', sizeBytes: 10, url: null };
-const OUTSIDER = { inTalentPool: false, cv: null };
-const MEMBER = { inTalentPool: true, cv: null };
-const MEMBER_WITH_CV = { inTalentPool: true, cv: SAVED };
-const AGREED: ApplicationFormValues = { ...INITIAL_APPLICATION, consent: true };
-
-describe('canAttachCv', () => {
-  it('needs membership or the candidate’s own tick', () => {
-    expect(canAttachCv(INITIAL_APPLICATION, OUTSIDER)).toBe(false);
-    expect(canAttachCv({ ...INITIAL_APPLICATION, includeInTalentPool: true }, OUTSIDER)).toBe(true);
-    expect(canAttachCv(INITIAL_APPLICATION, MEMBER)).toBe(true);
-  });
-});
+const VALID: ApplicationFormValues = { phone: '', resume: makeFile('ada-cv.pdf'), consent: true };
+const PROFILE = { phone: '+94 77 123 4567', cv: null };
+const NO_PHONE = { ...PROFILE, phone: null };
+const WITH_CV = { ...PROFILE, cv: { fileName: 'saved.pdf', sizeBytes: 10, url: null } };
 
 describe('validateApplication', () => {
-  it('starts with nothing agreed to, and requires consent', () => {
-    expect(INITIAL_APPLICATION).toEqual({ includeInTalentPool: false, resume: null, consent: false });
-    expect(validateApplication(INITIAL_APPLICATION, OUTSIDER)).toEqual({ consent: expect.any(String) });
+  it('accepts a complete application', () => {
+    expect(validateApplication(VALID, PROFILE)).toEqual({});
   });
 
-  it('does not ask for a CV that could not be sent', () => {
-    expect(validateApplication(AGREED, OUTSIDER)).toEqual({});
-    expect(validateApplication({ ...AGREED, resume: makeFile('cv.png') }, OUTSIDER)).toEqual({});
+  it('requires a resume and consent', () => {
+    expect(Object.keys(validateApplication({ phone: '', resume: null, consent: false }, PROFILE))).toEqual(['resume', 'consent']);
   });
 
-  it('asks for a CV once one can be added', () => {
-    expect(validateApplication({ ...AGREED, includeInTalentPool: true }, OUTSIDER).resume).toBeTruthy();
-    expect(validateApplication(AGREED, MEMBER).resume).toBeTruthy();
-    expect(validateApplication({ ...AGREED, resume: makeFile('cv.pdf') }, MEMBER)).toEqual({});
+  it('requires a valid phone number only when the profile has none', () => {
+    expect(validateApplication(VALID, NO_PHONE).phone).toBe('Enter your phone number.');
+    expect(validateApplication({ ...VALID, phone: '123' }, NO_PHONE).phone).toMatch(/valid phone number/);
+    expect(validateApplication({ ...VALID, phone: '+94 77 123 4567' }, NO_PHONE)).toEqual({});
   });
 
-  it('does not ask for one when the profile already holds one, but still checks a chosen one', () => {
-    expect(validateApplication(AGREED, MEMBER_WITH_CV)).toEqual({});
-    expect(validateApplication({ ...AGREED, resume: makeFile('cv.png') }, MEMBER_WITH_CV).resume).toBeTruthy();
+  it('does not ask for a CV when the profile holds one, but still checks a chosen one', () => {
+    expect(validateApplication({ ...VALID, resume: null }, WITH_CV)).toEqual({});
+    expect(validateApplication({ ...VALID, resume: makeFile('cv.png') }, WITH_CV).resume).toMatch(/PDF or DOCX/);
   });
 });
 
@@ -75,11 +56,5 @@ describe('formatFileSize', () => {
     expect(formatFileSize(200)).toBe('1 KB');
     expect(formatFileSize(340 * 1024)).toBe('340 KB');
     expect(formatFileSize(1.25 * 1024 * 1024)).toBe('1.3 MB');
-  });
-});
-
-describe('toApplicationRequest', () => {
-  it.each([true, false])('sends the Talent Pool choice as made: %j', (includeInTalentPool) => {
-    expect(toApplicationRequest({ ...AGREED, includeInTalentPool })).toEqual({ consentGiven: true, includeInTalentPool });
   });
 });

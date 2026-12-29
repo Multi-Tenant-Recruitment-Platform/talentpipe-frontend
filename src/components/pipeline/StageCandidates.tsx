@@ -1,4 +1,4 @@
-import { ClockCircleOutlined, EyeOutlined } from '@ant-design/icons';
+import { CalendarOutlined, ClockCircleOutlined, EyeOutlined } from '@ant-design/icons';
 import { Spin, Table, Tooltip } from 'antd';
 import type { ColumnsType, SorterResult } from 'antd/es/table/interface';
 import type { HTMLAttributes, ReactNode } from 'react';
@@ -7,6 +7,7 @@ import {
   daysInStage,
   formatDaysInStage,
   isInactive,
+  isStale,
   STALE_DAYS,
   type StageSort,
 } from '../../dashboard/pipelineBoard';
@@ -15,6 +16,8 @@ import { ReviewStatusTag, ScoreBadge } from '../applicants/ApplicantsTable';
 import { Avatar } from '../dashboard/Avatar';
 import { Button } from '../ui/Button';
 import { MoveMenu } from './MoveMenu';
+import { moveTriggerId } from './moveTrigger';
+import { StageHistoryButton } from './StageHistoryButton';
 
 /** Above this many candidates, the table pages. */
 const PAGE_SIZE = 25;
@@ -29,30 +32,27 @@ function NotAvailable() {
   );
 }
 
-/** How closely the CV matches the job description in meaning: the figure, with a slim bar where there is room. */
-export function MatchValue({ card, bar = true }: Readonly<{ card: BoardCard; bar?: boolean }>) {
-  const match = card.semanticMatch ?? null;
-  if (match === null) return <NotAvailable />;
-  const value = Math.max(0, Math.min(100, Math.round(match)));
-  return (
-    <span className="inline-flex items-center gap-2">
-      <span className="w-9 text-small font-semibold tabular-nums text-slate-800">{value}%</span>
-      {bar && (
-        <span aria-hidden className="h-1.5 w-12 overflow-hidden rounded-pill bg-slate-100">
-          <span className="block h-full rounded-pill bg-primary-500" style={{ width: `${value}%` }} />
-        </span>
-      )}
-    </span>
-  );
+/** What the time column holds: the hire date where people are hired, else how long they have been in the stage. */
+function timeLabel(cards: BoardCard[]): string {
+  return cards.some((card) => card.reviewStatus === 'HIRED') ? 'Hired on' : 'In stage';
 }
 
-/** Days in the current stage; flagged once it reaches {@link STALE_DAYS}. */
+/** Days in the current stage; flagged once it reaches {@link STALE_DAYS}. For someone hired, the date instead. */
 export function DaysValue({ card, now }: Readonly<{ card: BoardCard; now: number }>) {
+  if (card.reviewStatus === 'HIRED') {
+    return card.hiredAt ? (
+      <time dateTime={card.hiredAt} className="whitespace-nowrap text-small tabular-nums text-slate-600">
+        {formatDate(card.hiredAt)}
+      </time>
+    ) : (
+      <NotAvailable />
+    );
+  }
   const days = daysInStage(card, now);
   if (days === null) return <NotAvailable />;
   const text = formatDaysInStage(days);
   const entered = card.stageEnteredAt ? `In this stage since ${formatDate(card.stageEnteredAt)}` : undefined;
-  if (days < STALE_DAYS) {
+  if (!isStale(card, now)) {
     return (
       <span className="whitespace-nowrap text-small tabular-nums text-slate-600" title={entered}>
         {text}
@@ -81,6 +81,9 @@ export interface MoveControls {
   /** Candidates whose move is waiting for the server. */
   pending: ReadonlySet<string>;
   onMove: (card: BoardCard, toStageId: string) => void;
+  /** Scheduling is a separate permission from moving; both are hidden without it. */
+  canSchedule?: boolean;
+  onSchedule?: (card: BoardCard) => void;
 }
 
 /** "Move to" for one candidate. Nothing for someone who may not move them, or a candidate out of the process. */
@@ -92,6 +95,7 @@ function MoveAction({ card, controls }: Readonly<{ card: BoardCard; controls: Mo
       {busy && <Spin size="small" aria-label="Moving" />}
       <MoveMenu
         look="button"
+        id={moveTriggerId(card.applicationId)}
         stages={controls.stages}
         currentStageId={card.stageId}
         disabled={busy}
@@ -99,6 +103,29 @@ function MoveAction({ card, controls }: Readonly<{ card: BoardCard; controls: Mo
         onSelect={(stageId) => controls.onMove(card, stageId)}
       />
     </span>
+  );
+}
+
+/** Books an interview for a candidate already in an interview stage. */
+function ScheduleAction({ card, controls }: Readonly<{ card: BoardCard; controls: MoveControls }>) {
+  const inInterview = controls.stages.some(
+    (stage) => stage.id === card.stageId && stage.type === 'INTERVIEW',
+  );
+  if (!controls.canSchedule || !controls.onSchedule || isInactive(card) || !inInterview) {
+    return null;
+  }
+  return (
+    <Tooltip title="Schedule interview">
+      <Button
+        size="sm"
+        variant="ghost"
+        icon={<CalendarOutlined aria-hidden />}
+        aria-label={`Schedule interview for ${card.candidateName}`}
+        onClick={() => controls.onSchedule?.(card)}
+      >
+        {null}
+      </Button>
+    </Tooltip>
   );
 }
 
@@ -172,13 +199,12 @@ function Applied({ card }: Readonly<{ card: BoardCard }>) {
 const HEADER_SORT: Partial<Record<string, { sort: StageSort; order: 'ascend' | 'descend' }>> = {
   candidate: { sort: 'name', order: 'ascend' },
   score: { sort: 'score', order: 'descend' },
-  match: { sort: 'match', order: 'descend' },
   days: { sort: 'days', order: 'descend' },
 };
 
 /**
  * A stage's candidates on a wide screen: one row each, with the figures a
- * recruiter compares — AI score, semantic match, days in the stage — and "Move
+ * recruiter compares — AI score and days in the stage — and "Move
  * to" and View at the row's end. Headers sort the same way as the Sort menu (one order,
  * kept in the address).
  */
@@ -190,6 +216,7 @@ export function StageCandidatesTable({
   onSortChange,
   empty,
   onOpen,
+  onHistory,
   controls,
   label,
 }: Readonly<{
@@ -200,6 +227,7 @@ export function StageCandidatesTable({
   onSortChange: (sort: StageSort) => void;
   empty: ReactNode;
   onOpen: (card: BoardCard) => void;
+  onHistory: (card: BoardCard) => void;
   controls: MoveControls;
   /** Names the table for a screen reader, when a stage shows two. */
   label: string;
@@ -233,14 +261,8 @@ export function StageCandidatesTable({
       render: (_, card) => <ScoreBadge row={card} thresholds={thresholds} />,
     },
     {
-      key: 'match',
-      title: <span title="Semantic match: how closely the CV matches the job description in meaning">Match</span>,
-      ...sortable('match'),
-      render: (_, card) => <MatchValue card={card} />,
-    },
-    {
       key: 'days',
-      title: 'In stage',
+      title: timeLabel(cards),
       ...sortable('days'),
       render: (_, card) => <DaysValue card={card} now={now} />,
     },
@@ -250,6 +272,8 @@ export function StageCandidatesTable({
       align: 'right',
       render: (_, card) => (
         <span className="inline-flex items-center justify-end gap-2">
+          <ScheduleAction card={card} controls={controls} />
+          <StageHistoryButton card={card} onHistory={onHistory} />
           <MoveAction card={card} controls={controls} />
           <ViewApplication card={card} onOpen={onOpen} />
         </span>
@@ -293,6 +317,7 @@ export function StageCandidateList({
   now,
   empty,
   onOpen,
+  onHistory,
   controls,
   label,
 }: Readonly<{
@@ -301,6 +326,7 @@ export function StageCandidateList({
   now: number;
   empty: ReactNode;
   onOpen: (card: BoardCard) => void;
+  onHistory: (card: BoardCard) => void;
   controls: MoveControls;
   label: string;
 }>) {
@@ -318,7 +344,7 @@ export function StageCandidateList({
               <ReviewStatusTag status={card.reviewStatus} />
             </CandidateIdentity>
           </div>
-          <dl className="m-0 mt-3 grid grid-cols-3 gap-2 rounded-lg bg-canvas p-3">
+          <dl className="m-0 mt-3 grid grid-cols-2 gap-2 rounded-lg bg-canvas p-3">
             <div className="min-w-0">
               <dt className="text-caption text-slate-500">AI score</dt>
               <dd className="m-0 mt-1">
@@ -326,13 +352,7 @@ export function StageCandidateList({
               </dd>
             </div>
             <div className="min-w-0">
-              <dt className="text-caption text-slate-500">Match</dt>
-              <dd className="m-0 mt-1">
-                <MatchValue card={card} bar={false} />
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-caption text-slate-500">In stage</dt>
+              <dt className="text-caption text-slate-500">{timeLabel([card])}</dt>
               <dd className="m-0 mt-1">
                 <DaysValue card={card} now={now} />
               </dd>
@@ -340,7 +360,11 @@ export function StageCandidateList({
           </dl>
           <div className="mt-3 flex items-center justify-between gap-2">
             <Applied card={card} />
-            <MoveAction card={card} controls={controls} />
+            <span className="inline-flex items-center gap-2">
+              <ScheduleAction card={card} controls={controls} />
+              <StageHistoryButton card={card} onHistory={onHistory} />
+              <MoveAction card={card} controls={controls} />
+            </span>
           </div>
         </li>
       ))}

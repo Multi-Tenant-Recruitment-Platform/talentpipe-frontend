@@ -13,6 +13,7 @@ import type {
   ReviewStatus,
   ScorecardRequiredDetails,
 } from '../api/types';
+import { awaitsRecruiter } from './applicants';
 import { STAGE_LABEL } from './pipelineTemplate';
 
 /**
@@ -31,7 +32,7 @@ export const STAGE_TYPE_LABEL: Record<PipelineStageType, string> = {
 /**
  * The colour of each kind of stage, from the design tokens only: slate for
  * applications coming in, violet for screening, the brand blue for interviews
- * and green for onboarding. Every stage of a kind shares its colour, so the
+ * and green for the hired. Every stage of a kind shares its colour, so the
  * colour says what a stage is, not which one; the type's icon and label say it
  * too, so nothing depends on colour alone.
  *
@@ -73,7 +74,7 @@ export function benchmarkFor(stage: Pick<BoardColumn, 'id' | 'position' | 'type'
 
 /** The template rule a stage card shows under its name: what it takes to pass the stage. */
 export interface StageRule {
-  /** Short, on one line: "Auto-advance ≥ 80 · Manual review ≥ 50". */
+  /** Short, on one line: "Strong match ≥ 80 · Possible match ≥ 50". */
   text: string;
   /** The same, one fact per line, for a narrow card. */
   lines: string[];
@@ -91,11 +92,11 @@ export function stageRule(
   { thresholds, benchmark }: Readonly<{ thresholds: ApplicantThresholds | null; benchmark: number | null }>,
 ): StageRule | null {
   if (stage.type === 'SCREENING' && thresholds?.fromPipeline) {
-    const lines = [`Auto-advance ≥ ${thresholds.auto}`, `Manual review ≥ ${thresholds.manual}`];
+    const lines = [`Strong match ≥ ${thresholds.auto}`, `Possible match ≥ ${thresholds.manual}`];
     return {
       text: lines.join(' · '),
       lines,
-      spoken: `auto-advance at ${thresholds.auto}, manual review at ${thresholds.manual}`,
+      spoken: `strong match from ${thresholds.auto}, possible match from ${thresholds.manual}`,
     };
   }
   if (stage.type === 'INTERVIEW' && benchmark !== null) {
@@ -108,7 +109,7 @@ export function stageRule(
 /**
  * How candidates leave a stage, in one sentence for the top of its list —
  * the server's own rules; a recruiter may also move someone by hand. Null when
- * there is nothing useful to say (the last stage, or a rule not known).
+ * there is nothing useful to say (a rule not known).
  */
 export function stageGuide(
   stage: Pick<BoardColumn, 'type'>,
@@ -116,19 +117,33 @@ export function stageGuide(
 ): string | null {
   switch (stage.type) {
     case 'POST_APPLICATION':
-      return 'New applications start here and move to screening once their CV is scored.';
+      return 'New applications start here. Open one to see its match score, then send it on or reject it.';
     case 'SCREENING':
       if (!thresholds?.fromPipeline) return null;
       return (
-        `A score of ${thresholds.auto} or more moves on to interview automatically. ` +
-        `${thresholds.manual}–${thresholds.auto - 1} waits here for a decision in Applicants. ` +
-        `Below ${thresholds.manual} is rejected here.`
+        `A score of ${thresholds.auto} or more is a strong match, ${thresholds.manual}–${thresholds.auto - 1} a possible one. ` +
+        'The score is advice: a recruiter sends each candidate on or rejects them.'
       );
     case 'INTERVIEW':
       return benchmark === null ? null : `Passing this round takes an interview score of ${benchmark} / 100 or more.`;
+    case 'ONBOARD':
+      return "Moving a candidate here marks them as hired. After that they can't be rejected or withdraw; moving them back undoes the hire.";
     default:
       return null;
   }
+}
+
+/** What a move does to a hire, so it can be confirmed first: makes one, undoes one, or neither. */
+export type HireChange = 'hire' | 'undo';
+
+export function hireChange(
+  card: Pick<BoardCard, 'reviewStatus' | 'stageId'>,
+  toStageId: string,
+  stages: Pick<BoardColumn, 'id' | 'type'>[],
+): HireChange | null {
+  if (card.stageId === toStageId) return null;
+  if (card.reviewStatus === 'HIRED') return 'undo';
+  return stages.find((stage) => stage.id === toStageId)?.type === 'ONBOARD' ? 'hire' : null;
 }
 
 /** Jobs whose title, department or location holds the search, ignoring case and extra spaces. */
@@ -229,12 +244,12 @@ export function replaceCard(board: PipelineBoard, next: BoardCard): PipelineBoar
  * move needs it) and its statuses.
  */
 export function confirmMove(board: PipelineBoard, review: ApplicantReview): PipelineBoard {
-  const { id, version, reviewStatus, status } = review.application;
+  const { id, version, reviewStatus, status, hiredAt = null } = review.application;
   return recount(
     board,
     board.cards.map((card) =>
       card.applicationId === id
-        ? { ...card, stageId: review.currentStageId ?? card.stageId, version, reviewStatus, status }
+        ? { ...card, stageId: review.currentStageId ?? card.stageId, version, reviewStatus, status, hiredAt }
         : card,
     ),
   );
@@ -253,22 +268,22 @@ export function needsScorecard(stage: Pick<BoardColumn, 'type' | 'scorecardDefin
   return stage.type === 'INTERVIEW' && stage.scorecardDefined === false;
 }
 
-/** The few numbers shown above the stages. */
+/** The few numbers shown above the stages. Whoever is on Onboard is hired, so no longer active. */
 export function boardSummary(board: PipelineBoard): {
   active: number;
   needReview: number;
   interviewing: number;
-  onboarded: number;
+  hired: number;
 } {
   let interviewing = 0;
-  let onboarded = 0;
+  let hired = 0;
   for (const stage of board.stages) {
     if (stage.type === 'INTERVIEW') interviewing += stage.count;
-    if (stage.type === 'ONBOARD') onboarded += stage.count;
+    if (stage.type === 'ONBOARD') hired += stage.count;
   }
-  const active = board.stages.reduce((sum, stage) => sum + stage.count, 0);
-  const needReview = board.cards.filter((card) => card.reviewStatus === 'MANUAL_REVIEW').length;
-  return { active, needReview, interviewing, onboarded };
+  const active = board.stages.reduce((sum, stage) => sum + stage.count, 0) - hired;
+  const needReview = board.cards.filter((card) => awaitsRecruiter(card.reviewStatus)).length;
+  return { active, needReview, interviewing, hired };
 }
 
 /** What a stage's card on the overview says about the people in it. */
@@ -276,7 +291,7 @@ export function stageStats(cards: BoardCard[]): { count: number; needReview: num
   const scores = cards.map((card) => card.score).filter((score): score is number => score !== null);
   return {
     count: cards.length,
-    needReview: cards.filter((card) => card.reviewStatus === 'MANUAL_REVIEW').length,
+    needReview: cards.filter((card) => awaitsRecruiter(card.reviewStatus)).length,
     averageScore: scores.length ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length) : null,
   };
 }
@@ -294,6 +309,12 @@ export function daysInStage(card: Pick<BoardCard, 'stageEnteredAt'>, now: number
   return Math.max(0, Math.floor((now - entered) / DAY_MS));
 }
 
+/** Whether a candidate has waited in their stage too long. Nobody hired is waiting for anything. */
+export function isStale(card: Pick<BoardCard, 'reviewStatus' | 'stageEnteredAt'>, now: number): boolean {
+  const days = daysInStage(card, now);
+  return !isInactive(card) && card.reviewStatus !== 'HIRED' && days !== null && days >= STALE_DAYS;
+}
+
 /** "Today", "1 day", "12 days". */
 export function formatDaysInStage(days: number): string {
   if (days === 0) return 'Today';
@@ -302,11 +323,10 @@ export function formatDaysInStage(days: number): string {
 
 // ---- One stage's list: search, filter and sort, kept in the address --------------------------------
 
-export type StageSort = 'score' | 'match' | 'days' | 'newest' | 'name';
+export type StageSort = 'score' | 'days' | 'newest' | 'name';
 
 export const STAGE_SORTS: { value: StageSort; label: string }[] = [
   { value: 'score', label: 'Highest AI score' },
-  { value: 'match', label: 'Best semantic match' },
   { value: 'days', label: 'Longest in stage' },
   { value: 'newest', label: 'Newest applications' },
   { value: 'name', label: 'Name' },
@@ -323,6 +343,7 @@ const REVIEW_STATUSES: ReviewStatus[] = [
   'AUTO_ADVANCED',
   'MANUAL_REVIEW',
   'ADVANCED_BY_RECRUITER',
+  'HIRED',
   'REJECTED',
   'WITHDRAWN',
 ];
@@ -355,8 +376,6 @@ export function sortStageCards(cards: BoardCard[], sort: StageSort, now: number)
   switch (sort) {
     case 'score':
       return sorted.sort((a, b) => nullsLast(a.score, b.score, true));
-    case 'match':
-      return sorted.sort((a, b) => nullsLast(a.semanticMatch ?? null, b.semanticMatch ?? null, true));
     case 'days':
       return sorted.sort((a, b) => nullsLast(daysInStage(a, now), daysInStage(b, now), true));
     case 'newest':
@@ -437,6 +456,7 @@ export function toApplicantRow(card: BoardCard, stages: BoardColumn[]): Applican
     scoreStatus: card.scoreStatus,
     reviewStatus: card.reviewStatus,
     currentStage: stage ? { id: stage.id, name: stage.name, type: stage.type } : null,
+    hiredAt: card.hiredAt,
   };
 }
 

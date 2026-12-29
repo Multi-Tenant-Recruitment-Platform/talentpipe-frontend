@@ -1,12 +1,15 @@
-import { HolderOutlined } from '@ant-design/icons';
+import { CalendarOutlined, HolderOutlined } from '@ant-design/icons';
 import { useDraggable } from '@dnd-kit/core';
-import { Spin } from 'antd';
+import { Spin, Tooltip } from 'antd';
 import type { ApplicantThresholds, BoardCard, BoardColumn } from '../../api/types';
 import { isInactive } from '../../dashboard/pipelineBoard';
-import { formatRelativeTime } from '../../utils/format';
+import { formatDate, formatRelativeTime } from '../../utils/format';
 import { ReviewStatusTag, ScoreBadge } from '../applicants/ApplicantsTable';
 import { Avatar } from '../dashboard/Avatar';
+import { Button } from '../ui/Button';
 import { MoveMenu } from './MoveMenu';
+import { moveTriggerId } from './moveTrigger';
+import { StageHistoryButton } from './StageHistoryButton';
 
 /** The face of a card: shared by the card in its column and the copy that follows the pointer. */
 function CardFace({
@@ -34,7 +37,15 @@ function CardFace({
           name
         )}
         <p className="m-0 mt-0.5 text-caption text-slate-500">
-          Applied <time dateTime={card.appliedAt}>{formatRelativeTime(card.appliedAt)}</time>
+          {card.hiredAt ? (
+            <>
+              Hired on <time dateTime={card.hiredAt}>{formatDate(card.hiredAt)}</time>
+            </>
+          ) : (
+            <>
+              Applied <time dateTime={card.appliedAt}>{formatRelativeTime(card.appliedAt)}</time>
+            </>
+          )}
         </p>
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
           <ScoreBadge row={card} thresholds={thresholds} />
@@ -64,7 +75,10 @@ export function CandidateCard({
   canMove,
   pending,
   onMove,
+  onHistory,
   onOpen,
+  canSchedule = false,
+  onSchedule,
 }: Readonly<{
   card: BoardCard;
   stages: BoardColumn[];
@@ -73,9 +87,17 @@ export function CandidateCard({
   /** The move is waiting for the server. */
   pending: boolean;
   onMove: (card: BoardCard, toStageId: string) => void;
+  onHistory: (card: BoardCard) => void;
   onOpen: (card: BoardCard) => void;
+  canSchedule?: boolean;
+  onSchedule?: (card: BoardCard) => void;
 }>) {
   const movable = canMove && !isInactive(card) && !!card.stageId;
+  const schedulable =
+    canSchedule &&
+    !!onSchedule &&
+    !isInactive(card) &&
+    stages.some((stage) => stage.id === card.stageId && stage.type === 'INTERVIEW');
   // No transform on the card itself: the copy in the DragOverlay follows the
   // pointer, and the card stays dimmed in its column to show where it came from.
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({
@@ -111,17 +133,34 @@ export function CandidateCard({
         </div>
       </div>
 
-      {movable && (
-        <div className="mt-3 flex justify-end border-0 border-t border-solid border-slate-100 pt-2">
+      <div className="mt-3 flex items-center justify-between gap-2 border-0 border-t border-solid border-slate-100 pt-2">
+        <span className="inline-flex items-center gap-1">
+          <StageHistoryButton card={card} onHistory={onHistory} />
+          {schedulable && (
+            <Tooltip title="Schedule interview">
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<CalendarOutlined aria-hidden />}
+                aria-label={`Schedule interview for ${card.candidateName}`}
+                onClick={() => onSchedule?.(card)}
+              >
+                {null}
+              </Button>
+            </Tooltip>
+          )}
+        </span>
+        {movable && (
           <MoveMenu
+            id={moveTriggerId(card.applicationId)}
             stages={stages}
             currentStageId={card.stageId}
             disabled={pending}
             ariaLabel={`Move ${card.candidateName} to another stage`}
             onSelect={(stageId) => onMove(card, stageId)}
           />
-        </div>
-      )}
+        )}
+      </div>
 
       {pending && (
         <span className="absolute top-2 right-2">

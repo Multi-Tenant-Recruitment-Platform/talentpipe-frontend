@@ -35,7 +35,6 @@ const BOARD = {
       appliedAt: '2026-12-23T10:27:45.989073Z',
       stageId: SCREENING,
       version: 2,
-      semanticMatch: null,
       stageEnteredAt: '2026-12-24T11:27:46.653085Z',
     },
   ],
@@ -54,6 +53,12 @@ describe('pipeline board API', () => {
     await expect(pipelineBoardApi.board(JOB, { includeInactive: true })).resolves.toEqual(BOARD);
     expect(new URL(asked).pathname).toMatch(new RegExp(`/jobs/${JOB}/board$`));
     expect(new URL(asked).searchParams.get('includeInactive')).toBe('true');
+  });
+
+  it('reads the interview rounds of a vacancy', async () => {
+    const rounds = [{ stageId: INTERVIEW, stageName: 'Technical interview', position: 2, defined: true, criterionCount: 3 }];
+    server.use(http.get(`*/api/v1/jobs/${JOB}/scorecards`, () => HttpResponse.json(rounds)));
+    await expect(pipelineBoardApi.scorecards(JOB)).resolves.toEqual(rounds);
   });
 
   it('moves with the stage and the version on the board', async () => {

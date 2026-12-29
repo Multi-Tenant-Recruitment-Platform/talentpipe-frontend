@@ -4,6 +4,7 @@ import { AuthProvider } from './auth/AuthContext';
 import { LoginRedirect } from './components/auth/LoginRedirect';
 import { RegisterRedirect } from './components/auth/RegisterRedirect';
 import { Layout } from './components/Layout';
+import { PageErrorBoundary } from './components/PageErrorBoundary';
 import { PageLoader } from './components/PageLoader';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { RequirePermission } from './components/RequirePermission';
@@ -24,6 +25,8 @@ const DashboardLayout = lazy(() => import('./layouts/DashboardLayout').then((m) 
 const AcceptInvitePage = lazy(() => import('./pages/AcceptInvitePage').then((m) => ({ default: m.AcceptInvitePage })));
 const ApplyPage = lazy(() => import('./pages/ApplyPage').then((m) => ({ default: m.ApplyPage })));
 const MyApplicationsPage = lazy(() => import('./pages/MyApplicationsPage').then((m) => ({ default: m.MyApplicationsPage })));
+const MyInterviewsPage = lazy(() => import('./pages/MyInterviewsPage').then((m) => ({ default: m.MyInterviewsPage })));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
 const CandidateProfilePage = lazy(() => import('./pages/CandidateProfilePage').then((m) => ({ default: m.CandidateProfilePage })));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
@@ -62,6 +65,12 @@ const VacancyApplicantsPage = lazy(() =>
 );
 const ApplicantPanelRoute = lazy(() =>
   import('./pages/dashboard/VacancyApplicantsPage').then((m) => ({ default: m.ApplicantPanelRoute })),
+);
+const InterviewerInterviewsPage = lazy(() =>
+  import('./pages/dashboard/InterviewerInterviewsPage').then((m) => ({ default: m.InterviewerInterviewsPage })),
+);
+const InterviewFeedbackRoute = lazy(() =>
+  import('./pages/dashboard/InterviewerInterviewsPage').then((m) => ({ default: m.InterviewFeedbackRoute })),
 );
 const VacancyDetailPage = lazy(() => import('./pages/dashboard/VacancyDetailPage').then((m) => ({ default: m.VacancyDetailPage })));
 
@@ -119,6 +128,24 @@ export default function App() {
               </ProtectedRoute>
             }
           />
+          {/* My interviews: only the candidate's own interviews, with calendar files. */}
+          <Route
+            path="/interviews"
+            element={
+              <ProtectedRoute requires="applications.viewOwn">
+                <MyInterviewsPage />
+              </ProtectedRoute>
+            }
+          />
+          {/* The candidate's notifications. A company member's are in their workspace. */}
+          <Route
+            path="/notifications"
+            element={
+              <ProtectedRoute requires="applications.viewOwn" redirectTo="/dashboard/notifications">
+                <NotificationsPage />
+              </ProtectedRoute>
+            }
+          />
           {/* Any other public URL: a 404 inside the site chrome, not a blank page. */}
           <Route path="*" element={<NotFoundPage />} />
         </Route>
@@ -130,9 +157,11 @@ export default function App() {
           path="/dashboard"
           element={
             <ProtectedRoute requires="dashboard.view" redirectTo="/">
-              <Suspense fallback={<PageLoader />}>
-                <DashboardLayout />
-              </Suspense>
+              <PageErrorBoundary>
+                <Suspense fallback={<PageLoader />}>
+                  <DashboardLayout />
+                </Suspense>
+              </PageErrorBoundary>
             </ProtectedRoute>
           }
         >
@@ -210,6 +239,28 @@ export default function App() {
           >
             <Route path=":applicationId" element={<ApplicantPanelRoute />} />
           </Route>
+          {/* An interviewer's own interviews, and the feedback form for one of
+              them as a child route over the list. Only for members who conduct
+              interviews. */}
+          <Route
+            path="interviews"
+            element={
+              <RequirePermission permission="interviews.conduct">
+                <InterviewerInterviewsPage />
+              </RequirePermission>
+            }
+          >
+            <Route path=":interviewId/feedback" element={<InterviewFeedbackRoute />} />
+          </Route>
+          {/* Every member has notifications; the server returns only their own. */}
+          <Route
+            path="notifications"
+            element={
+              <RequirePermission permission="dashboard.view">
+                <NotificationsPage />
+              </RequirePermission>
+            }
+          />
           <Route
             path="pipeline"
             element={

@@ -9,7 +9,7 @@ import {
   TeamOutlined,
 } from '@ant-design/icons';
 import { Radio, Skeleton } from 'antd';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { BoardCard, PipelineBoard as PipelineBoardData } from '../../api/types';
 import { useCan } from '../../auth/useCan';
@@ -32,9 +32,13 @@ import { useJobPipeline } from '../../dashboard/useJobPipeline';
 import { usePipelineActions } from '../../dashboard/usePipelineActions';
 import { usePipelineBoard } from '../../dashboard/usePipelineBoard';
 import { ApplicantReviewDrawer } from '../applicants/ApplicantReviewDrawer';
+import { StageHistoryDrawer } from '../applicants/StageHistoryDrawer';
+import { ScheduleInterviewModal } from '../interviews/ScheduleInterviewModal';
 import { EmptyState } from '../dashboard/EmptyState';
 import { ErrorState } from '../dashboard/ErrorState';
+import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
+import { HireDialog } from './HireDialog';
 import { KanbanView } from './KanbanView';
 import { PipelineNotices } from './PipelineNotices';
 import { ScorecardDrawer } from './ScorecardDrawer';
@@ -83,13 +87,15 @@ function PipelineSkeleton() {
  * board, or uses "Move to" there and in a stage's list; everyone else sees no
  * move controls. A move shows at once and goes back if the server refuses. A
  * move into an interview round with no scorecard is refused with a way to
- * define the scorecard right here, then to move again.</p>
+ * define the scorecard right here, then to move again. A move that marks
+ * someone hired, or undoes it, asks first.</p>
  */
 export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; jobTitle?: string }>) {
   const allow = useCan();
   const canMove = allow('pipeline.manage');
   const canDefineScorecard = allow('scorecards.edit');
   const canOpenApplicants = allow('jobs.view');
+  const canSchedule = allow('interviews.schedule');
   const [params, setParams] = useSearchParams();
   const view = parsePipelineView(params);
   const query = useMemo(() => parseStageQuery(params), [params]);
@@ -98,7 +104,11 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
   const board = state.status === 'ready' ? state.board : null;
   const actions = usePipelineActions({ board, move, scorecardSaved });
   const { editing } = actions;
+  const content = useRef<HTMLDivElement>(null);
   const [showInactive, setShowInactive] = useState(false);
+  const [historyFor, setHistoryFor] = useState<BoardCard | null>(null);
+  const [scheduleFor, setScheduleFor] = useState<BoardCard | null>(null);
+  const [scheduleNotice, setScheduleNotice] = useState<string | null>(null);
   // When "days in stage" is counted to. Fixed while the page is open, so a list doesn't reorder on its own.
   const [now] = useState(() => Date.now());
 
@@ -174,8 +184,11 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
         showInactive={showInactive}
         onShowInactiveChange={setShowInactive}
         onMove={onMove}
+        onHistory={setHistoryFor}
         onOpen={openApplicant}
         onDragging={setDragging}
+        canSchedule={canSchedule}
+        onSchedule={setScheduleFor}
       />
     );
   } else if (unknownStage) {
@@ -208,8 +221,16 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
         canOpenApplicants={canOpenApplicants}
         pipeline={pipeline}
         onDefineScorecard={(stage) => actions.defineScorecard(stage.id)}
+        onHistory={setHistoryFor}
         onOpen={openApplicant}
-        controls={{ stages: data.stages, canMove, pending, onMove }}
+        controls={{
+          stages: data.stages,
+          canMove,
+          pending,
+          onMove,
+          canSchedule,
+          onSchedule: setScheduleFor,
+        }}
       />
     );
   } else {
@@ -263,13 +284,32 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
       <p className="m-0 mb-4 flex max-w-prose items-start gap-1.5 text-caption text-slate-500">
         <InfoCircleOutlined aria-hidden className="mt-0.5 text-slate-400" />
         {canMove
-          ? 'Candidates move on by their screening score. You can also move them yourself: drag a card on the Kanban board, or use Move to.'
+          ? 'You decide who moves on; the AI score is advice. Drag a card on the Kanban board, or use Move to.'
           : 'You can view this pipeline. Moving candidates needs permission to manage applicants.'}
       </p>
 
+      {scheduleNotice && (
+        <Alert tone="success" className="mb-4">
+          {scheduleNotice}
+        </Alert>
+      )}
+
       <PipelineNotices actions={actions} canDefineScorecard={canDefineScorecard} />
 
-      {body}
+      {/* Takes focus once a hire is confirmed: the card, and the control that asked, move away. */}
+      <div ref={content} tabIndex={-1} className="outline-none">
+        {body}
+      </div>
+
+      <HireDialog
+        confirming={actions.confirming}
+        blind={data.blind}
+        onConfirm={() => {
+          content.current?.focus({ preventScroll: true });
+          void actions.confirmHireChange();
+        }}
+        onCancel={actions.cancelHireChange}
+      />
 
       {editing && (
         <ScorecardDrawer
@@ -280,6 +320,29 @@ export function PipelineBoard({ jobId, jobTitle }: Readonly<{ jobId: string; job
           stageName={editing.stageName}
           onClose={actions.closeScorecard}
           onSaved={() => actions.onScorecardSaved(editing.stageId)}
+        />
+      )}
+
+      {historyFor && (
+        <StageHistoryDrawer
+          applicationId={historyFor.applicationId}
+          candidateName={historyFor.candidateName}
+          open
+          onClose={() => setHistoryFor(null)}
+        />
+      )}
+
+      {scheduleFor && (
+        <ScheduleInterviewModal
+          key={scheduleFor.applicationId}
+          open
+          applicationId={scheduleFor.applicationId}
+          jobId={jobId}
+          candidateName={scheduleFor.candidateName}
+          stages={data.stages}
+          defaultStageId={scheduleFor.stageId}
+          onClose={() => setScheduleFor(null)}
+          onSaved={() => setScheduleNotice(`Interview scheduled for ${scheduleFor.candidateName}.`)}
         />
       )}
 

@@ -16,15 +16,16 @@ import {
   TrophyOutlined,
 } from '@ant-design/icons';
 import { Segmented } from 'antd';
-import { useState } from 'react';
+import { useEffect, useState, type Ref } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { withdrawApplication } from '../api/applications';
+import { apiErrorMessage } from '../api/client';
 import {
-  APPLICATION_STAGES,
+  applicationProgress,
   applicationStatusMeta,
   inView,
+  isFinished,
   progressCounts,
-  STAGE_LABELS,
-  stageIndex,
   viewCounts,
   type ApplicationStage,
   type AppliedJob,
@@ -38,8 +39,11 @@ import { EmptyState } from '../components/dashboard/EmptyState';
 import { ErrorState, RowsSkeleton } from '../components/dashboard/ErrorState';
 import { HeroBackdrop, heroSurface } from '../components/jobs/HeroBand';
 import { Button } from '../components/ui/Button';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import type { IconComponent } from '../components/ui/icon';
+import { LINKED_APPLICATION } from '../notifications/notifications';
 import { formatDate, formatRelativeTime } from '../utils/format';
+import { linkedItemClass, useLinkedVisit, useScrollToLinked } from '../utils/useLinkedItem';
 
 /**
  * Applied jobs — every job the signed-in candidate has applied for, and where
@@ -57,9 +61,9 @@ const VIEW_LABELS: Record<ApplicationsView, string> = { all: 'All', active: 'Act
 const STAGE_ICONS: Record<ApplicationStage, IconComponent> = {
   APPLIED: SendOutlined,
   IN_REVIEW: EyeOutlined,
-  SHORTLISTED: StarOutlined,
   INTERVIEW: TeamOutlined,
-  OFFERED: TrophyOutlined,
+  HIRED: TrophyOutlined,
+  CLOSED: CloseCircleOutlined,
 };
 
 /** The icon beside each status message. */
@@ -69,6 +73,7 @@ const STATUS_ICONS: Record<string, IconComponent> = {
   SHORTLISTED: StarOutlined,
   INTERVIEW: CalendarOutlined,
   OFFERED: TrophyOutlined,
+  HIRED: TrophyOutlined,
   REJECTED: CloseCircleOutlined,
   WITHDRAWN: RollbackOutlined,
 };
@@ -80,16 +85,17 @@ const panel = 'overflow-hidden rounded-2xl border border-slate-200 bg-surface sh
  * tick, the current step haloed with its own icon, the rest outlined and
  * numbered. The lines between them fill as the application moves along.
  */
-function StageStepper({ status, tone }: Readonly<{ status: string; tone: StatusTone }>) {
-  const at = stageIndex(status);
+function StageStepper({ job, tone }: Readonly<{ job: AppliedJob; tone: StatusTone }>) {
+  const progress = applicationProgress(job);
   return (
     <ol aria-label="Application progress" className="m-0 flex list-none p-0">
-      {APPLICATION_STAGES.map((stage, i) => {
-        const state = i < at ? 'done' : i === at ? 'current' : 'upcoming';
-        const Glyph = STAGE_ICONS[stage];
+      {progress.steps.map((step, i) => {
+        const state =
+          i === progress.current ? 'current' : i < progress.current && i <= progress.done ? 'done' : 'upcoming';
+        const Glyph = STAGE_ICONS[step.key];
         return (
           <li
-            key={stage}
+            key={step.key}
             aria-current={state === 'current' ? 'step' : undefined}
             className="flex min-w-0 flex-1 flex-col items-center text-center"
           >
@@ -97,7 +103,9 @@ function StageStepper({ status, tone }: Readonly<{ status: string; tone: StatusT
               {i > 0 && (
                 <span
                   aria-hidden="true"
-                  className={`absolute top-1/2 right-1/2 h-0.5 w-full -translate-y-1/2 ${i <= at ? tone.solid : 'bg-slate-200'}`}
+                  className={`absolute top-1/2 right-1/2 h-0.5 w-full -translate-y-1/2 ${
+                    i <= progress.done ? tone.solid : 'bg-slate-200'
+                  }`}
                 />
               )}
               {state === 'current' ? (
@@ -122,11 +130,11 @@ function StageStepper({ status, tone }: Readonly<{ status: string; tone: StatusT
                 state === 'current' ? 'font-semibold text-slate-900' : state === 'done' ? 'text-slate-700' : 'text-slate-500'
               }`}
             >
-              {STAGE_LABELS[stage]}
+              {step.label}
             </span>
             {/* The labels are hidden on phones; the step and its state still are not. */}
             <span className="sr-only sm:hidden">
-              {STAGE_LABELS[stage]}
+              {step.label}
               {state === 'done' ? ', done' : ''}
             </span>
           </li>
@@ -136,13 +144,26 @@ function StageStepper({ status, tone }: Readonly<{ status: string; tone: StatusT
   );
 }
 
-function AppliedJobCard({ job }: Readonly<{ job: AppliedJob }>) {
+function AppliedJobCard({
+  job,
+  onWithdraw,
+  linkedRef,
+}: Readonly<{
+  job: AppliedJob;
+  onWithdraw: () => void;
+  /** Set on the one a notification points at, which is framed. */
+  linkedRef?: Ref<HTMLLIElement>;
+}>) {
   const meta = applicationStatusMeta(job.status);
-  const onTrack = stageIndex(job.status) >= 0;
   const StatusGlyph = STATUS_ICONS[job.status] ?? InfoCircleOutlined;
 
   return (
-    <li className="relative overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-xs transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:transition-none motion-reduce:hover:translate-y-0">
+    <li
+      ref={linkedRef}
+      tabIndex={linkedRef ? -1 : undefined}
+      aria-current={linkedRef ? 'true' : undefined}
+      className={`relative overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-xs transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${linkedRef ? linkedItemClass : ''}`}
+    >
       {/* The status colour runs down the card's edge, so the list scans by colour. */}
       <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1 ${meta.tone.solid}`} />
 
@@ -173,7 +194,13 @@ function AppliedJobCard({ job }: Readonly<{ job: AppliedJob }>) {
                 <CalendarOutlined aria-hidden className="text-[13px]" />
                 Applied on <time dateTime={job.submittedAt}>{formatDate(job.submittedAt)}</time>
               </span>
-              {job.updatedAt && (
+              {job.hiredAt && (
+                <span className="inline-flex items-center gap-1.5">
+                  <TrophyOutlined aria-hidden className="text-[13px]" />
+                  Hired on <time dateTime={job.hiredAt}>{formatDate(job.hiredAt)}</time>
+                </span>
+              )}
+              {job.updatedAt && !job.hiredAt && (
                 <span className="inline-flex items-center gap-1.5">
                   <ClockCircleOutlined aria-hidden className="text-[13px]" />
                   Updated <time dateTime={job.updatedAt}>{formatRelativeTime(job.updatedAt)}</time>
@@ -194,10 +221,20 @@ function AppliedJobCard({ job }: Readonly<{ job: AppliedJob }>) {
                 <ArrowRightOutlined aria-hidden className="text-[12px]" />
               </Link>
             )}
+            {!isFinished(job.status) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={`Withdraw your application for ${job.jobTitle}`}
+                onClick={onWithdraw}
+              >
+                Withdraw
+              </Button>
+            )}
           </div>
         </div>
 
-        {onTrack && <StageStepper status={job.status} tone={meta.tone} />}
+        <StageStepper job={job} tone={meta.tone} />
 
         {meta.description && (
           <p className={`m-0 flex items-start gap-2.5 rounded-xl px-4 py-3 text-small font-medium ${meta.tone.soft} ${meta.tone.text}`}>
@@ -234,14 +271,39 @@ function LiveIndicator() {
 }
 
 export function MyApplicationsPage() {
-  const { state, retry } = useMyApplications();
+  const linked = useLinkedVisit(LINKED_APPLICATION);
+  const { state, retry } = useMyApplications(linked.visit);
   const [view, setView] = useState<ApplicationsView>('all');
   const navigate = useNavigate();
+  const [withdrawing, setWithdrawing] = useState<AppliedJob | null>(null);
+  const [sending, setSending] = useState(false);
+  const [withdrawError, setWithdrawError] = useState<string | null>(null);
+
+  async function withdraw() {
+    if (!withdrawing) return;
+    setSending(true);
+    setWithdrawError(null);
+    try {
+      await withdrawApplication(withdrawing.id);
+      setWithdrawing(null);
+      retry();
+    } catch (err: unknown) {
+      setWithdrawError(apiErrorMessage(err, "We couldn't withdraw this application. Try again in a moment."));
+    } finally {
+      setSending(false);
+    }
+  }
 
   const jobs = state.status === 'ready' ? state.jobs : null;
   const counts = viewCounts(jobs ?? []);
   const progress = progressCounts(jobs ?? []);
   const shown = (jobs ?? []).filter((job) => inView(job, view));
+
+  const linkedRef = useScrollToLinked(linked.visit, shown.some((job) => job.id === linked.id));
+  // The one a notification points at may be hidden by the filter.
+  useEffect(() => {
+    if (linked.visit) setView('all');
+  }, [linked.visit]);
 
   let body;
   if (state.status === 'loading') {
@@ -262,7 +324,7 @@ export function MyApplicationsPage() {
         <EmptyState
           icon={SolutionOutlined}
           title="No applications yet"
-          description="Jobs you apply for will appear here, so you can follow each one from review to offer."
+          description="Jobs you apply for will appear here, so you can follow each one from review to hire."
           action={
             <Button variant="primary" icon={<SearchOutlined aria-hidden />} onClick={() => navigate('/')}>
               Browse jobs
@@ -293,15 +355,23 @@ export function MyApplicationsPage() {
               title={view === 'closed' ? 'No closed applications' : 'No active applications'}
               description={
                 view === 'closed'
-                  ? 'Applications that are rejected or withdrawn will show here.'
-                  : 'Every application you have sent has been closed. Find your next role on the job board.'
+                  ? 'Applications that end, because you are hired, rejected or withdraw, will show here.'
+                  : 'Every application you have sent has ended. Find your next role on the job board.'
               }
             />
           </div>
         ) : (
           <ul aria-label="Your applications" className="m-0 flex list-none flex-col gap-4 p-0">
             {shown.map((job) => (
-              <AppliedJobCard key={job.id} job={job} />
+              <AppliedJobCard
+                key={job.id}
+                job={job}
+                linkedRef={job.id === linked.id ? linkedRef : undefined}
+                onWithdraw={() => {
+                  setWithdrawError(null);
+                  setWithdrawing(job);
+                }}
+              />
             ))}
           </ul>
         )}
@@ -321,22 +391,45 @@ export function MyApplicationsPage() {
               Every job you have applied for, and where each application stands.
             </p>
           </div>
-          <Button variant="primary" icon={<SearchOutlined aria-hidden />} onClick={() => navigate('/')}>
-            Find more jobs
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button icon={<CalendarOutlined aria-hidden />} onClick={() => navigate('/interviews')}>
+              My interviews
+            </Button>
+            <Button variant="primary" icon={<SearchOutlined aria-hidden />} onClick={() => navigate('/')}>
+              Find more jobs
+            </Button>
+          </div>
         </div>
 
         {jobs && counts.all > 0 && (
           <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
             <HeroStat value={counts.all} label={counts.all === 1 ? 'Application' : 'Applications'} />
             <HeroStat value={counts.active} label="In progress" />
-            <HeroStat value={progress.shortlisted} label="Shortlisted or further" />
-            <HeroStat value={progress.offers} label={progress.offers === 1 ? 'Offer' : 'Offers'} />
+            <HeroStat value={progress.interviewing} label="Interviewing or further" />
+            <HeroStat value={progress.hired} label="Hired" />
           </div>
         )}
       </header>
 
       {body}
+
+      <ConfirmDialog
+        open={withdrawing !== null}
+        title="Withdraw this application?"
+        description={
+          <>
+            The company will be told you withdrew from <strong>{withdrawing?.jobTitle}</strong>. This can&rsquo;t be
+            undone, and you won&rsquo;t be able to apply for this job again.
+          </>
+        }
+        confirmLabel="Withdraw application"
+        busyLabel="Withdrawing…"
+        cancelLabel="Keep application"
+        busy={sending}
+        error={withdrawError}
+        onConfirm={() => void withdraw()}
+        onCancel={() => setWithdrawing(null)}
+      />
     </div>
   );
 }

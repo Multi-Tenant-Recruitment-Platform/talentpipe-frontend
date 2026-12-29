@@ -1,6 +1,6 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CandidateApplicationResponse, JobDetail } from '../api/types';
 
@@ -11,7 +11,8 @@ import type { CandidateApplicationResponse, JobDetail } from '../api/types';
 
 const listMyApplications = vi.fn<() => Promise<CandidateApplicationResponse[]>>();
 const getPublicJob = vi.fn<(id: string) => Promise<JobDetail | null>>();
-vi.mock('../api/applications', () => ({ listMyApplications }));
+const withdrawApplication = vi.fn<(id: string) => Promise<void>>();
+vi.mock('../api/applications', () => ({ listMyApplications, withdrawApplication }));
 vi.mock('../api/publicJobs', () => ({ getPublicJob }));
 
 const { MyApplicationsPage } = await import('./MyApplicationsPage');
@@ -72,6 +73,28 @@ afterEach(() => {
 });
 
 describe('MyApplicationsPage', () => {
+  it('frames the application a notification points at, reading the list again and lifting the filter', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <Link to="/?application=a-2">the notification</Link>
+        <MyApplicationsPage />
+      </MemoryRouter>,
+    );
+    await screen.findByRole('heading', { name: 'Data Analyst' });
+    await user.click(screen.getByText('Active (1)'));
+    expect(screen.queryByRole('heading', { name: 'Front Office Executive' })).not.toBeInTheDocument();
+    expect(listMyApplications).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('link', { name: 'the notification' }));
+
+    await screen.findByRole('heading', { name: 'Front Office Executive' });
+    expect(rowFor('Front Office Executive')).toHaveAttribute('aria-current', 'true');
+    expect(rowFor('Front Office Executive')).toHaveFocus();
+    expect(rowFor('Data Analyst')).not.toHaveAttribute('aria-current');
+    expect(listMyApplications).toHaveBeenCalledTimes(2);
+  });
+
   it('lists each application with its company, date and colour-coded status', async () => {
     renderPage();
     const analyst = await screen.findByRole('heading', { name: 'Data Analyst' });
@@ -84,7 +107,7 @@ describe('MyApplicationsPage', () => {
     expect(within(row).getByRole('list', { name: 'Application progress' })).toBeInTheDocument();
   });
 
-  it('shows a closed advert without a link, and a rejection without the progress track', async () => {
+  it('shows a closed advert without a link, and a rejection on the Closed step', async () => {
     renderPage();
     await screen.findByRole('heading', { name: 'Front Office Executive' });
     const row = rowFor('Front Office Executive');
@@ -92,19 +115,30 @@ describe('MyApplicationsPage', () => {
     expect(within(row).queryByRole('link')).not.toBeInTheDocument();
     expect(within(row).getByText(/Listing closed/)).toBeInTheDocument();
     expect(within(row).getByText('Rejected')).toHaveClass('bg-error-bg');
-    expect(within(row).queryByRole('list', { name: 'Application progress' })).not.toBeInTheDocument();
+    const track = within(row).getByRole('list', { name: 'Application progress' });
+    const current = within(track)
+      .getAllByRole('listitem')
+      .find((item) => item.getAttribute('aria-current') === 'step');
+    expect(current).toHaveTextContent('Closed');
     expect(within(row).getByText(/Updated/)).toBeInTheDocument();
   });
 
-  it('marks the current step on the track', async () => {
-    listMyApplications.mockResolvedValue([application({ status: 'SHORTLISTED' })]);
+  it('marks the current real stage on the track', async () => {
+    listMyApplications.mockResolvedValue([
+      application({ status: 'SHORTLISTED', currentStageType: 'INTERVIEW' }),
+    ]);
     renderPage();
     await screen.findByRole('heading', { name: 'Data Analyst' });
     const track = screen.getByRole('list', { name: 'Application progress' });
     const current = within(track)
       .getAllByRole('listitem')
       .find((item) => item.getAttribute('aria-current') === 'step');
-    expect(current).toHaveTextContent('Shortlisted');
+    expect(current).toHaveTextContent('Interview');
+    const steps = within(track).getAllByRole('listitem').map((item) => item.textContent);
+    expect(steps).toHaveLength(4);
+    expect(steps.join(' ')).toContain('Applied');
+    expect(steps.join(' ')).toContain('In review');
+    expect(steps.join(' ')).toContain('Hired');
   });
 
   it('filters to active or closed applications', async () => {
@@ -119,6 +153,57 @@ describe('MyApplicationsPage', () => {
     await user.click(screen.getByText('Active (1)'));
     expect(screen.getByRole('heading', { name: 'Data Analyst' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Front Office Executive' })).not.toBeInTheDocument();
+  });
+
+  it('withdraws an open application after asking, and offers nothing on a closed one', async () => {
+    const user = userEvent.setup();
+    withdrawApplication.mockResolvedValue(undefined);
+    renderPage();
+    await screen.findByRole('heading', { name: 'Data Analyst' });
+    expect(within(rowFor('Front Office Executive')).queryByRole('button', { name: /Withdraw/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Withdraw your application for Data Analyst' }));
+    const dialog = screen.getByRole('alertdialog', { name: 'Withdraw this application?' });
+    expect(withdrawApplication).not.toHaveBeenCalled();
+    listMyApplications.mockResolvedValue([{ ...APPLICATIONS[0], status: 'WITHDRAWN' }, APPLICATIONS[1]]);
+    await user.click(within(dialog).getByRole('button', { name: 'Withdraw application' }));
+
+    expect(withdrawApplication).toHaveBeenCalledWith('a-1');
+    expect(await screen.findByText('Withdrawn', { selector: '.ant-tag' })).toBeInTheDocument();
+  });
+
+  it('shows a hire with its date under Closed, with nothing left to withdraw', async () => {
+    listMyApplications.mockResolvedValue([
+      ...APPLICATIONS,
+      application({
+        id: 'a-3',
+        jobId: 'j-3',
+        jobTitle: 'Technical Writer',
+        status: 'HIRED',
+        currentStageType: 'ONBOARD',
+        updatedAt: '2026-12-20T10:00:00Z',
+        hiredAt: '2026-12-20T10:00:00Z',
+      }),
+    ]);
+    renderPage();
+    await screen.findByRole('heading', { name: 'Technical Writer' });
+    await userEvent.setup().click(screen.getByText('Closed (2)'));
+
+    const row = rowFor('Technical Writer');
+    expect(row).toHaveTextContent('Hired on Dec 20, 2026');
+    expect(row).toHaveTextContent('Congratulations, you got the job.');
+    expect(row.querySelector('[aria-current="step"]')).toHaveTextContent('Hired');
+    expect(within(row).queryByRole('button', { name: /Withdraw/ })).not.toBeInTheDocument();
+  });
+
+  it('says why when an application cannot be withdrawn', async () => {
+    const user = userEvent.setup();
+    withdrawApplication.mockRejectedValue(new Error('offline'));
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Withdraw your application for Data Analyst' }));
+    await user.click(screen.getByRole('button', { name: 'Withdraw application' }));
+
+    expect(await screen.findByText(/couldn't withdraw this application/)).toBeInTheDocument();
   });
 
   it('invites a candidate with no applications to browse jobs', async () => {

@@ -18,8 +18,8 @@ subset of the same chrome:
 
 - `HR_MANAGER` — works the pipeline day to day; may move candidates between
   stages and read settings, but cannot manage the team.
-- `INTERVIEWER` — read-only participant: overview, pipeline, company profile,
-  job browsing.
+- `INTERVIEWER` — sees the jobs they interview for, and has their own page of
+  upcoming interviews and feedback still owed. Changes nothing else.
 - `CANDIDATE` — outside the workspace entirely. One account, used to browse
   open positions across every hiring company and to track their own
   applications. Deliberately secondary in design investment today.
@@ -46,11 +46,13 @@ board that stores candidate records. Funnel analytics, recruitment-health
 signals and candidate scoring are the mechanism meant to separate TalentPipe
 from a conventional ATS or a spreadsheet.
 
-**This is a committed product direction, not a shipped capability.** Nothing in
-the codebase implements scoring or real analytics yet; the overview and pipeline
-pages read from `src/data/mockDashboard.ts` fixtures. Future work may build
-toward this claim and may state it as intent, but must not present it as
-something the product demonstrably does until the capability exists.
+**AI scoring and hire figures are shipped; the rest of analytics is a committed
+direction, not a capability.**
+Applicants are scored against each vacancy, and the overview counts where they
+are now, who was hired each month and how long it took on average. Nothing
+implements conversion or recruitment-health analytics yet. Future work may build toward this claim and
+may state it as intent, but must not present it as something the product
+demonstrably does until the capability exists.
 
 ## Operating Context
 
@@ -77,15 +79,22 @@ Interview → Offer → Hired**; a **job pipeline** is one open role's candidate
 **Shipped and API-backed:** registration (company and candidate), login with
 in-memory access tokens plus `localStorage` refresh-token session restore,
 email verification, password reset, team listing and invitations (invite,
-resend, revoke), and the company profile record.
+resend, revoke), the company profile record, AI scoring of applicants against
+their vacancy, the live pipeline board, where people with `pipeline.manage`
+move candidates between stages, and the overview (`GET /overview`): open jobs,
+applicants per stage, top candidates, people in interviews and recent activity,
+narrowed to the jobs each member may see. Interviews are scheduled per round,
+and people with `interviews.conduct` have a "My interviews" page
+(`GET /interviews/mine`) with what is coming up and the feedback they owe.
+Notifications (`/notifications`): a bell in both headers with the unread count,
+and a full page for staff and for candidates.
 
-**Present but fixture-backed** — `src/data/mockDashboard.ts`, marked
-`TODO(sprint2)`: overview statistics, hiring funnel, recruitment health,
-pipeline insights, job pipelines, upcoming interviews, activity feed, and plan
-usage. Any surface built on these is showing placeholder numbers.
+**No endpoint yet, so not shown:** interview dates on the
+overview (it lists who is in an interview round, not when they meet),
+recruitment health, pipeline insights, global search and seat limits.
 
-**Not yet built:** candidate scoring and real analytics; moving candidates
-between stages (`pipeline.manage` is defined but unimplemented); `PATCH /tenant`
+**Not yet built:** conversion and recruitment-health analytics (hire dates are
+recorded, offers are not); `PATCH /tenant`
 for editing settings; any public, candidate-facing company page.
 
 **Technical constraints:**
@@ -117,7 +126,8 @@ for editing settings; any public, candidate-facing company page.
 ## Evidence on Hand
 
 **Pre-launch: real product intent, no customers yet.** Nothing in the repository
-is real usage data — every number on the dashboard is fixture content.
+is real usage data. The dashboard shows each workspace's own figures from the
+API and no sample ones.
 
 Therefore no surface may display customer names, logos, testimonials, case
 studies, press mentions, user counts, hiring metrics, or pricing as though they
@@ -133,8 +143,8 @@ to ask, not to invent evidence.
 2. **Role-scoped truth.** A user sees exactly what their permission allows —
    never a control that only fails at the API, never a page that greets them
    with a 403.
-3. **Claim only what exists.** Intelligence is the direction, not yet the
-   product. Placeholder data must never be dressed up as insight.
+3. **Claim only what exists.** AI scoring, hires and time to hire are in
+   the product; the rest of analytics is still the direction. Placeholder data must never be dressed up as insight.
 4. **One workspace, many people.** Design for a team sharing a tenant, not a
    single operator — invitations, roles and handoffs are core, not admin trivia.
 5. **Email is part of the product.** Verification, reset and invitation links

@@ -16,7 +16,12 @@ import { BOARD_POLL_INTERVAL_MS } from '../../dashboard/usePipelineBoard';
 vi.mock('../../auth/AuthContext', () => authContextMock);
 const boardApi = vi.hoisted(() => ({ board: vi.fn(), move: vi.fn(), scorecard: vi.fn(), saveScorecard: vi.fn() }));
 vi.mock('../../api/pipelineBoard', () => ({ pipelineBoardApi: boardApi }));
-const applicants = vi.hoisted(() => ({ summary: vi.fn(), review: vi.fn(), advanceToInterview: vi.fn() }));
+const applicants = vi.hoisted(() => ({
+  summary: vi.fn(),
+  review: vi.fn(),
+  advanceToInterview: vi.fn(),
+  history: vi.fn(),
+}));
 vi.mock('../../api/applicants', () => ({ applicantsApi: applicants }));
 vi.mock('../../api/jobs', () => ({ jobsApi: { get: vi.fn().mockRejectedValue(new Error('not needed')), stages: vi.fn() } }));
 const { PipelineBoard } = await import('./PipelineBoard');
@@ -110,14 +115,18 @@ async function moveWithKeyboard(user: ReturnType<typeof userEvent.setup>, name: 
   trigger.focus();
   await user.keyboard('{Enter}');
   const item = await screen.findByRole('menuitem', { name: stage });
+  // The menu takes focus a frame after it opens, as it does before anyone can choose from it.
+  await waitFor(() => expect(item.closest('[role="menu"]')).toContainElement(document.activeElement as HTMLElement));
   // rc-menu reads the legacy `which` on Enter, which user-event leaves at 0 in
   // jsdom (a browser sets it), so the key press carries every field itself.
-  fireEvent.keyDown(item, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13 });
+  const passedOn = fireEvent.keyDown(item, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13 });
+  // Spent on the choice. A browser would otherwise also press whatever takes focus next, like a dialog's Cancel.
+  expect(passedOn).toBe(false);
 }
 
 /** Lays the columns out side by side, 300px apart: jsdom gives every element an empty box. */
 function layOutColumns() {
-  const left = ['applied', 'screen', 'tech'];
+  const left = ['applied', 'screen', 'tech', 'onboard'];
   return vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     const id = this.closest('[data-testid^="board-column-"]')?.getAttribute('data-testid')?.replace('board-column-', '');
     const x = Math.max(0, left.indexOf(id ?? '')) * 300;
@@ -158,6 +167,140 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('hiring', () => {
+  const HIRED_AT = '2026-12-20T09:00:00Z';
+
+  function hiringBoard(over: Partial<PipelineBoardData> = {}): PipelineBoardData {
+    const board = makeBoard();
+    return {
+      ...board,
+      stages: [
+        ...board.stages.map((stage) => (stage.id === 'tech' ? { ...stage, scorecardDefined: true } : stage)),
+        { id: 'onboard', name: 'Onboard', type: 'ONBOARD', position: 3, count: 1, scorecardDefined: null },
+      ],
+      cards: [
+        ...board.cards,
+        card('h', 'Hana Dias', 'onboard', {
+          reviewStatus: 'HIRED',
+          status: 'HIRED',
+          hiredAt: HIRED_AT,
+          stageEnteredAt: HIRED_AT,
+          version: 5,
+        }),
+      ],
+      ...over,
+    };
+  }
+
+  function hired(applicationId: string): ApplicantReview {
+    const review = moved(applicationId, 'onboard');
+    review.application = { ...review.application, reviewStatus: 'HIRED', status: 'HIRED', hiredAt: HIRED_AT };
+    return review;
+  }
+
+  beforeEach(() => boardApi.board.mockResolvedValue(hiringBoard()));
+
+  it('asks before marking someone hired, starting on Cancel, and moves nothing until then', async () => {
+    const user = userEvent.setup();
+    await renderBoard();
+
+    await moveWithKeyboard(user, 'Kamal Fernando', 'Onboard (marks as hired)');
+
+    const dialog = await screen.findByRole('alertdialog', { name: 'Mark Kamal Fernando as hired?' });
+    expect(dialog).toHaveTextContent('be rejected or withdraw');
+    expect(dialog).not.toHaveTextContent('Their name');
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    expect(within(column('screen')).getByText('Kamal Fernando')).toBeVisible();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(boardApi.move).not.toHaveBeenCalled();
+    expect(within(column('screen')).getByText('Kamal Fernando')).toBeVisible();
+  });
+
+  it('marks them hired once confirmed, and shows the date', async () => {
+    const user = userEvent.setup();
+    boardApi.move.mockResolvedValue(hired('c'));
+    await renderBoard();
+    const after = hiringBoard();
+    after.cards[2] = { ...after.cards[3], applicationId: 'c', candidateName: 'Kamal Fernando' };
+    boardApi.board.mockResolvedValue(after);
+
+    await moveWithKeyboard(user, 'Kamal Fernando', 'Onboard (marks as hired)');
+    await user.click(await screen.findByRole('button', { name: 'Mark as hired' }));
+
+    expect(boardApi.move).toHaveBeenCalledTimes(1);
+    expect(boardApi.move).toHaveBeenCalledWith('c', 'onboard', 2, {});
+    expect(await screen.findByText('Kamal Fernando is marked as hired.')).toBeVisible();
+    const hiredCard = within(column('onboard')).getByText('Kamal Fernando').closest('[data-testid^="board-card-"]')!;
+    expect(hiredCard).toHaveTextContent('Hired on Dec 20, 2026');
+  });
+
+  it('asks the same when the card is dragged there', async () => {
+    layOutColumns();
+    await renderBoard();
+    await drag('Kamal Fernando', 3);
+    expect(await screen.findByRole('alertdialog', { name: 'Mark Kamal Fernando as hired?' })).toBeVisible();
+    expect(boardApi.move).not.toHaveBeenCalled();
+    expect(within(column('screen')).getByText('Kamal Fernando')).toBeVisible();
+  });
+
+  it('warns that a hidden name will be shown', async () => {
+    const user = userEvent.setup();
+    boardApi.board.mockResolvedValue(hiringBoard({ blind: true }));
+    await renderBoard();
+    await moveWithKeyboard(user, 'Kamal Fernando', 'Onboard (marks as hired)');
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(
+      'Their name and contact details will be shown to your team.',
+    );
+  });
+
+  it('undoes a hire only after asking, and tells the server it is meant', async () => {
+    const user = userEvent.setup();
+    boardApi.move.mockResolvedValue(moved('h', 'tech', 6));
+    await renderBoard();
+    boardApi.board.mockResolvedValue(
+      hiringBoard({ cards: [...makeBoard().cards, card('h', 'Hana Dias', 'tech', { version: 6 })] }),
+    );
+
+    await moveWithKeyboard(user, 'Hana Dias', 'Technical Interview');
+    const dialog = await screen.findByRole('alertdialog', { name: 'Undo hiring Hana Dias?' });
+    expect(boardApi.move).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Undo hire' }));
+
+    expect(boardApi.move).toHaveBeenCalledWith('h', 'tech', 5, { undoHire: true });
+    expect(await screen.findByText('Hana Dias is no longer hired and is back in Technical Interview.')).toBeVisible();
+    expect(within(column('tech')).getByText('Hana Dias').closest('[data-testid^="board-card-"]')).not.toHaveTextContent(
+      'Hired',
+    );
+  });
+
+  it('does not repeat a name blind mode hides again', async () => {
+    const user = userEvent.setup();
+    boardApi.board.mockResolvedValue(hiringBoard({ blind: true }));
+    boardApi.move.mockResolvedValue(moved('h', 'tech', 6));
+    await renderBoard();
+    await moveWithKeyboard(user, 'Hana Dias', 'Technical Interview');
+    await user.click(await screen.findByRole('button', { name: 'Undo hire' }));
+    expect(await screen.findByText('The candidate is no longer hired and is back in Technical Interview.')).toBeVisible();
+  });
+
+  it('puts the card back when someone else got there first', async () => {
+    const user = userEvent.setup();
+    boardApi.move.mockRejectedValue(axiosError(409, { code: 'CONCURRENT_UPDATE' }));
+    await renderBoard();
+    await moveWithKeyboard(user, 'Kamal Fernando', 'Onboard (marks as hired)');
+    await user.click(await screen.findByRole('button', { name: 'Mark as hired' }));
+    expect(await screen.findByText(/Someone else updated this candidate/)).toBeVisible();
+    expect(within(column('screen')).getByText('Kamal Fernando')).toBeVisible();
+  });
+
+  it('counts the hired apart from the active', async () => {
+    await renderBoard();
+    expect(screen.getByTestId('board-summary')).toHaveTextContent('3 active · 0 in interview · 1 hired');
+  });
+});
+
 describe('pipeline board', () => {
   it('shows each stage with its name, its type and how many candidates are on it', async () => {
     await renderBoard();
@@ -185,7 +328,7 @@ describe('pipeline board', () => {
 
     await moveWithKeyboard(user, 'Nimal Perera', 'AI Screening');
 
-    expect(boardApi.move).toHaveBeenCalledWith('a', 'screen', 2);
+    expect(boardApi.move).toHaveBeenCalledWith('a', 'screen', 2, {});
     await waitFor(() => expect(within(column('screen')).getByText('Nimal Perera')).toBeVisible());
     expect(within(column('applied')).queryByText('Nimal Perera')).not.toBeInTheDocument();
     expect(within(column('screen')).getByLabelText('2 candidates')).toBeVisible();
@@ -202,7 +345,7 @@ describe('pipeline board', () => {
     await drag('Nimal Perera', 1);
 
     expect(boardApi.move).toHaveBeenCalledTimes(1);
-    expect(boardApi.move).toHaveBeenCalledWith('a', 'screen', 2);
+    expect(boardApi.move).toHaveBeenCalledWith('a', 'screen', 2, {});
     // On its new column at once, before the server answers.
     expect(within(column('screen')).getByText('Nimal Perera')).toBeVisible();
   });
@@ -291,7 +434,7 @@ describe('pipeline board', () => {
     after.cards[2] = card('c', 'Kamal Fernando', 'tech', { version: 3 });
     boardApi.board.mockResolvedValue(after);
     await user.click(screen.getByRole('button', { name: 'Move Kamal Fernando to Technical Interview' }));
-    expect(boardApi.move).toHaveBeenLastCalledWith('c', 'tech', 2);
+    expect(boardApi.move).toHaveBeenLastCalledWith('c', 'tech', 2, {});
     await waitFor(() => expect(within(column('tech')).getByText('Kamal Fernando')).toBeVisible());
   });
 
@@ -323,6 +466,32 @@ describe('pipeline board', () => {
 
     expect(await screen.findByRole('button', { name: 'Define Interview Scorecard' })).toBeVisible();
     expect(screen.getByText(/Kamal Fernando was not moved/)).toBeVisible();
+  });
+
+  it('opens a candidate’s stage history from a Kanban card', async () => {
+    const user = userEvent.setup();
+    applicants.history.mockResolvedValue([
+      {
+        type: 'SUBMITTED',
+        at: '2026-12-01T09:00:00Z',
+        fromStage: null,
+        toStage: 'Applied',
+        fromReviewStatus: null,
+        toReviewStatus: 'PENDING_SCREENING',
+        actorName: null,
+        reason: null,
+        score: null,
+        origin: 'SYSTEM',
+      },
+    ]);
+    await renderBoard();
+
+    await user.click(screen.getByRole('button', { name: 'View stage history for Nimal Perera' }));
+
+    const panel = await screen.findByRole('dialog');
+    expect(await within(panel).findByText('Applied')).toBeVisible();
+    expect(within(panel).getByText(/· System/)).toBeVisible();
+    expect(applicants.history).toHaveBeenCalledWith('a', expect.any(AbortSignal));
   });
 
   it('shows no move controls to someone who may not move candidates', async () => {

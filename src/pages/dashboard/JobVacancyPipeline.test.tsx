@@ -84,11 +84,11 @@ describe('job creation pipeline picker', () => {
     ])));
     await openCreate();
     await choose(template.name);
-    expect(screen.getByRole('spinbutton', { name: /Auto.*threshold/i })).toHaveValue('80');
+    expect(screen.getByRole('spinbutton', { name: /Strong-match threshold/i })).toHaveValue('80');
     expect(screen.getByRole('switch', { name: /Blind screening/i })).toBeChecked();
     await choose('Minimal pipeline');
-    expect(screen.getByRole('spinbutton', { name: /Auto.*threshold/i })).toHaveValue('100');
-    expect(screen.getByRole('spinbutton', { name: /Manual.*threshold/i })).toHaveValue('0');
+    expect(screen.getByRole('spinbutton', { name: /Strong-match threshold/i })).toHaveValue('100');
+    expect(screen.getByRole('spinbutton', { name: /Possible-match threshold/i })).toHaveValue('0');
     expect(screen.getByRole('switch', { name: /Blind screening/i })).not.toBeChecked();
   });
 
@@ -106,14 +106,14 @@ describe('job creation pipeline picker', () => {
     server.use(http.get('*/api/v1/pipeline-templates', () => templatesResponse([template])));
     await openCreate();
     await choose(template.name);
-    const input = screen.getByRole('spinbutton', { name: /Manual.*threshold/i });
+    const input = screen.getByRole('spinbutton', { name: /Possible-match threshold/i });
     fireEvent.change(input, { target: { value: String(manual) } });
     pressNext();
-    expect(screen.getByText('The manual threshold must be lower than the auto threshold.')).toBeVisible();
+    expect(screen.getByText('The possible-match threshold must be lower than the strong-match threshold.')).toBeVisible();
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByText('Fill in the marked fields to continue.')).toBeVisible();
     fireEvent.change(input, { target: { value: '0' } });
-    expect(screen.queryByText('The manual threshold must be lower than the auto threshold.')).not.toBeInTheDocument();
+    expect(screen.queryByText('The possible-match threshold must be lower than the strong-match threshold.')).not.toBeInTheDocument();
   });
 });
 
@@ -124,7 +124,7 @@ describe('pipeline threshold validation', () => {
 
   it.each([[0, 0], [100, 100], [80, 80], [80, 81]])('rejects manual >= auto (%s, %s)', (autoThreshold, manualThreshold) => {
     expect(validatePipeline({ ...EMPTY_VACANCY_VALUES, pipelineTemplateId: template.id, autoThreshold, manualThreshold }, 'create'))
-      .toHaveProperty('manualThreshold', 'The manual threshold must be lower than the auto threshold.');
+      .toHaveProperty('manualThreshold', 'The possible-match threshold must be lower than the strong-match threshold.');
   });
 
   it.each([

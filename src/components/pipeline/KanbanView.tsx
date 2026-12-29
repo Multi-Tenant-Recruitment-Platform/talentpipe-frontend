@@ -32,8 +32,11 @@ export function KanbanView({
   showInactive,
   onShowInactiveChange,
   onMove,
+  onHistory,
   onOpen,
   onDragging,
+  canSchedule = false,
+  onSchedule,
 }: Readonly<{
   board: PipelineBoard;
   canMove: boolean;
@@ -42,9 +45,12 @@ export function KanbanView({
   showInactive: boolean;
   onShowInactiveChange: (value: boolean) => void;
   onMove: (card: BoardCard, toStageId: string) => void;
+  onHistory: (card: BoardCard) => void;
   onOpen: (card: BoardCard) => void;
   /** A card was picked up (true) or put down (false). */
   onDragging: (dragging: boolean) => void;
+  canSchedule?: boolean;
+  onSchedule?: (card: BoardCard) => void;
 }>) {
   const [active, setActive] = useState<BoardCard | null>(null);
   const sensors = useSensors(
@@ -93,7 +99,10 @@ export function KanbanView({
       canMove={canMove}
       pending={pending.has(card.applicationId)}
       onMove={onMove}
+      onHistory={onHistory}
       onOpen={onOpen}
+      canSchedule={canSchedule}
+      onSchedule={onSchedule}
     />
   );
 
@@ -105,7 +114,7 @@ export function KanbanView({
           <span aria-hidden> · </span>
           <strong className="font-semibold tabular-nums text-slate-900">{summary.interviewing}</strong> in interview
           <span aria-hidden> · </span>
-          <strong className="font-semibold tabular-nums text-slate-900">{summary.onboarded}</strong> onboarding
+          <strong className="font-semibold tabular-nums text-slate-900">{summary.hired}</strong> hired
         </p>
         <label className="inline-flex cursor-pointer items-center gap-2 text-small text-slate-700">
           <Switch size="small" checked={showInactive} onChange={onShowInactiveChange} />

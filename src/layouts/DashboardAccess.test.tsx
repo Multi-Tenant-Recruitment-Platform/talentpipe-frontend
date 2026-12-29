@@ -46,6 +46,8 @@ const ROUTE_GUARDS: Record<string, Permission> = {
   'jobs/:id/edit': 'jobs.manage',
   applicants: 'jobs.view',
   'applicants/:jobId': 'jobs.view',
+  interviews: 'interviews.conduct',
+  notifications: 'dashboard.view',
   'pipeline-templates': 'templates.view',
   'pipeline-templates/new': 'templates.manage',
   'pipeline-templates/:id': 'templates.view',
@@ -67,11 +69,12 @@ const OPENS: Record<DemoMemberName, string[]> = {
     'jobs/:id/edit',
     'applicants',
     'applicants/:jobId',
+    'notifications',
     'pipeline-templates',
     'pipeline-templates/:id',
     'profile',
   ],
-  Interviewer: ['', 'jobs', 'jobs/:id', 'applicants', 'applicants/:jobId', 'profile'],
+  Interviewer: ['', 'jobs', 'jobs/:id', 'applicants', 'applicants/:jobId', 'interviews', 'notifications', 'profile'],
   'Hiring Coordinator': [
     '',
     'team',
@@ -82,6 +85,7 @@ const OPENS: Record<DemoMemberName, string[]> = {
     'jobs/:id',
     'applicants',
     'applicants/:jobId',
+    'notifications',
     'profile',
   ],
   'Junior Recruiter': [
@@ -92,6 +96,7 @@ const OPENS: Record<DemoMemberName, string[]> = {
     'jobs/:id/edit',
     'applicants',
     'applicants/:jobId',
+    'notifications',
     'pipeline-templates',
     'pipeline-templates/:id',
     'profile',
@@ -138,6 +143,7 @@ const NAV: Record<DemoMemberName, string[]> = {
     'Overview',
     'Job Vacancies',
     'Applicants',
+    'My interviews',
     'Pipeline Templates',
     'Pipeline',
     'Team',
@@ -145,7 +151,7 @@ const NAV: Record<DemoMemberName, string[]> = {
     'Company Settings',
   ],
   Recruiter: ['Overview', 'Job Vacancies', 'Applicants', 'Pipeline Templates', 'Pipeline', 'Profile Management'],
-  Interviewer: ['Overview', 'Job Vacancies', 'Applicants', 'Profile Management'],
+  Interviewer: ['Overview', 'Job Vacancies', 'Applicants', 'My interviews', 'Profile Management'],
   'Hiring Coordinator': ['Overview', 'Job Vacancies', 'Applicants', 'Pipeline', 'Team', 'Profile Management'],
   'Junior Recruiter': ['Overview', 'Job Vacancies', 'Applicants', 'Pipeline Templates', 'Profile Management'],
 };
@@ -169,6 +175,12 @@ describe('the sidebar', () => {
 
     const [primary] = await screen.findAllByRole('menu');
     expect(within(primary).getAllByRole('link').map((link) => link.textContent)).toEqual(NAV[name]);
+  });
+
+  it('comes with the notification bell for every member', async () => {
+    setAuth({ user: DEMO_MEMBERS.Interviewer, initializing: false });
+    renderLayout();
+    expect(await screen.findByRole('button', { name: 'Notifications' })).toBeInTheDocument();
   });
 
   it('only loads the team for a member who may see it', async () => {

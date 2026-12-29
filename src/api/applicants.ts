@@ -1,10 +1,16 @@
 import { api } from './client';
-import type { ApplicantPage, ApplicantReview, ApplicantSummary, ApplicantVacancy } from './types';
+import type {
+  ApplicantHistoryEntry,
+  ApplicantPage,
+  ApplicantReview,
+  ApplicantSummary,
+  ApplicantVacancy,
+} from './types';
 
-/** Which applicants the list shows; `all` includes pending and withdrawn ones. */
-export type ApplicantBand = 'all' | 'auto' | 'manual' | 'rejected';
+/** Which applicants the list shows; `all` includes withdrawn ones. */
+export type ApplicantBand = 'all' | 'pending' | 'manual' | 'auto' | 'hired' | 'rejected';
 
-/** `default`: advanced, then manual review, then pending, then rejected — highest score first within each. */
+/** `default`: advanced, then manual review, then pending, then hired, then rejected — highest Semantic Match first within each. */
 export type ApplicantSort = 'default' | 'score' | 'appliedAt' | 'name';
 
 export interface ApplicantQuery {
@@ -55,7 +61,7 @@ export const applicantsApi = {
     return data;
   },
 
-  /** One application in full: the candidate, the score and why, the stages, the history. */
+  /** One application in full: the candidate, the match score, the stages, the history. */
   async review(applicationId: string, signal?: AbortSignal): Promise<ApplicantReview> {
     const { data } = await api.get<ApplicantReview>(`/applications/${encodeURIComponent(applicationId)}/review`, {
       signal,
@@ -64,7 +70,7 @@ export const applicantsApi = {
   },
 
   /**
-   * Sends an applicant waiting for manual review to the vacancy's interview
+   * Sends an applicant waiting for a decision to the vacancy's interview
    * stage. `version` is the one on screen: if someone else changed the
    * application since, the server refuses with 409.
    */
@@ -77,7 +83,15 @@ export const applicantsApi = {
   },
 
   /**
-   * The CV the candidate applied with, as a file. Fetched through the shared
+   * Rejects an applicant; the server emails the candidate. Refused with 409
+   * when the application changed since `version` was read.
+   */
+  async reject(applicationId: string, version: number): Promise<void> {
+    await api.patch(`/applications/${encodeURIComponent(applicationId)}/status`, { status: 'REJECTED', version });
+  },
+
+  /**
+   * The CV the candidate applied with, as a file. Refused in blind mode. Fetched through the shared
    * client because the access token lives in memory: an `<iframe src>` or a
    * plain link could not send it.
    */
@@ -87,6 +101,29 @@ export const applicantsApi = {
       responseType: 'blob',
       signal,
     });
+    return data;
+  },
+
+  /** The application's stage history in time order, each line marked System, Automatic or Manual. */
+  async history(applicationId: string, signal?: AbortSignal): Promise<ApplicantHistoryEntry[]> {
+    const { data } = await api.get<ApplicantHistoryEntry[]>(
+      `/applications/${encodeURIComponent(applicationId)}/history`,
+      { signal },
+    );
+    return data;
+  },
+
+  /**
+   * Moves an applicant to another stage of their vacancy. `version` is the one
+   * on screen: if someone else changed the application since, the server
+   * refuses with 409. A move into an interview round with no scorecard answers
+   * 422 `SCORECARD_REQUIRED`.
+   */
+  async moveStage(applicationId: string, stageId: string, version: number): Promise<ApplicantReview> {
+    const { data } = await api.patch<ApplicantReview>(
+      `/applications/${encodeURIComponent(applicationId)}/stage`,
+      { stageId, version },
+    );
     return data;
   },
 };

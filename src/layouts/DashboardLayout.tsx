@@ -2,39 +2,34 @@ import {
   AppstoreOutlined,
   ArrowLeftOutlined,
   BankOutlined,
-  BellOutlined,
   CalendarOutlined,
   ContactsOutlined,
   FunnelPlotOutlined,
   LogoutOutlined,
   MenuOutlined,
   NodeIndexOutlined,
-  SearchOutlined,
   SettingOutlined,
   SolutionOutlined,
   TeamOutlined,
-  UserAddOutlined,
 } from '@ant-design/icons';
 import {
-  Badge,
   Button,
   ConfigProvider,
   Divider,
   Drawer,
   Dropdown,
   Flex,
-  Input,
   Layout,
   Menu,
   Space,
   Tag,
   Typography,
-  type InputRef,
   type ThemeConfig,
 } from 'antd';
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { PageErrorBoundary } from '../components/PageErrorBoundary';
 import { PageLoader } from '../components/PageLoader';
 import { ProfileTrigger } from '../components/ProfileTrigger';
 import { pageContainer, popoverShell } from '../components/ui/classes';
@@ -44,10 +39,10 @@ import { useCan } from '../auth/useCan';
 import { Avatar } from '../components/dashboard/Avatar';
 import { CompanyLogo } from '../components/dashboard/CompanyLogo';
 import { RoleBadge } from '../components/dashboard/RoleBadge';
+import { NotificationBell } from '../components/notifications/NotificationBell';
 import { CompanyProfileProvider, useCompanyIdentity } from '../dashboard/CompanyProfileContext';
 import { TeamSummaryProvider } from '../dashboard/TeamSummaryContext';
-import { activeTenant } from '../tenant/activeTenant';
-import { tenantStorage } from '../utils/tenantStorage';
+import { NotificationsProvider } from '../notifications/NotificationsContext';
 import type { IconComponent } from '../components/ui/icon';
 import { primary, slate, surface } from '../theme/tokens';
 import { BrandLogo } from '../components/BrandLogo';
@@ -88,6 +83,8 @@ const NAV_ITEMS: {
   // The people who applied, beside the vacancies they applied to. Open to every
   // member: the server lists only the vacancies whose applicants they may see.
   { to: '/dashboard/applicants', label: 'Applicants', icon: ContactsOutlined, permission: 'jobs.view' },
+  // An interviewer's own interviews and the feedback they owe, for those who conduct interviews.
+  { to: '/dashboard/interviews', label: 'My interviews', icon: CalendarOutlined, permission: 'interviews.conduct' },
   // Templates sit beside vacancies: a job is opened from one.
   {
     to: '/dashboard/pipeline-templates',
@@ -104,16 +101,6 @@ const NAV_ITEMS: {
     permission: 'company.profile.view',
   },
   { to: '/dashboard/settings', label: 'Company Settings', icon: SettingOutlined, permission: 'settings.view' },
-];
-
-/** Notification dismissals are per-workspace, like everything else cached. */
-const NOTIFICATIONS_SEEN = 'notifications.seen';
-
-/** Mock notification list — TODO(sprint2): wire to the notification module. */
-const NOTIFICATIONS = [
-  { id: 'n-1', icon: CalendarOutlined, text: 'Interview with Malith Jayasuriya starts in 30 minutes', time: 'Just now' },
-  { id: 'n-2', icon: UserAddOutlined, text: 'Kasun Silva accepted your invitation', time: '1 hour ago' },
-  { id: 'n-3', icon: SolutionOutlined, text: '5 new applications for UX Designer', time: '3 hours ago' },
 ];
 
 /**
@@ -137,34 +124,6 @@ function selectedKeyFor(pathname: string): string[] {
 
 function fullNameOf(user: UserResponse | null): string {
   return `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim();
-}
-
-function NotificationsPanel() {
-  return (
-    <div className={`w-80 ${popoverShell}`}>
-      <Typography.Text strong className="block border-b border-slate-100 px-4 py-3">
-        Notifications
-      </Typography.Text>
-      <ul className="m-0 max-h-90 list-none overflow-y-auto p-0">
-        {NOTIFICATIONS.map((n) => (
-          <li
-            key={n.id}
-            className="flex gap-3 border-t border-slate-100 px-4 py-3 transition-[background] duration-(--tp-motion-base) ease-standard first:border-t-0 hover:bg-canvas"
-          >
-            <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-primary-50 text-primary-600">
-              <n.icon aria-hidden className="text-[16px]" />
-            </span>
-            <div>
-              <Typography.Text className="block">{n.text}</Typography.Text>
-              <Typography.Text type="secondary" className="text-caption">
-                {n.time}
-              </Typography.Text>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
 }
 
 /**
@@ -219,9 +178,8 @@ function AccountPanel() {
   );
 }
 
-// Defined at module scope so the Dropdowns receive stable render functions
+// Defined at module scope so the Dropdown receives a stable render function
 // instead of a new component definition on every render of the top bar.
-const renderNotificationsPanel = () => <NotificationsPanel />;
 const renderAccountPanel = () => <AccountPanel />;
 
 function SidebarContent({ onNavigate }: Readonly<{ onNavigate?: () => void }>) {
@@ -298,17 +256,19 @@ function SidebarContent({ onNavigate }: Readonly<{ onNavigate?: () => void }>) {
 
 /**
  * Dedicated chrome for the company admin area: sidebar navigation, a top bar
- * with search / notifications / account, and the routed content outlet.
+ * with the workspace and the account, and the routed content outlet.
  * Collapses to a slide-over drawer on small screens.
  */
 export function DashboardLayout() {
   return (
-    // Both providers sit above the sidebar and the routed outlet, so the
-    // roster and the company profile are each fetched once for the session and
-    // shared — not re-requested per surface, and never two copies that drift.
+    // The providers sit above the sidebar and the routed outlet, so the
+    // roster, the company profile and the unread count are each fetched once
+    // and shared — not re-requested per surface, and never two copies that drift.
     <TeamSummaryProvider>
       <CompanyProfileProvider>
-        <DashboardChrome />
+        <NotificationsProvider>
+          <DashboardChrome />
+        </NotificationsProvider>
       </CompanyProfileProvider>
     </TeamSummaryProvider>
   );
@@ -317,42 +277,10 @@ export function DashboardLayout() {
 function DashboardChrome() {
   const { user } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const searchRef = useRef<InputRef>(null);
 
   // The profile is the newer answer; the login response is the fallback while
   // it loads. Renaming the company now updates this chip immediately.
   const company = useCompanyIdentity(user?.tenantName);
-
-  // Mac reads ⌘K, everything else Ctrl K. Computed once — `navigator` is
-  // stable for the life of the document.
-  const shortcutHint = useMemo(
-    () => (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'),
-    [],
-  );
-
-  // The badge above advertises a shortcut, so it has to actually work.
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        searchRef.current?.focus();
-      }
-    }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
-
-  // Scoped to the workspace: dismissing these as one company must not mark
-  // them read for the next company signed into on this device.
-  const store = useMemo(() => tenantStorage(activeTenant.get()), []);
-  const [unread, setUnread] = useState(() => store.get(NOTIFICATIONS_SEEN) !== 'true');
-
-  function openNotifications(open: boolean) {
-    if (open) {
-      setUnread(false);
-      store.set(NOTIFICATIONS_SEEN, 'true');
-    }
-  }
 
   const fullName = fullNameOf(user);
 
@@ -379,8 +307,7 @@ function DashboardChrome() {
       {/* Matches Sider width exactly, so content never slides under the rail. */}
       <Layout className="lg:pl-64">
         {/* Top bar. One flex row with a single centre axis — every child is a
-            flex item with no vertical margin of its own, which is what stops
-            the bell or the org tag sitting a pixel proud of the search box. */}
+            flex item with no vertical margin of its own. */}
         <Layout.Header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/92 px-4 shadow-xs backdrop-blur-[10px] sm:px-6">
           <Button
             type="text"
@@ -391,36 +318,7 @@ function DashboardChrome() {
             icon={<MenuOutlined aria-hidden className="text-[20px]" />}
           />
 
-          {/* Search leads: it is the highest-frequency action in a recruiter's
-              day, so it gets the largest target and the left anchor.
-              Decorative until the search API lands. */}
-          {/* Flexible but capped: wide enough to read a candidate full name back,
-              narrow enough that the action cluster keeps the right edge. */}
-          <div className="tp-topbar-search hidden min-w-0 flex-[0_1_420px] sm:block">
-            {/* TODO(sprint2): wire to global search once it exists. */}
-            <Input
-              ref={searchRef}
-              type="search"
-              size="large"
-              placeholder="Search jobs, candidates, people…"
-              aria-label="Search"
-              aria-keyshortcuts="Control+K Meta+K"
-              prefix={<SearchOutlined aria-hidden className="text-[18px] text-slate-400" />}
-              // Discoverability for the shortcut the effect above implements.
-              suffix={
-                // The shortcut hint is a Tag, reset to read as a keycap rather than a label.
-                <Tag
-                  aria-hidden="true"
-                  className="m-0 hidden rounded-[6px] border-slate-200 bg-surface px-[7px] py-px text-[11px] font-semibold leading-[18px] text-slate-400 lg:inline-block"
-                >
-                  {shortcutHint}
-                </Tag>
-              }
-            />
-          </div>
-
-          {/* Hard spacer, so the action cluster is pinned to the right edge
-              regardless of how wide the search grows. */}
+          {/* Pins the account cluster to the right edge. */}
           <div className="flex-1" />
 
           <Space size={8} align="center">
@@ -449,27 +347,9 @@ function DashboardChrome() {
               </Tag>
             </Link>
 
-            {/* Notifications */}
-            <Dropdown
-              trigger={['click']}
-              onOpenChange={openNotifications}
-              placement="bottomRight"
-              popupRender={renderNotificationsPanel}
-            >
-              <Button
-                type="text"
-                shape="circle"
-                aria-label="Notifications"
-                className="text-slate-600 hover:text-slate-900"
-                icon={
-                  <Badge dot={unread} offset={[-1, 2]}>
-                    <BellOutlined aria-hidden className="text-[20px]" />
-                  </Badge>
-                }
-              />
-            </Dropdown>
-
             <Divider type="vertical" className="mx-1 h-6 border-slate-200" />
+
+            <NotificationBell />
 
             {/* Account. The whole block is the trigger — avatar, name, role and
                 chevron together — so the hit target matches what reads as one
@@ -493,9 +373,11 @@ function DashboardChrome() {
 
         {/* Routed dashboard content */}
         <Layout.Content className={`py-8 ${pageContainer}`}>
-          <Suspense fallback={<PageLoader />}>
-            <Outlet />
-          </Suspense>
+          <PageErrorBoundary>
+            <Suspense fallback={<PageLoader />}>
+              <Outlet />
+            </Suspense>
+          </PageErrorBoundary>
         </Layout.Content>
       </Layout>
     </Layout>
