@@ -58,6 +58,7 @@ export function VacancyDetailPage() {
   const location = useLocation();
   const allow = useCan();
   const canManage = allow('jobs.manage');
+  const canPublish = allow('jobs.publish');
   const { vacancy, loading, error, notFound, refresh, replace } = useJobVacancy(id);
   const [params, setParams] = useSearchParams();
 
@@ -255,7 +256,7 @@ export function VacancyDetailPage() {
             )}
           </div>
 
-          {canManage && (
+          {(canManage || canPublish) && (
             <div className={bannerActions}>
               <VacancyActions
                 vacancy={vacancy}

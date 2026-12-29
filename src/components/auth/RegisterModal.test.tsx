@@ -195,7 +195,7 @@ describe('someone sent to log in from a job they were applying to', () => {
     fillCandidate(form);
     await user.click(within(form).getByRole('button', { name: /create candidate account/i }));
 
-    expect(await screen.findByText(/^Account created/i)).toBeInTheDocument();
+    expect(await screen.findByText(/if that email can be registered/i)).toBeInTheDocument();
     await signIn(user);
     expect(await screen.findByText('apply form')).toBeInTheDocument();
   });
@@ -309,7 +309,7 @@ describe('candidate registration', () => {
       password: 'secret123',
     });
     const login = await screen.findByRole('dialog', { name: 'Welcome back' });
-    expect(within(login).getByText(/account created/i)).toBeInTheDocument();
+    expect(within(login).getByText(/if that email can be registered/i)).toBeInTheDocument();
     expect(within(login).getByLabelText(/^email$/i)).toHaveValue('jo@example.test');
   });
 
@@ -358,7 +358,7 @@ describe('candidate registration', () => {
     fillCandidate(form);
     await user.click(within(form).getByRole('button', { name: /create candidate account/i }));
 
-    expect(await within(form).findByText(/already has a candidate account/i)).toBeInTheDocument();
+    expect(await within(form).findByText(/cannot be used/i)).toBeInTheDocument();
     expect(within(form).getByLabelText(/^email$/i)).toHaveAttribute('aria-invalid', 'true');
   });
 });

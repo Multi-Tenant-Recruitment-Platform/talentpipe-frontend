@@ -30,3 +30,30 @@ describe('404s', () => {
     },
   );
 });
+
+describe('409 conflicts', () => {
+  it('flags CONCURRENT_UPDATE separately from a duplicate template name', () => {
+    const conflict = new AxiosError('Conflict', '409', undefined, undefined, {
+      status: 409,
+      data: { status: 409, code: 'CONCURRENT_UPDATE', message: 'Concurrent update' },
+    } as AxiosResponse);
+
+    expect(describeTemplateError(conflict, 'save')).toMatchObject({
+      tone: 'warning',
+      concurrentUpdate: true,
+      nameTaken: false,
+    });
+  });
+
+  it('keeps other 409 errors mapped to nameTaken', () => {
+    const duplicate = new AxiosError('Conflict', '409', undefined, undefined, {
+      status: 409,
+      data: { status: 409, code: 'CONFLICT', message: 'Name already exists' },
+    } as AxiosResponse);
+
+    expect(describeTemplateError(duplicate, 'save')).toMatchObject({
+      tone: 'error',
+      nameTaken: true,
+    });
+  });
+});

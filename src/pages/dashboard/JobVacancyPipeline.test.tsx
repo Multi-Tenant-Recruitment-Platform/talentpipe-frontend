@@ -23,7 +23,7 @@ const { VacancyDetailPage } = await import('./VacancyDetailPage');
 const template: PipelineTemplateSummary = {
   id: 'engineering', name: 'Engineering pipeline', description: '', status: 'ACTIVE',
   defaultAutoThreshold: 80, defaultManualThreshold: 70, blindModeEnabled: true,
-  idealMatchingEnabled: false, stageCount: 4, interviewRoundCount: 1,
+  idealMatchingEnabled: false, stageCount: 4, interviewRoundCount: 1, version: 0,
   createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', archivedAt: null,
 };
 

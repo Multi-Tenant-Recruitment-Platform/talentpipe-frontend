@@ -285,7 +285,11 @@ export function TemplateForm({
         }
         focusAfterSave.current = first;
       } else {
-        setNotice({ tone: plan.tone, text: plan.message, retry: !plan.notFound && !plan.unavailable });
+        setNotice({
+          tone: plan.tone,
+          text: plan.message,
+          retry: !plan.notFound && !plan.unavailable && !plan.concurrentUpdate,
+        });
       }
     } finally {
       setSubmitting(false);

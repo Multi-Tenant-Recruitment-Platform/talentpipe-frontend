@@ -1,5 +1,6 @@
 import { GlobalOutlined, MailOutlined, PhoneOutlined } from '@ant-design/icons';
 import { websiteLabel, type CompanyFormValues } from '../../dashboard/companyProfile';
+import { safeExternalUrl } from '../../utils/safeUrl';
 import { DetailItem } from './DetailItem';
 import { detailGrid } from '../ui/classes';
 
@@ -51,7 +52,7 @@ export function ContactInformation({ values }: Readonly<{ values: CompanyFormVal
         label="Website"
         // The scheme is what the browser needs, not what a person wants to read.
         value={values.website ? websiteLabel(values.website) : ''}
-        href={values.website || undefined}
+        href={safeExternalUrl(values.website)}
         external
         testId="company-website"
       />

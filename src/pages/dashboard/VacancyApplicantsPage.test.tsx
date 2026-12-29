@@ -285,7 +285,7 @@ describe('someone hired', () => {
         hiredAt: '2026-12-20T09:00:00Z',
         vacancy: { ...base.application.vacancy, blindMode },
       },
-      stages: [...base.stages, { id: 's-3', name: 'Onboard', type: 'ONBOARD', position: 3 }],
+      stages: [...base.stages, { id: 's-3', name: 'Onboard', type: 'ONBOARD', position: 3, benchmark: null }],
       currentStageId: 's-3',
       history: [
         ...base.history,

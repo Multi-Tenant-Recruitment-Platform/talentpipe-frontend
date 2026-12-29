@@ -6,6 +6,7 @@ import {
   FIELD_LABELS,
   type CompanyFormValues,
 } from '../../dashboard/companyProfile';
+import { safeExternalUrl } from '../../utils/safeUrl';
 import { DetailItem } from './DetailItem';
 import { detailGrid } from '../ui/classes';
 
@@ -43,7 +44,7 @@ export function CompanySocialLinks({
           icon={LinkOutlined}
           label={FIELD_LABELS[field]}
           value={values[field] ? websiteLabel(values[field]) : ''}
-          href={values[field] || undefined}
+          href={safeExternalUrl(values[field])}
           external
           testId={`company-${field}`}
         />
@@ -66,19 +67,25 @@ export function CompanySocialRow({ values }: Readonly<{ values: CompanyFormValue
 
   return (
     <Flex wrap gap={8}>
-      {present.map((field) => (
-        <a
-          key={field}
-          href={values[field]}
-          target="_blank"
-          rel="noreferrer noopener"
-          data-testid={`preview-${field}`}
-          className="inline-flex items-center gap-1.5 rounded-pill border border-slate-200 px-3 py-1.5 text-caption font-medium text-slate-600 no-underline transition-[background,border-color,color] duration-(--tp-motion-base) ease-standard hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
-        >
-          <LinkOutlined aria-hidden className="text-[14px] opacity-55" />
-          {FIELD_LABELS[field]}
-        </a>
-      ))}
+      {present.map((field) => {
+        const href = safeExternalUrl(values[field]);
+        if (!href) {
+          return null;
+        }
+        return (
+          <a
+            key={field}
+            href={href}
+            target="_blank"
+            rel="noreferrer noopener"
+            data-testid={`preview-${field}`}
+            className="inline-flex items-center gap-1.5 rounded-pill border border-slate-200 px-3 py-1.5 text-caption font-medium text-slate-600 no-underline transition-[background,border-color,color] duration-(--tp-motion-base) ease-standard hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+          >
+            <LinkOutlined aria-hidden className="text-[14px] opacity-55" />
+            {FIELD_LABELS[field]}
+          </a>
+        );
+      })}
     </Flex>
   );
 }

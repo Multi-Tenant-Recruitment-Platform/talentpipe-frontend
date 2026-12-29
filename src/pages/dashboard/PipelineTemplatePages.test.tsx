@@ -56,6 +56,7 @@ function makeSummary(overrides: Partial<PipelineTemplateSummary> = {}): Pipeline
     status: 'ACTIVE',
     stageCount: 4,
     interviewRoundCount: 1,
+    version: 0,
     createdAt: '2026-10-01T00:00:00Z',
     updatedAt: '2026-10-20T00:00:00Z',
     archivedAt: null,

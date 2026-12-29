@@ -32,9 +32,12 @@ const REFRESH_PATH = '/auth/refresh';
 export const api = axios.create({ baseURL: BASE_URL });
 
 api.interceptors.request.use((config) => {
+  const url = config.url ?? '';
+  const isPublic = url.startsWith('/public/') || url.startsWith('public/');
   const accessToken = tokenStore.getAccessToken();
-  // A refresh is made because the access token is no longer good, so it goes without.
-  if (accessToken && config.url !== REFRESH_PATH) {
+  // A refresh is made because the access token is no longer good, so it goes without;
+  // public endpoints never need an Authorization bearer token.
+  if (accessToken && url !== REFRESH_PATH && !isPublic) {
     config.headers.Authorization = `Bearer ${accessToken}`;
   }
   return config;
@@ -99,7 +102,10 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
   const original = error.config as RetriableConfig | undefined;
 
   const isAuthAttempt =
-    original?.url?.includes('/auth/login') || original?.url === REFRESH_PATH;
+    original?.url?.includes('/auth/login') ||
+    original?.url === REFRESH_PATH ||
+    original?.url?.includes('/auth/verify-email') ||
+    original?.url?.includes('/auth/resend-verification');
 
   if (
     error.response?.status === 401 &&

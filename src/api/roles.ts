@@ -24,7 +24,7 @@ export const rolesApi = {
   },
 
   async get(id: string): Promise<RoleResponse> {
-    const { data } = await api.get<RoleResponse>(`/roles/${id}`);
+    const { data } = await api.get<RoleResponse>(`/roles/${encodeURIComponent(id)}`);
     return data;
   },
 
@@ -36,13 +36,13 @@ export const rolesApi = {
 
   /** Needs the `version` the editor loaded; 409 CONCURRENT_UPDATE when someone saved first. */
   async update(id: string, request: RoleRequest): Promise<RoleResponse> {
-    const { data } = await api.put<RoleResponse>(`/roles/${id}`, request);
+    const { data } = await api.put<RoleResponse>(`/roles/${encodeURIComponent(id)}`, request);
     return data;
   },
 
   /** A custom copy named "… (copy)", holding the same permissions. */
   async duplicate(id: string): Promise<RoleResponse> {
-    const { data } = await api.post<RoleResponse>(`/roles/${id}/duplicate`);
+    const { data } = await api.post<RoleResponse>(`/roles/${encodeURIComponent(id)}/duplicate`);
     return data;
   },
 
@@ -51,7 +51,7 @@ export const rolesApi = {
    * transaction; without one, a role that people hold answers 422.
    */
   async remove(id: string, reassignTo?: string): Promise<void> {
-    await api.delete(`/roles/${id}`, { params: reassignTo ? { reassignTo } : undefined });
+    await api.delete(`/roles/${encodeURIComponent(id)}`, { params: reassignTo ? { reassignTo } : undefined });
   },
 
   /** Who changed which role, and who was moved between roles — newest first. */

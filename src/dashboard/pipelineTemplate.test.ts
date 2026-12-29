@@ -285,6 +285,7 @@ describe('opening a saved template', () => {
     // Deliberately out of order: the server's list order is not trusted.
     stageCount: 4,
     interviewRoundCount: 2,
+    version: 0,
     stages: [
       { id: 's3', position: 2, stageType: 'INTERVIEW', name: 'Panel', benchmark: 65 },
       { id: 's1', position: 0, stageType: 'POST_APPLICATION', name: 'Post application', benchmark: null },

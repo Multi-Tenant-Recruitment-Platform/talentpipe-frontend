@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { apiErrorMessage } from '../api/client';
+import { apiErrorCode } from '../api/errors';
 import type { AlertTone } from '../components/ui/Alert';
 import { MESSAGES } from './pipelineTemplate';
 
@@ -17,6 +18,8 @@ export interface TemplateErrorPlan {
   notFound: boolean;
   /** A 409: the name belongs on the Name field, not in a banner. */
   nameTaken: boolean;
+  /** A 409 CONCURRENT_UPDATE: reload to see the latest version. */
+  concurrentUpdate?: boolean;
   /**
    * The backend's own sentence on a 400 or 422 — field errors joined as
    * `field: reason; …`, or a single rule such as "Manual threshold must be
@@ -91,6 +94,11 @@ export function describeTemplateError(err: unknown, kind: TemplateRequestKind): 
           });
 
     case 409:
+      if (apiErrorCode(err) === 'CONCURRENT_UPDATE') {
+        return plan('warning', 'Someone else updated this template. Reload to see the latest version.', {
+          concurrentUpdate: true,
+        });
+      }
       return plan('error', MESSAGES.nameTaken, { nameTaken: true });
 
     default:

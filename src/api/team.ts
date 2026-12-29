@@ -22,12 +22,12 @@ export const teamApi = {
 
   /** Re-sends the invitation email. */
   async resend(userId: string): Promise<void> {
-    await api.post(`/team/invitations/${userId}/resend`);
+    await api.post(`/team/invitations/${encodeURIComponent(userId)}/resend`);
   },
 
   /** Revokes a pending invitation and removes the placeholder account. */
   async revoke(userId: string): Promise<void> {
-    await api.delete(`/team/invitations/${userId}`);
+    await api.delete(`/team/invitations/${encodeURIComponent(userId)}`);
   },
 
   /**
@@ -36,7 +36,7 @@ export const teamApi = {
    * does not hold.
    */
   async changeRole(userId: string, roleId: string): Promise<TeamMemberResponse> {
-    const { data } = await api.put<TeamMemberResponse>(`/team/members/${userId}/role`, { roleId });
+    const { data } = await api.put<TeamMemberResponse>(`/team/members/${encodeURIComponent(userId)}/role`, { roleId });
     return data;
   },
 };
