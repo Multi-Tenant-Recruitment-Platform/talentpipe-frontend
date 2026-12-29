@@ -12,7 +12,7 @@ const timestamp = '2026-01-01T00:00:00Z';
 const template: PipelineTemplate = {
   id: 'pipeline-standard', name: 'Standard Engineering', description: 'Screening and one interview round',
   defaultAutoThreshold: 80, defaultManualThreshold: 70, idealMatchingEnabled: false, blindModeEnabled: true,
-  status: 'ACTIVE', stageCount: 4, interviewRoundCount: 1,
+  status: 'ACTIVE', stageCount: 4, interviewRoundCount: 1, version: 0,
   createdAt: timestamp, updatedAt: timestamp, archivedAt: null,
   stages: [
     { id: 'stage-application', position: 0, stageType: 'POST_APPLICATION', name: 'Application', benchmark: null },

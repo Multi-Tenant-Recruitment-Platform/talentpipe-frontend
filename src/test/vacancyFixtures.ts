@@ -87,6 +87,7 @@ export function makeTemplateSummary(overrides: Partial<PipelineTemplateSummary> 
     status: 'ACTIVE',
     stageCount: 4,
     interviewRoundCount: 1,
+    version: 0,
     createdAt: '2026-10-01T00:00:00Z',
     updatedAt: '2026-10-01T00:00:00Z',
     archivedAt: null,

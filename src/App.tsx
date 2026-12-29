@@ -28,6 +28,7 @@ const CandidateProfilePage = lazy(() => import('./pages/CandidateProfilePage').t
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
 const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage').then((m) => ({ default: m.VerifyEmailPage })));
+const ConfirmEmailChangePage = lazy(() => import('./pages/ConfirmEmailChangePage').then((m) => ({ default: m.ConfirmEmailChangePage })));
 const CompanyProfilePage = lazy(() => import('./pages/dashboard/CompanyProfilePage').then((m) => ({ default: m.CompanyProfilePage })));
 const CompanySettingsPage = lazy(() => import('./pages/dashboard/CompanySettingsPage').then((m) => ({ default: m.CompanySettingsPage })));
 const CreateJobVacancyPage = lazy(() => import('./pages/dashboard/CreateJobVacancyPage').then((m) => ({ default: m.CreateJobVacancyPage })));
@@ -96,6 +97,7 @@ export default function App() {
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           {/* Landing pages for emailed links — the token arrives in the query string. */}
           <Route path="/verify-email" element={<VerifyEmailPage />} />
+          <Route path="/confirm-email-change" element={<ConfirmEmailChangePage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/accept-invite" element={<AcceptInvitePage />} />
           {/* The candidate's own profile. A company user who lands here is

@@ -355,7 +355,7 @@ function storedThresholds(values: TemplateFormValues): { auto: number; manual: n
 }
 
 /** The form, as the backend receives it. Positions come from the order on screen. */
-export function toTemplateRequest(values: TemplateFormValues): PipelineTemplateRequest {
+export function toTemplateRequest(values: TemplateFormValues, version?: number): PipelineTemplateRequest {
   const stages: Omit<PipelineStageRequest, 'position'>[] = [
     { stageType: 'POST_APPLICATION', name: STAGE_LABEL.POST_APPLICATION, benchmark: null },
     ...(values.includeScreening
@@ -385,6 +385,7 @@ export function toTemplateRequest(values: TemplateFormValues): PipelineTemplateR
     defaultAutoThreshold: thresholds.auto,
     defaultManualThreshold: thresholds.manual,
     idealMatchingEnabled: values.idealMatchingEnabled,
+    ...(version === undefined ? {} : { version }),
     stages: positioned,
   };
 }

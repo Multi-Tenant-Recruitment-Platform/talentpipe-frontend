@@ -969,6 +969,7 @@ interface PipelineTemplateBase {
   status: PipelineTemplateStatus;
   stageCount: number;
   interviewRoundCount: number;
+  version: number;
   createdAt: string;
   updatedAt: string;
   /** Set when the template is archived; null while active. */
@@ -993,6 +994,7 @@ export interface PipelineTemplateRequest {
   defaultAutoThreshold: number;
   defaultManualThreshold: number;
   idealMatchingEnabled: boolean;
+  version?: number;
   stages: PipelineStageRequest[];
 }
 

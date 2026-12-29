@@ -36,6 +36,7 @@ import {
 import { CandidateCvUpload } from '../components/candidate/CandidateCvUpload';
 import { CandidateProfileHero } from '../components/candidate/CandidateProfileHero';
 import { CandidateTalentPool } from '../components/candidate/CandidateTalentPool';
+import { ChangeEmailModal } from '../components/candidate/ChangeEmailModal';
 import { ProfileChecklist } from '../components/candidate/ProfileChecklist';
 import { ProfileSection } from '../components/candidate/ProfileSection';
 import { Alert } from '../components/ui/Alert';
@@ -140,6 +141,7 @@ export function CandidateProfilePage() {
   const savingRef = useRef(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [emailModalOpen, setEmailModalOpen] = useState(false);
   // Each photo read gets a ticket, so a slow read can't overwrite a newer pick.
   const photoTicket = useRef(0);
 
@@ -398,10 +400,25 @@ export function CandidateProfilePage() {
                     type="email"
                     autoComplete="email"
                     spellCheck={false}
+                    readOnly
+                    disabled
                     required
                     placeholder="name@example.com"
                   />
                 </Field>
+                <p className="mt-1 text-caption text-slate-500">
+                  Email changes require password confirmation and inbox verification.{' '}
+                  {!isNew && (
+                    <button
+                      type="button"
+                      className="tp-link-button text-caption font-medium text-primary-600"
+                      disabled={saving}
+                      onClick={() => setEmailModalOpen(true)}
+                    >
+                      Change email
+                    </button>
+                  )}
+                </p>
               </Col>
               <Col xs={24} sm={12}>
                 <Field field="phone" error={visibleError('phone')}>
@@ -464,6 +481,15 @@ export function CandidateProfilePage() {
           <ProfileChecklist items={checklist} strength={strength} onJump={jumpTo} />
         </aside>
       </div>
+
+      <ChangeEmailModal
+        open={emailModalOpen}
+        currentEmail={form.values.email}
+        onClose={() => setEmailModalOpen(false)}
+        onRequested={(newEmail) =>
+          setNotice(`Verification link sent to ${newEmail}. Open it to complete the email change.`)
+        }
+      />
     </div>
   );
 }

@@ -38,7 +38,7 @@ export function EditPipelineTemplatePage() {
   const detailPath = `/dashboard/pipeline-templates/${id}`;
 
   async function save(values: TemplateFormValues) {
-    await pipelineTemplatesApi.update(id, toTemplateRequest(values));
+    await pipelineTemplatesApi.update(id, toTemplateRequest(values, template?.version));
     navigate(detailPath, {
       replace: true,
       state: { notice: { tone: 'success', text: 'Changes saved. New jobs will use this version.' } },

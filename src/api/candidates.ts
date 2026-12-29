@@ -32,4 +32,12 @@ export const candidatesApi = {
     const { data } = await api.put<MyCandidateProfileResponse>(MY_PROFILE_PATH, payload);
     return data;
   },
+
+  async requestEmailChange(newEmail: string, currentPassword: string): Promise<void> {
+    await api.post(`${MY_PROFILE_PATH}/email-change`, { newEmail, currentPassword });
+  },
+
+  async confirmEmailChange(token: string): Promise<void> {
+    await api.post('/public/candidates/email-change/confirm', { token });
+  },
 };

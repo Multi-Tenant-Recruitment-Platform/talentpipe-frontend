@@ -17,7 +17,8 @@ vi.mock('../auth/AuthContext', () => authContextMock);
 
 const getMine = vi.fn<() => Promise<MyCandidateProfileResponse>>();
 const saveMine = vi.fn<(payload: FormData) => Promise<MyCandidateProfileResponse>>();
-vi.mock('../api/candidates', () => ({ candidatesApi: { getMine, saveMine } }));
+const requestEmailChange = vi.fn<(newEmail: string, currentPassword: string) => Promise<void>>();
+vi.mock('../api/candidates', () => ({ candidatesApi: { getMine, saveMine, requestEmailChange } }));
 
 const { CandidateProfilePage } = await import('./CandidateProfilePage');
 
@@ -85,8 +86,10 @@ beforeEach(() => {
   });
   getMine.mockReset();
   saveMine.mockReset();
+  requestEmailChange.mockReset();
   getMine.mockResolvedValue(makeProfile());
   saveMine.mockImplementation(async () => makeProfile());
+  requestEmailChange.mockResolvedValue(undefined);
 });
 
 describe('CandidateProfilePage — Talent Pool and CV', () => {
@@ -270,24 +273,32 @@ describe('CandidateProfilePage — form behaviour', () => {
     setAuth({ user: makeUser({ role: 'CANDIDATE', firstName: '', lastName: '', email: '' }) });
     const user = await ready();
 
-    await user.type(screen.getByLabelText('Email'), 'jane@');
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Email')).toBeDisabled();
 
     await user.click(saveButton());
     expect(screen.getByText('Enter your full name.')).toBeInTheDocument();
     expect(screen.getByText('Enter your ID number.')).toBeInTheDocument();
-    expect(screen.getByText(/valid email address/)).toBeInTheDocument();
+    expect(screen.getByText('Enter your email address.')).toBeInTheDocument();
     expect(screen.getByLabelText('Full name')).toHaveFocus();
     expect(screen.getByLabelText('Full name')).toHaveAttribute('aria-describedby', 'candidate-fullName-error');
     expect(saveMine).not.toHaveBeenCalled();
   });
 
-  it('shows an error on blur', async () => {
+  it('starts a verified email change from the read-only email field', async () => {
     const user = await ready();
-    await user.clear(screen.getByLabelText('Email'));
-    await user.type(screen.getByLabelText('Email'), 'nope');
-    await user.tab();
-    expect(screen.getByText(/valid email address/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Email')).toHaveAttribute('readonly');
+
+    await user.click(screen.getByRole('button', { name: 'Change email' }));
+    const dialog = screen.getByRole('dialog', { name: 'Change email address' });
+    await user.type(screen.getByLabelText('New email address'), 'new@example.com');
+    await user.type(screen.getByLabelText('Current password'), 'StrongPass1!');
+    await user.click(screen.getByRole('button', { name: 'Send verification link' }));
+
+    await waitFor(() =>
+      expect(requestEmailChange).toHaveBeenCalledWith('new@example.com', 'StrongPass1!'),
+    );
+    expect(dialog).not.toBeInTheDocument();
+    expect(await screen.findByText(/Verification link sent to new@example\.com/)).toBeInTheDocument();
   });
 
   it('sends the ID number normalised, and shows it in the summary', async () => {

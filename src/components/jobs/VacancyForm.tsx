@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { JobVacancyResponse } from '../../api/types';
+import { useCan } from '../../auth/useCan';
 import {
   createsVacancy,
   firstInvalidField,
@@ -153,6 +154,8 @@ export function VacancyForm({
 }>) {
   const navigate = useNavigate();
   const location = useLocation();
+  const allow = useCan();
+  const canPublish = allow('jobs.publish');
 
   // How the form behaves now. A new vacancy becomes a stored draft at its first
   // auto-save, and from then on is edited like one: its template is fixed.
@@ -405,7 +408,7 @@ export function VacancyForm({
     {
       id: REVIEW_STEP,
       index: String(REVIEW_INDEX + 1).padStart(2, '0'),
-      title: live ? 'Review & save' : 'Review & publish',
+      title: live ? 'Review & save' : canPublish ? 'Review & publish' : 'Review draft',
       hint: 'Final check',
     },
   ];
@@ -444,6 +447,9 @@ export function VacancyForm({
   }
 
   function requestPublish() {
+    if (!canPublish) {
+      return;
+    }
     if (validates()) {
       setConfirmPublish(true);
     }
@@ -557,7 +563,7 @@ export function VacancyForm({
             event.preventDefault();
             if (live) {
               void saveChanges();
-            } else if (onReview) {
+            } else if (onReview && canPublish) {
               requestPublish();
             }
           }}
@@ -634,7 +640,7 @@ export function VacancyForm({
                     tabIndex={-1}
                     className="m-0 text-title font-semibold tracking-heading text-slate-900 focus:outline-none"
                   >
-                    {live ? 'Review & save' : 'Review & publish'}
+                    {live ? 'Review & save' : canPublish ? 'Review & publish' : 'Review draft'}
                   </h2>
                   <Typography.Text type="secondary" className="text-small">
                     Every section, as candidates will read it. Use Edit to change anything.
@@ -694,11 +700,21 @@ export function VacancyForm({
                   Save changes
                 </Button>
               ) : (
-                onReview && (
+                onReview &&
+                (canPublish ? (
                   <Button type="submit" variant="primary" disabled={busy}>
                     Publish vacancy
                   </Button>
-                )
+                ) : (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    disabled={busy}
+                    onClick={() => void autosave.saveNow()}
+                  >
+                    Save draft
+                  </Button>
+                ))
               )}
             </div>
           </div>

@@ -9,6 +9,7 @@ import {
 } from '@ant-design/icons';
 import { Dropdown, type MenuProps } from 'antd';
 import type { JobVacancyResponse } from '../../api/types';
+import { useCan } from '../../auth/useCan';
 import {
   DESTRUCTIVE_ACTIONS,
   vacancyActions,
@@ -63,7 +64,23 @@ export function VacancyActions({
   busy: boolean;
   onAction: (action: VacancyAction) => void;
 }>) {
-  const set = vacancyActions(vacancy.status, context);
+  const allow = useCan();
+  const canManage = allow('jobs.manage');
+  const canPublish = allow('jobs.publish');
+  const allowedAction = (action: VacancyAction) => {
+    if (action === 'publish' || action === 'close' || action === 'archive') {
+      return canPublish;
+    }
+    if (action === 'edit' || action === 'duplicate') {
+      return canManage;
+    }
+    return true;
+  };
+  const rawSet = vacancyActions(vacancy.status, context);
+  const set = {
+    primary: rawSet.primary.filter(allowedAction),
+    overflow: rawSet.overflow.filter(allowedAction),
+  };
   const name = vacancy.title || 'Untitled vacancy';
   const onList = context === 'list';
   const hasPublish = set.primary.includes('publish');
