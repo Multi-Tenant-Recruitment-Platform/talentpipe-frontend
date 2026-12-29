@@ -18,8 +18,8 @@ type Status = 'verifying' | 'success' | 'error';
  * to a company user or a candidate.</p>
  */
 export function VerifyEmailPage() {
-  const [searchParams] = useSearchParams();
-  const token = searchParams.get('token');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [token] = useState(() => searchParams.get('token'));
 
   const [status, setStatus] = useState<Status>('verifying');
   const [message, setMessage] = useState('');
@@ -38,6 +38,8 @@ export function VerifyEmailPage() {
       setMessage('This link is missing its verification token. Please use the link from your email.');
       return;
     }
+
+    setSearchParams({}, { replace: true });
 
     api
       .post('/auth/verify-email', { token })

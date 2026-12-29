@@ -67,7 +67,11 @@ export function findForeignTenantId(
 
 /** Auth endpoints establish the tenant, so they cannot be judged against it. */
 function isExempt(url: string | undefined): boolean {
-  return !url || url.includes('/auth/');
+  if (!url) {
+    return true;
+  }
+  const path = url.split('?')[0];
+  return path.startsWith('/auth/') || path.startsWith('auth/');
 }
 
 export function tenantGuardInterceptor(response: AxiosResponse): AxiosResponse {

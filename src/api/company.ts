@@ -92,7 +92,7 @@ export const companyApi = {
    */
   async getPublicProfile(subdomain: string): Promise<PublicCompanyProfileResponse> {
     const { data } = await api.get<PublicCompanyProfileResponse>(
-      `/public/companies/${subdomain}`,
+      `/public/companies/${encodeURIComponent(subdomain)}`,
     );
     return data;
   },

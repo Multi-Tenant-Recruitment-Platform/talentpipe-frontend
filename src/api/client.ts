@@ -30,8 +30,10 @@ export const ACCESS_DENIED_EVENT = 'talentpipe:access-denied';
 export const api = axios.create({ baseURL: BASE_URL });
 
 api.interceptors.request.use((config) => {
+  const url = config.url ?? '';
+  const isPublic = url.startsWith('/public/') || url.startsWith('public/');
   const accessToken = tokenStore.getAccessToken();
-  if (accessToken) {
+  if (accessToken && !isPublic) {
     config.headers.Authorization = `Bearer ${accessToken}`;
   }
   return config;
@@ -67,7 +69,10 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
   const original = error.config as RetriableConfig | undefined;
 
   const isAuthAttempt =
-    original?.url?.includes('/auth/login') || original?.url?.includes('/auth/refresh');
+    original?.url?.includes('/auth/login') ||
+    original?.url?.includes('/auth/refresh') ||
+    original?.url?.includes('/auth/verify-email') ||
+    original?.url?.includes('/auth/resend-verification');
 
   if (
     error.response?.status === 401 &&
