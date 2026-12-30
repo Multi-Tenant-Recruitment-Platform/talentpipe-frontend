@@ -39,9 +39,33 @@ export const REVIEW_STATUS: Record<ReviewStatus, { label: string; tone: Tone }> 
   MANUAL_REVIEW: { label: 'Manual review', tone: 'warning' },
   PENDING_SCREENING: { label: 'Awaiting review', tone: 'neutral' },
   HIRED: { label: 'Hired', tone: 'success' },
+  AUTO_REJECTED: { label: 'Auto-rejected', tone: 'error' },
   REJECTED: { label: 'Rejected', tone: 'error' },
   WITHDRAWN: { label: 'Withdrawn', tone: 'neutral' },
 };
+
+export type OverrideTargetStatus = 'ADVANCED_BY_RECRUITER' | 'REJECTED' | 'MANUAL_REVIEW';
+
+/** Whether the status was set automatically by thresholds and may be overridden. */
+export function isAutomatedDecision(status: ReviewStatus): boolean {
+  return status === 'AUTO_ADVANCED' || status === 'AUTO_REJECTED';
+}
+
+/** Legal override targets for an automated decision. */
+export function overrideTargetsFor(
+  status: ReviewStatus,
+): { value: OverrideTargetStatus; label: string }[] {
+  if (status === 'AUTO_REJECTED') {
+    return [{ value: 'ADVANCED_BY_RECRUITER', label: 'Move to Interview' }];
+  }
+  if (status === 'AUTO_ADVANCED') {
+    return [
+      { value: 'MANUAL_REVIEW', label: 'Send to Manual Review' },
+      { value: 'REJECTED', label: 'Reject application' },
+    ];
+  }
+  return [];
+}
 
 /** The filter pills, in order, with the count each shows. */
 export const BANDS: { id: ApplicantBand; label: string; count: (counts: ApplicantCounts) => number }[] = [
@@ -83,6 +107,7 @@ export function scoreTone(score: number, thresholds: ApplicantThresholds): Tone 
 
 /** What the score cell says when there is no number to show. */
 export function scorePlaceholder(row: Pick<ApplicantRow, 'scoreStatus' | 'reviewStatus'>): string {
+  if (row.scoreStatus === 'UNSUPPORTED_CV') return 'Unsupported CV';
   if (row.scoreStatus === 'SCORING_FAILED') return 'Not scored';
   // The score appears once the AI has read both the CV and the vacancy.
   if (awaitsRecruiter(row.reviewStatus)) return 'Match pending';
@@ -220,6 +245,9 @@ export function verdictSentence(review: Pick<ApplicantReview, 'score' | 'thresho
   const status = review.application.reviewStatus;
   if (status === 'WITHDRAWN') return 'The candidate withdrew this application.';
   if (!score || score.overallScore === null) {
+    if (score?.status === 'UNSUPPORTED_CV') {
+      return 'No readable text was found in this CV after fallback extraction. This application was not scored and requires manual review.';
+    }
     if (score?.status === 'SCORING_FAILED') return "This CV couldn't be scored, so it needs a person to read it.";
     if (awaitsRecruiter(status)) {
       return "There is no match score yet. It appears once the AI has read the CV and the vacancy; you don't have to wait for it to decide.";
@@ -239,6 +267,7 @@ export function verdictSentence(review: Pick<ApplicantReview, 'score' | 'thresho
   if (awaitsRecruiter(status)) return `${sentence} It is waiting for a recruiter to decide.`;
   if (status === 'ADVANCED_BY_RECRUITER') return `${sentence} A recruiter has advanced them.`;
   if (status === 'HIRED') return `${sentence} They were hired.`;
+  if (status === 'AUTO_REJECTED') return `${sentence} The application was automatically rejected.`;
   if (status === 'REJECTED') return `${sentence} The application was rejected.`;
   return sentence;
 }
@@ -257,6 +286,7 @@ export const HISTORY_LABEL: Record<ApplicationEventType, { label: string; tone: 
   HIRED: { label: 'Hired', tone: 'success' },
   WITHDRAWN: { label: 'Withdrew', tone: 'neutral' },
   INTERVIEW_RESULT: { label: 'Interview result', tone: 'highlight' },
+  DECISION_OVERRIDDEN: { label: 'Decision overridden', tone: 'highlight' },
 };
 
 /** How one history line reads. Moving a hired applicant back is a stage change, but what matters is that the hire was undone. */
@@ -309,7 +339,7 @@ export interface PipelineSteps {
  */
 export function pipelineSteps(review: Pick<ApplicantReview, 'stages' | 'currentStageId' | 'application'>): PipelineSteps {
   const status = review.application.reviewStatus;
-  const ended = status === 'REJECTED' || status === 'WITHDRAWN';
+  const ended = status === 'AUTO_REJECTED' || status === 'REJECTED' || status === 'WITHDRAWN';
   if (review.stages.length > 0) {
     const ordered = [...review.stages].sort((a, b) => a.position - b.position);
     const index = ordered.findIndex((stage) => stage.id === review.currentStageId);

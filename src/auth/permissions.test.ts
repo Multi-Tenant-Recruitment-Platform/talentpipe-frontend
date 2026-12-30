@@ -49,6 +49,12 @@ const EXPECTED: Record<Permission, Record<Role, boolean>> = {
     INTERVIEWER: false,
     CANDIDATE: false,
   },
+  'pipeline.override': {
+    COMPANY_ADMIN: true,
+    HR_MANAGER: true,
+    INTERVIEWER: false,
+    CANDIDATE: false,
+  },
   // Every company role may read their own company's profile; only an admin
   // may change it (settings.edit). Candidates get it from a public route one
   // day, never from the dashboard.
@@ -204,7 +210,9 @@ describe('a company member with a permission list', () => {
  */
 describe("the demo workspace's members, as /auth/me sends them", () => {
   const BASE = ['company.profile.view', 'dashboard.view', 'jobs.browse', 'jobs.view', 'overview.view'];
-  const ALL_COMPANY = PERMISSIONS.filter((p) => p !== 'applications.viewOwn' && p !== 'profile.manageOwn');
+  const ALL_COMPANY = PERMISSIONS.filter(
+    (p) => p !== 'applications.viewOwn' && p !== 'profile.manageOwn' && p !== 'pipeline.override',
+  );
 
   it.each([
     ['Owner', DEMO_OWNER, ALL_COMPANY],

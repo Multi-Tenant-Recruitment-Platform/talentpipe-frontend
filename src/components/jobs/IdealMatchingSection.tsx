@@ -1,7 +1,7 @@
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
-import { Col, Input, InputNumber, Progress, Segmented, Switch, Typography } from 'antd';
+import { Col, Input, InputNumber, Progress, Segmented, Typography } from 'antd';
 import { useState } from 'react';
-import type { MatchingRequirement } from '../../api/types';
+import type { IdealPersonMode, MatchingRequirement } from '../../api/types';
 import {
   DEGREE_TYPE_SUGGESTIONS,
   evenOutWeights,
@@ -70,29 +70,43 @@ export function IdealMatchingSection({ values, errors, set, mode }: Readonly<Vac
   // Rule-breaking rows show at once; shortfalls wait until Publish has been tried.
   const problems = matchingProblems(draft, Boolean(errors.idealMatching));
 
+  const currentMode: IdealPersonMode = draft.idealPersonMode ?? (draft.enabled ? 'EXTRA_SCORE' : 'OFF');
+  const handleModeChange = (nextMode: IdealPersonMode) => {
+    if (nextMode === 'OFF') {
+      update({ ...draft, idealPersonMode: 'OFF', enabled: false });
+      return;
+    }
+    update(seedMatching(draft, source, nextMode));
+  };
+
   return (
     <Col span={24}>
       <div id={vacancyGroupId('idealMatching')} role="group" aria-labelledby={vacancyLabelId('idealMatching')}>
         <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-slate-200 bg-canvas p-4">
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <span id={vacancyLabelId('idealMatching')} className="block font-medium text-slate-900">
-              Use ideal candidate matching
+              Ideal-person mode
             </span>
-            <Typography.Text type="secondary" className="text-small">
-              Weigh your required and preferred skills, so everyone reviewing looks for the same things. The weights
-              guide people; they don’t change the AI match score.
+            <Typography.Text type="secondary" className="block text-small">
+              Saved for screening — scoring will apply in the next release.
             </Typography.Text>
           </div>
-          <Switch
-            aria-label="Use ideal candidate matching"
-            checked={draft.enabled}
-            onChange={(on) => update(on ? seedMatching(draft, source) : { ...draft, enabled: false })}
+          <Segmented<IdealPersonMode>
+            name="ideal-person-mode"
+            aria-label="Ideal-person mode"
+            value={currentMode}
+            onChange={handleModeChange}
+            options={[
+              { value: 'OFF', label: 'Off' },
+              { value: 'EXTRA_SCORE', label: 'Extra score' },
+              { value: 'RULE', label: 'Rule' },
+            ]}
           />
         </div>
 
         {errors.idealMatching && <FieldError id="vacancy-idealMatching-error">{errors.idealMatching}</FieldError>}
 
-        {draft.enabled && (
+        {currentMode !== 'OFF' && (
           <div className="mt-4 flex flex-col gap-4">
             <WeightMeter draft={draft} onEvenOut={() => update({ ...draft, items: evenOutWeights(draft.items) })} />
 

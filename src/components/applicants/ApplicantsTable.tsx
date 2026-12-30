@@ -18,8 +18,9 @@ export function ScoreBadge({
   thresholds,
 }: Readonly<{ row: Pick<ApplicantRow, 'score' | 'scoreStatus' | 'reviewStatus'>; thresholds: ApplicantThresholds }>) {
   if (row.score === null) {
+    const tone = row.scoreStatus === 'UNSUPPORTED_CV' ? TONE_CLASS.warning : TONE_CLASS.neutral;
     return (
-      <span className={`inline-flex rounded-pill px-2.5 py-0.5 text-caption font-medium ${TONE_CLASS.neutral}`}>
+      <span className={`inline-flex whitespace-nowrap rounded-pill px-2.5 py-0.5 text-caption font-medium ${tone}`}>
         {scorePlaceholder(row)}
       </span>
     );

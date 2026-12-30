@@ -17,7 +17,9 @@ vi.mock('../auth/AuthContext', () => authContextMock);
 
 const getMine = vi.fn<() => Promise<MyCandidateProfileResponse>>();
 const saveMine = vi.fn<(payload: FormData) => Promise<MyCandidateProfileResponse>>();
-vi.mock('../api/candidates', () => ({ candidatesApi: { getMine, saveMine } }));
+const getCvDetails = vi.fn();
+const saveCvDetails = vi.fn();
+vi.mock('../api/candidates', () => ({ candidatesApi: { getMine, saveMine, getCvDetails, saveCvDetails } }));
 
 const { CandidateProfilePage } = await import('./CandidateProfilePage');
 
@@ -85,8 +87,11 @@ beforeEach(() => {
   });
   getMine.mockReset();
   saveMine.mockReset();
+  getCvDetails.mockReset();
+  saveCvDetails.mockReset();
   getMine.mockResolvedValue(makeProfile());
   saveMine.mockImplementation(async () => makeProfile());
+  getCvDetails.mockRejectedValue(notFound);
 });
 
 describe('CandidateProfilePage — Talent Pool and CV', () => {

@@ -186,6 +186,7 @@ export const EMPTY_VACANCY_VALUES: JobVacancyFormValues = {
   idealMatchingAvailable: false,
   idealMatching: {
     enabled: false,
+    idealPersonMode: 'OFF',
     items: [],
     degreeTypes: [],
     niceToHaveCertifications: [],

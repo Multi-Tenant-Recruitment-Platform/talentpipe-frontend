@@ -38,6 +38,7 @@ import { CompanyLogo } from '../components/dashboard/CompanyLogo';
 import { EmptyState } from '../components/dashboard/EmptyState';
 import { ErrorState, RowsSkeleton } from '../components/dashboard/ErrorState';
 import { HeroBackdrop, heroSurface } from '../components/jobs/HeroBand';
+import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import type { IconComponent } from '../components/ui/icon';
@@ -235,6 +236,12 @@ function AppliedJobCard({
         </div>
 
         <StageStepper job={job} tone={meta.tone} />
+
+        {job.cvWarning && (
+          <Alert tone="warning">
+            <strong>{job.cvWarning.label}:</strong> {job.cvWarning.message}
+          </Alert>
+        )}
 
         {meta.description && (
           <p className={`m-0 flex items-start gap-2.5 rounded-xl px-4 py-3 text-small font-medium ${meta.tone.soft} ${meta.tone.text}`}>

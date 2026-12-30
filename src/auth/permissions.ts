@@ -38,6 +38,7 @@ export const PERMISSIONS = [
   'roles.manage', // create, edit, duplicate and delete roles; read the audit trail
   'pipeline.view', // the company-wide pipeline: every applicant's progress
   'pipeline.manage', // move candidates between stages
+  'pipeline.override', // override automated advance/reject decisions with a reason
   'company.profile.view', // the Profile Management page (PB-010)
   'settings.view', // the Company Settings page
   'settings.edit', // PATCH /tenant, logo and cover, PATCH /tenant/settings
@@ -85,6 +86,7 @@ const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     'team.invite.manage',
     'pipeline.view',
     'pipeline.manage',
+    'pipeline.override',
     'interviews.viewAll',
     'interviews.schedule',
     'interviews.conduct',
@@ -108,6 +110,7 @@ const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     ...COMPANY_BASE,
     'pipeline.view',
     'pipeline.manage',
+    'pipeline.override',
     'interviews.viewAll',
     'interviews.schedule',
     'scorecards.edit',
@@ -147,6 +150,7 @@ const FROM_BACKEND_KEY: Record<string, readonly Permission[]> = {
   // permission that sees every applicant.
   'applications.view.all': ['pipeline.view'],
   'applications.manage': ['pipeline.manage'],
+  'applications.override': ['pipeline.override'],
   'interviews.schedule': ['interviews.viewAll', 'interviews.schedule', 'scorecards.edit'],
   'interviews.conduct': ['interviews.conduct'],
 };

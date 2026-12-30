@@ -1,8 +1,10 @@
 import { FileAddOutlined, FileTextOutlined } from '@ant-design/icons';
 import { Flex, Typography } from 'antd';
 import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import type { CvWarningResponse } from '../../api/types';
 import { CV_ACCEPT_ATTRIBUTE, MAX_CV_BYTES, PROFILE_FOCUS_IDS, type DisplayedCv } from '../../candidate/candidateProfile';
 import { formatBytes } from '../../dashboard/companyImages';
+import { Alert } from '../ui/Alert';
 import { FieldError } from '../ui/FieldError';
 import { Button } from '../ui/Button';
 
@@ -21,6 +23,7 @@ const ERROR_ID = 'candidate-cv-error';
  */
 export function CandidateCvUpload({
   cv,
+  warning,
   pendingRemovalName,
   error,
   disabled = false,
@@ -30,6 +33,8 @@ export function CandidateCvUpload({
 }: Readonly<{
   /** What the file row shows, or null for the drop zone. */
   cv: DisplayedCv | null;
+  /** Unsupported CV warning returned when fallback extraction found no readable text. */
+  warning?: CvWarningResponse | null;
   /** The stored CV's name while it is marked to go on Save. */
   pendingRemovalName: string | null;
   error: string | null;
@@ -146,6 +151,14 @@ export function CandidateCvUpload({
 
       {error && (
         <FieldError id={ERROR_ID}>{error}</FieldError>
+      )}
+
+      {warning && (
+        <div className="mt-3">
+          <Alert tone="warning">
+            <strong>{warning.label}:</strong> {warning.message}
+          </Alert>
+        </div>
       )}
 
       {pendingRemovalName && (

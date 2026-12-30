@@ -11,12 +11,14 @@ export function ProfileSection({
   icon: Glyph,
   title,
   subtitle,
+  action,
   children,
 }: Readonly<{
   id: string;
   icon: IconComponent;
   title: string;
   subtitle?: string;
+  action?: ReactNode;
   children: ReactNode;
 }>) {
   const headingId = `${id}-heading`;
@@ -26,10 +28,11 @@ export function ProfileSection({
         <span className="tp-profile-section-icon">
           <Glyph aria-hidden className="text-[20px]" />
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h2 id={headingId}>{title}</h2>
           {subtitle && <p>{subtitle}</p>}
         </div>
+        {action && <div className="shrink-0">{action}</div>}
       </header>
       <div className="tp-profile-section-body">{children}</div>
     </section>

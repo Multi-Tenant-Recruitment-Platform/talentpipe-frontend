@@ -1,4 +1,10 @@
-import type { ApplicationStatus, CandidateApplicationResponse, JobSummary, PipelineStageType } from '../api/types';
+import type {
+  ApplicationStatus,
+  CandidateApplicationResponse,
+  CvWarningResponse,
+  JobSummary,
+  PipelineStageType,
+} from '../api/types';
 import { jobPath } from '../jobs/jobPaths';
 
 /**
@@ -216,6 +222,8 @@ export interface AppliedJob {
   updatedAt: string | null;
   /** When they were hired; null for every other status. */
   hiredAt?: string | null;
+  /** Unsupported CV warning when fallback extraction found no readable text. */
+  cvWarning?: CvWarningResponse | null;
 }
 
 /**
@@ -254,6 +262,7 @@ export function toAppliedJobs(
         submittedAt: application.createdAt,
         updatedAt: changed ? application.updatedAt : null,
         hiredAt: application.hiredAt ?? null,
+        cvWarning: application.cvWarning ?? null,
       };
     })
     .sort((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt));

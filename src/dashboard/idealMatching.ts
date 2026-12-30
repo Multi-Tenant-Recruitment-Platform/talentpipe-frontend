@@ -1,6 +1,7 @@
 import type {
   IdealMatchingRequest,
   IdealMatchingResponse,
+  IdealPersonMode,
   MatchingCategory,
   MatchingRequirement,
 } from '../api/types';
@@ -35,6 +36,7 @@ export interface MatchingItemDraft {
 
 export interface IdealMatchingDraft {
   enabled: boolean;
+  idealPersonMode: IdealPersonMode;
   items: MatchingItemDraft[];
   degreeTypes: string[];
   niceToHaveCertifications: string[];
@@ -43,6 +45,7 @@ export interface IdealMatchingDraft {
 /** What a new vacancy starts with: matching off, nothing weighted. */
 export const EMPTY_MATCHING: IdealMatchingDraft = {
   enabled: false,
+  idealPersonMode: 'OFF',
   items: [],
   degreeTypes: [],
   niceToHaveCertifications: [],
@@ -127,10 +130,16 @@ export function seedMatchingItems(source: RequirementsSource): MatchingItemDraft
 }
 
 /** The first time matching is switched on: requirements loaded, certifications carried over. */
-export function seedMatching(draft: IdealMatchingDraft, source: RequirementsSource): IdealMatchingDraft {
+export function seedMatching(
+  draft: IdealMatchingDraft,
+  source: RequirementsSource,
+  mode: IdealPersonMode = 'EXTRA_SCORE',
+): IdealMatchingDraft {
+  const effectiveMode = mode === 'OFF' ? 'OFF' : mode;
   return {
     ...draft,
-    enabled: true,
+    idealPersonMode: effectiveMode,
+    enabled: effectiveMode !== 'OFF',
     items: draft.items.length > 0 ? draft.items : seedMatchingItems(source),
     niceToHaveCertifications:
       draft.niceToHaveCertifications.length > 0 ? draft.niceToHaveCertifications : [...source.certifications],
@@ -208,7 +217,7 @@ export function matchingProblems(draft: IdealMatchingDraft, forPublish: boolean)
     sentences.push('Fix the ideal candidate rows marked below');
   }
 
-  if (forPublish && draft.enabled) {
+  if (forPublish && draft.idealPersonMode !== 'OFF') {
     if (draft.items.length === 0) {
       sentences.push('weigh at least one skill for the ideal candidate');
     }
@@ -236,8 +245,10 @@ export function matchingProblems(draft: IdealMatchingDraft, forPublish: boolean)
 /* --- Wire ----------------------------------------------------------------- */
 
 export function toMatchingRequest(draft: IdealMatchingDraft): IdealMatchingRequest {
+  const mode = draft.idealPersonMode ?? (draft.enabled ? 'EXTRA_SCORE' : 'OFF');
   return {
-    enabled: draft.enabled,
+    enabled: mode !== 'OFF',
+    idealPersonMode: mode,
     criteria: draft.items.map((item) => ({
       category: SKILL,
       name: item.name.trim(),
@@ -250,8 +261,10 @@ export function toMatchingRequest(draft: IdealMatchingDraft): IdealMatchingReque
 }
 
 export function toMatchingDraft(response: IdealMatchingResponse): IdealMatchingDraft {
+  const mode: IdealPersonMode = response.idealPersonMode ?? (response.enabled ? 'EXTRA_SCORE' : 'OFF');
   return {
-    enabled: response.enabled,
+    enabled: mode !== 'OFF',
+    idealPersonMode: mode,
     items: [...response.criteria]
       // Only skills are weighted; anything else an older answer carries is not shown or sent back.
       .filter((criterion) => criterion.category === SKILL)
@@ -275,6 +288,7 @@ export function matchingKey(draft: IdealMatchingDraft | null): string {
   }
   return JSON.stringify([
     draft.enabled,
+    draft.idealPersonMode,
     draft.items.map((item) => [item.category, folded(item.name), item.weight, item.requirement]),
     draft.degreeTypes,
     draft.niceToHaveCertifications,

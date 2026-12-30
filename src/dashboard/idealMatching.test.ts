@@ -91,13 +91,14 @@ describe('matchingProblems', () => {
   });
 
   it('holds Publish to exactly 100% with every row weighted, in the server’s words', () => {
-    expect(matchingProblems(withWeights(two, [50, 35]), true).summary).toBe(
+    const active = { ...two, idealPersonMode: 'EXTRA_SCORE' as const };
+    expect(matchingProblems(withWeights(active, [50, 35]), true).summary).toBe(
       'The ideal candidate weights add up to 85%; they need to total 100%.',
     );
-    const unweighted = matchingProblems(withWeights(two, [100, null]), true);
+    const unweighted = matchingProblems(withWeights(active, [100, null]), true);
     expect(unweighted.summary).toBe('Give Kafka a weight or remove it.');
     expect(unweighted.rows[two.items[1].key]).toBe('Give Kafka a weight or remove it.');
-    expect(matchingProblems(withWeights(two, [60, 40]), true).summary).toBeNull();
+    expect(matchingProblems(withWeights(active, [60, 40]), true).summary).toBeNull();
   });
 
   it('asks nothing of Publish while matching is off', () => {
@@ -113,7 +114,7 @@ describe('matchingProblems', () => {
   });
 
   it('needs at least one weighted skill to publish', () => {
-    expect(matchingProblems({ ...EMPTY_MATCHING, enabled: true }, true).summary).toBe(
+    expect(matchingProblems({ ...EMPTY_MATCHING, enabled: true, idealPersonMode: 'EXTRA_SCORE' }, true).summary).toBe(
       'Weigh at least one skill for the ideal candidate.',
     );
   });
@@ -124,6 +125,7 @@ describe('wire shape', () => {
     const draft = withWeights(
       {
         enabled: true,
+        idealPersonMode: 'EXTRA_SCORE',
         items: [newItem('Java'), newItem('Kafka', 'PREFERRED')],
         degreeTypes: ['Computer Science'],
         niceToHaveCertifications: ['CKA'],
@@ -133,6 +135,7 @@ describe('wire shape', () => {
 
     expect(toMatchingRequest(draft)).toEqual({
       enabled: true,
+      idealPersonMode: 'EXTRA_SCORE',
       criteria: [
         { category: 'TECHNICAL_SKILL', name: 'Java', weightPercent: 70, requirement: 'MUST_HAVE' },
         { category: 'TECHNICAL_SKILL', name: 'Kafka', weightPercent: 30, requirement: 'PREFERRED' },
@@ -140,6 +143,30 @@ describe('wire shape', () => {
       degreeTypes: ['Computer Science'],
       niceToHaveCertifications: ['CKA'],
     });
+  });
+
+  it('synchronizes idealPersonMode OFF, EXTRA_SCORE, and RULE with enabled', () => {
+    const rule = seedMatching(EMPTY_MATCHING, source, 'RULE');
+    expect(rule.idealPersonMode).toBe('RULE');
+    expect(rule.enabled).toBe(true);
+    expect(toMatchingRequest(rule).idealPersonMode).toBe('RULE');
+    expect(toMatchingDraft({
+      available: true,
+      enabled: true,
+      idealPersonMode: 'RULE',
+      criteria: [],
+      totalWeightPercent: 0,
+      degreeTypes: [],
+      niceToHaveCertifications: [],
+    }).idealPersonMode).toBe('RULE');
+    expect(toMatchingDraft({
+      available: true,
+      enabled: false,
+      criteria: [],
+      totalWeightPercent: 0,
+      degreeTypes: [],
+      niceToHaveCertifications: [],
+    }).idealPersonMode).toBe('OFF');
   });
 
   it('reads a stored profile back in position order, an undecided weight as empty', () => {

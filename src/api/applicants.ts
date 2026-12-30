@@ -126,6 +126,25 @@ export const applicantsApi = {
     );
     return data;
   },
+
+  /**
+   * Overrides an automated decision (`AUTO_REJECTED` or `AUTO_ADVANCED`) with a
+   * mandatory written reason. Requires `applications.override` permission.
+   */
+  async overrideDecision(
+    applicationId: string,
+    body: {
+      targetStatus: 'ADVANCED_BY_RECRUITER' | 'REJECTED' | 'MANUAL_REVIEW';
+      version: number;
+      reason: string;
+    },
+  ): Promise<ApplicantReview> {
+    const { data } = await api.post<ApplicantReview>(
+      `/applications/${encodeURIComponent(applicationId)}/override-decision`,
+      body,
+    );
+    return data;
+  },
 };
 
 /** Live roles, or closed ones whose applicants may still be under review. */

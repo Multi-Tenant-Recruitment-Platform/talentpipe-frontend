@@ -11,6 +11,7 @@ import axios from 'axios';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { candidatesApi } from '../api/candidates';
 import { apiErrorMessage } from '../api/client';
+import type { CvWarningResponse } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import {
   blankProfileFor,
@@ -33,6 +34,7 @@ import {
   type CandidateTextField,
   type ChecklistTarget,
 } from '../candidate/candidateProfile';
+import { CandidateCvDetailsCard } from '../components/candidate/CandidateCvDetailsCard';
 import { CandidateCvUpload } from '../components/candidate/CandidateCvUpload';
 import { CandidateProfileHero } from '../components/candidate/CandidateProfileHero';
 import { CandidateTalentPool } from '../components/candidate/CandidateTalentPool';
@@ -135,6 +137,7 @@ export function CandidateProfilePage() {
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [cvError, setCvError] = useState<string | null>(null);
+  const [cvWarning, setCvWarning] = useState<CvWarningResponse | null>(null);
 
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -157,7 +160,11 @@ export function CandidateProfilePage() {
       setLoading(false);
     };
     candidatesApi.getMine().then(
-      (profile) => current && start(toCandidateFormState(profile), false),
+      (profile) => {
+        if (!current) return;
+        setCvWarning(profile.cv?.warning ?? null);
+        start(toCandidateFormState(profile), false);
+      },
       (err: unknown) => {
         if (!current) {
           return;
@@ -280,8 +287,10 @@ export function CandidateProfilePage() {
     setSaveError(null);
     setNotice(null);
     try {
-      const saved = toCandidateFormState(await candidatesApi.saveMine(buildCandidatePayload(form)));
+      const response = await candidatesApi.saveMine(buildCandidatePayload(form));
+      const saved = toCandidateFormState(response);
       // Start over from what the server now holds.
+      setCvWarning(response.cv?.warning ?? null);
       setForm(saved);
       setBaseline(saved);
       setIsNew(false);
@@ -366,7 +375,8 @@ export function CandidateProfilePage() {
       )}
 
       <div className="tp-profile-grid">
-        <form onSubmit={handleSubmit} noValidate className="tp-profile-main">
+        <div className="tp-profile-main">
+        <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-6">
           <ProfileSection
             id="profile-personal"
             icon={UserOutlined}
@@ -425,6 +435,7 @@ export function CandidateProfilePage() {
             >
               <CandidateCvUpload
                 cv={displayedCv(form)}
+                warning={cvWarning}
                 pendingRemovalName={pendingRemovalName}
                 error={cvError}
                 disabled={saving}
@@ -459,6 +470,10 @@ export function CandidateProfilePage() {
             </div>
           </div>
         </form>
+        {baseline.existingCv && (
+          <CandidateCvDetailsCard activeCvKey={`${baseline.existingCv.name}:${baseline.existingCv.size ?? ''}`} />
+        )}
+        </div>
 
         <aside className="tp-profile-aside" aria-label="Profile progress">
           <ProfileChecklist items={checklist} strength={strength} onJump={jumpTo} />

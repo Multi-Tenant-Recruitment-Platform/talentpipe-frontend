@@ -1,5 +1,9 @@
 import { api } from './client';
-import type { MyCandidateProfileResponse } from './types';
+import type {
+  CandidateCvDetailsResponse,
+  MyCandidateProfileResponse,
+  UpdateCandidateCvDetailsRequest,
+} from './types';
 
 /**
  * The signed-in candidate's own profile — the My profile page.
@@ -30,6 +34,18 @@ export const candidatesApi = {
     // Content-Type is deliberately unset: the browser has to add the multipart
     // boundary itself, and naming the type here would omit it.
     const { data } = await api.put<MyCandidateProfileResponse>(MY_PROFILE_PATH, payload);
+    return data;
+  },
+
+  /** Reads the active CV's 11 extracted/corrected fields and any UNSUPPORTED_CV warning. */
+  async getCvDetails(): Promise<CandidateCvDetailsResponse> {
+    const { data } = await api.get<CandidateCvDetailsResponse>(`${MY_PROFILE_PATH}/cv/details`);
+    return data;
+  },
+
+  /** Saves candidate corrections to extracted CV details (optimistic locked via `version`). */
+  async saveCvDetails(payload: UpdateCandidateCvDetailsRequest): Promise<CandidateCvDetailsResponse> {
+    const { data } = await api.put<CandidateCvDetailsResponse>(`${MY_PROFILE_PATH}/cv/details`, payload);
     return data;
   },
 };

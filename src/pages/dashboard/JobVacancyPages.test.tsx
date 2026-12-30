@@ -1360,7 +1360,7 @@ describe('ideal candidate matching', () => {
     render(<VacancyRoutes path="/dashboard/jobs/v-1/edit" />);
 
     await openMatching();
-    await user.click(screen.getByRole('switch', { name: 'Use ideal candidate matching' }));
+    await user.click(screen.getByText('Extra score'));
 
     // Skills only carry weight: required as must-have, preferred as preferred.
     expect(screen.getByLabelText('Weight for Java')).toBeInTheDocument();
@@ -1386,7 +1386,7 @@ describe('ideal candidate matching', () => {
     render(<VacancyRoutes path="/dashboard/jobs/v-1/edit" />);
 
     await openMatching();
-    await user.click(screen.getByRole('switch', { name: 'Use ideal candidate matching' }));
+    await user.click(screen.getByText('Extra score'));
     const outside = screen.getByRole('region', { name: 'Not part of the 100%' });
     await user.type(within(outside).getByLabelText('Tools & technologies'), 'Kubernetes{Enter}');
 
@@ -1414,7 +1414,7 @@ describe('ideal candidate matching', () => {
     render(<VacancyRoutes path="/dashboard/jobs/v-1/edit" />);
 
     await openMatching();
-    await user.click(screen.getByRole('switch', { name: 'Use ideal candidate matching' }));
+    await user.click(screen.getByText('Extra score'));
     await user.click(screen.getByRole('button', { name: 'Even out weights' }));
     expect(screen.getByText('The weights total 100%.')).toBeInTheDocument();
 
@@ -1468,7 +1468,7 @@ describe('ideal candidate matching', () => {
     api.idealMatching.mockResolvedValue(offered);
     render(<VacancyRoutes path="/dashboard/jobs/v-1/edit" />);
     await openMatching();
-    await user.click(screen.getByRole('switch', { name: 'Use ideal candidate matching' }));
+    await user.click(screen.getByText('Extra score'));
 
     await user.click(screen.getByRole('button', { name: 'Remove Kafka' }));
     expect(screen.queryByLabelText('Weight for Kafka')).not.toBeInTheDocument();
@@ -1488,7 +1488,7 @@ describe('ideal candidate matching', () => {
     api.idealMatching.mockResolvedValue(offered);
     const { unmount } = render(<VacancyRoutes path="/dashboard/jobs/v-1/edit" />);
     await openMatching();
-    await user.click(screen.getByRole('switch', { name: 'Use ideal candidate matching' }));
+    await user.click(screen.getByText('Extra score'));
     expect(screen.queryByLabelText(/accepted degree types/i)).not.toBeInTheDocument();
     expect(screen.getByText(/choose a degree \(diploma or higher\)/i)).toBeInTheDocument();
     unmount();
@@ -1496,7 +1496,7 @@ describe('ideal candidate matching', () => {
     api.get.mockResolvedValue(draftWith());
     render(<VacancyRoutes path="/dashboard/jobs/v-1/edit" />);
     await openMatching();
-    await user.click(screen.getByRole('switch', { name: 'Use ideal candidate matching' }));
+    await user.click(screen.getByText('Extra score'));
     expect(screen.getByLabelText(/accepted degree types/i)).toBeInTheDocument();
   });
 

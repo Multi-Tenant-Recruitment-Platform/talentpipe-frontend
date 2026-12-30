@@ -12,6 +12,7 @@ import {
 import { space } from '../../theme/tokens';
 import { formatRelativeTime } from '../../utils/format';
 import { ScoreBandScale } from '../pipelines/ScoreBandBar';
+import { Alert } from '../ui/Alert';
 
 /**
  * How closely the CV matches the vacancy: the score on the vacancy's own
@@ -40,6 +41,16 @@ export function ApplicantEvaluation({ review }: Readonly<{ review: ApplicantRevi
             </Tag>
           )}
         </div>
+
+        {(review.cvWarning || score?.status === 'UNSUPPORTED_CV') && (
+          <div className="mt-4">
+            <Alert tone="warning">
+              <strong>{review.cvWarning?.label ?? 'Unsupported CV'}:</strong>{' '}
+              {review.cvWarning?.message ??
+                'No readable text was found in this CV after fallback extraction. This application was not scored and requires manual review.'}
+            </Alert>
+          </div>
+        )}
 
         {overall !== null && (
           <div className="mt-4">

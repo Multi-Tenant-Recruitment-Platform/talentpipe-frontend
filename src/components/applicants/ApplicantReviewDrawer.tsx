@@ -20,6 +20,7 @@ import { ScheduleInterviewModal } from '../interviews/ScheduleInterviewModal';
 import { InterviewRoundsPanel } from '../interviews/InterviewRoundsPanel';
 import {
   awaitsRecruiter,
+  isAutomatedDecision,
   pipelineSteps,
   reachedOnboard,
   reviewThresholds,
@@ -37,8 +38,10 @@ import { ErrorState } from '../dashboard/ErrorState';
 import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { ApplicantCvDetailsPanel } from './ApplicantCvDetailsPanel';
 import { ApplicantCvPreview } from './ApplicantCvPreview';
 import { ApplicantEvaluation } from './ApplicantEvaluation';
+import { OverrideDecisionDialog } from './OverrideDecisionDialog';
 import { StageHistoryPanel } from './StageHistoryPanel';
 import { ReviewStatusTag } from './ApplicantsTable';
 import { SendToInterviewDialog } from './SendToInterviewDialog';
@@ -89,6 +92,7 @@ export function ApplicantReviewDrawer({
   const [confirmingReject, setConfirmingReject] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [rejectError, setRejectError] = useState<string | null>(null);
+  const [overriding, setOverriding] = useState(false);
   // Cleared when moving to another applicant, so a notice never sits on the wrong person.
   const [notice, setNotice] = useState<{ for: string; text: string } | null>(null);
   const [interviewVersion, setInterviewVersion] = useState(0);
@@ -112,9 +116,13 @@ export function ApplicantReviewDrawer({
   // Anyone still waiting for a decision can be sent on: advanced applicants are
   // at interview already, and rejected ones stay rejected.
   const canSend = !!review && awaitsRecruiter(review.application.reviewStatus) && allow('pipeline.manage');
-  // Someone hired can't be rejected; the hire is undone on the pipeline.
+  // Someone hired can't be rejected; auto-rejected applicants use Override instead.
   const canReject =
-    !!review && !['HIRED', 'REJECTED', 'WITHDRAWN'].includes(review.application.reviewStatus) && allow('pipeline.manage');
+    !!review &&
+    !['HIRED', 'AUTO_REJECTED', 'REJECTED', 'WITHDRAWN'].includes(review.application.reviewStatus) &&
+    allow('pipeline.manage');
+  const canOverride =
+    !!review && isAutomatedDecision(review.application.reviewStatus) && allow('pipeline.override');
   const currentStage = review?.stages.find((stage) => stage.id === review.currentStageId) ?? null;
   const canSchedule =
     !!review &&
@@ -181,6 +189,11 @@ export function ApplicantReviewDrawer({
               onClick={() => setScheduleTarget({ stageId: review.currentStageId, interview: null })}
             >
               Schedule interview
+            </Button>
+          )}
+          {canOverride && (
+            <Button variant="secondary" onClick={() => setOverriding(true)}>
+              Override decision
             </Button>
           )}
           {canReject && (
@@ -310,6 +323,26 @@ export function ApplicantReviewDrawer({
         onSaved={() => setInterviewVersion((n) => n + 1)}
       />
     )}
+    {review && (
+      <OverrideDecisionDialog
+        open={overriding}
+        applicationId={review.application.id}
+        candidateName={review.candidate.name}
+        currentStatus={review.application.reviewStatus}
+        version={review.application.version}
+        onSuccess={(updated) => {
+          setOverriding(false);
+          replace(updated);
+          setNotice({ for: updated.application.id, text: 'Decision overridden and recorded in history.' });
+          onChanged?.();
+        }}
+        onStale={() => {
+          setOverriding(false);
+          showLatest(review.application.id);
+        }}
+        onCancel={() => setOverriding(false)}
+      />
+    )}
     </>
   );
 }
@@ -383,7 +416,7 @@ function ReviewBody({
           {overall === null ? (
             <span className="flex size-[76px] items-center justify-center rounded-full bg-slate-100 text-center text-caption text-slate-500">
               {scorePlaceholder({
-                scoreStatus: score?.status === 'SCORING_FAILED' ? 'SCORING_FAILED' : 'PENDING',
+                scoreStatus: score?.status ?? 'PENDING',
                 reviewStatus: application.reviewStatus,
               })}
             </span>
@@ -437,6 +470,7 @@ function ReviewBody({
                   ]}
                 />
                 <ApplicantEvaluation review={review} />
+                <ApplicantCvDetailsPanel details={review.cvDetails} blind={blind} />
               </div>
             ),
           },

@@ -282,11 +282,78 @@ export interface CandidateProfile {
   createdAt: string;
 }
 
+/** Warning returned when fallback CV extraction still finds no readable text. */
+export interface CvWarningResponse {
+  code: 'UNSUPPORTED_CV' | string;
+  label: string;
+  message: string;
+}
+
+export type CvExtractionStatus = 'PENDING' | 'EXTRACTED' | 'EMPTY_OR_SCANNED' | 'FAILED';
+
+export type CvDetailsStatus = 'PENDING' | 'EXTRACTED' | 'EMPTY_OR_SCANNED' | 'FAILED';
+
+export interface CvExperienceItem {
+  title: string | null;
+  company: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  description: string | null;
+}
+
+export interface CvEducationItem {
+  degree: string | null;
+  fieldOfStudy: string | null;
+  institution: string | null;
+  graduationYear: number | null;
+}
+
+/** Structured CV details returned by GET /candidates/me/cv/details and ApplicantReview. */
+export interface CandidateCvDetailsResponse {
+  cvId: string;
+  detailsStatus: CvDetailsStatus;
+  editedByCandidate: boolean;
+  fullName: string | null;
+  email: string | null;
+  phone: string | null;
+  location: string | null;
+  summary: string | null;
+  experienceYears: number | null;
+  skills: string[];
+  experience: CvExperienceItem[];
+  education: CvEducationItem[];
+  certifications: string[];
+  languages: string[];
+  extractedAt: string | null;
+  candidateEditedAt: string | null;
+  version: number;
+  warning?: CvWarningResponse | null;
+}
+
+/** Body of PUT /candidates/me/cv/details. */
+export interface UpdateCandidateCvDetailsRequest {
+  version: number;
+  fullName: string | null;
+  email: string | null;
+  phone: string | null;
+  location: string | null;
+  summary: string | null;
+  experienceYears: number | null;
+  skills: string[];
+  experience: CvExperienceItem[];
+  education: CvEducationItem[];
+  certifications: string[];
+  languages: string[];
+}
+
 /** A CV already stored against a candidate. Size and URL may be withheld. */
 export interface CandidateCvResponse {
   fileName: string;
   sizeBytes: number | null;
   url: string | null;
+  extractionStatus?: CvExtractionStatus | null;
+  warning?: CvWarningResponse | null;
+  details?: CandidateCvDetailsResponse | null;
 }
 
 /**
@@ -463,6 +530,9 @@ export interface MatchingCriterionRequest {
   requirement: MatchingRequirement;
 }
 
+/** How a vacancy uses its ideal-person profile in screening (stored only this sprint). */
+export type IdealPersonMode = 'OFF' | 'EXTRA_SCORE' | 'RULE';
+
 /**
  * The ideal candidate: weighted skills sharing one 100%, plus unweighted
  * degree types and nice-to-have certifications. A draft may hold any total;
@@ -470,6 +540,7 @@ export interface MatchingCriterionRequest {
  */
 export interface IdealMatchingRequest {
   enabled: boolean;
+  idealPersonMode?: IdealPersonMode;
   criteria: MatchingCriterionRequest[];
   degreeTypes: string[];
   niceToHaveCertifications: string[];
@@ -480,6 +551,7 @@ export interface IdealMatchingResponse {
   /** Whether the vacancy's pipeline template offers matching. */
   available: boolean;
   enabled: boolean;
+  idealPersonMode?: IdealPersonMode;
   criteria: {
     id: string;
     category: MatchingCategory;
@@ -655,6 +727,8 @@ export interface CandidateApplicationResponse {
   currentStageId?: string | null;
   currentStageName?: string | null;
   currentStageType?: PipelineStageType | null;
+  /** Warning when fallback extraction still found no readable text in the pinned CV. */
+  cvWarning?: CvWarningResponse | null;
 }
 
 /** Public vacancy details: the card plus the rest of the advert. ASSUMED shape; there is no details endpoint yet. */
@@ -1006,11 +1080,13 @@ export type ReviewStatus =
   | 'ADVANCED_BY_RECRUITER'
   /** Reached the Onboard stage. Only a move there sets it, and only undoing the hire clears it. */
   | 'HIRED'
+  /** Below the manual threshold (overridable by an authorized person). */
+  | 'AUTO_REJECTED'
   | 'REJECTED'
   | 'WITHDRAWN';
 
-/** PENDING: the CV or the vacancy has no embedding yet, so there is nothing to compare. */
-export type ApplicantScoreStatus = 'PENDING' | 'SCORED' | 'SCORING_FAILED';
+/** PENDING: the CV or the vacancy has no embedding yet; UNSUPPORTED_CV: no readable text after fallback. */
+export type ApplicantScoreStatus = 'PENDING' | 'SCORED' | 'SCORING_FAILED' | 'UNSUPPORTED_CV';
 
 export interface ApplicantStageRef {
   id: string;
@@ -1033,6 +1109,8 @@ export interface ApplicantRow {
   currentStage: ApplicantStageRef | null;
   /** When they were hired; null unless `reviewStatus` is HIRED. */
   hiredAt?: string | null;
+  /** Warning when fallback extraction still found no readable text. */
+  warning?: CvWarningResponse | null;
 }
 
 /** Per group, independent of the list's filter and search. */
@@ -1099,7 +1177,8 @@ export type ApplicationEventType =
   | 'REJECTED'
   | 'HIRED'
   | 'WITHDRAWN'
-  | 'INTERVIEW_RESULT';
+  | 'INTERVIEW_RESULT'
+  | 'DECISION_OVERRIDDEN';
 
 export type ScreeningOutcome = 'AUTO_ADVANCED' | 'MANUAL_REVIEW' | 'AUTO_REJECTED';
 
@@ -1143,7 +1222,7 @@ export interface ApplicantReview {
   };
   /** How closely the CV matches the vacancy, worked out as it is read. Null until there is something to compare. */
   score: {
-    status: 'PENDING' | 'SCORED' | 'SCORING_FAILED';
+    status: 'PENDING' | 'SCORED' | 'SCORING_FAILED' | 'UNSUPPORTED_CV';
     overallScore: number | null;
     /** Which band the score falls in. Advice only: it never moves the application. */
     outcome: ScreeningOutcome | null;
@@ -1164,6 +1243,10 @@ export interface ApplicantReview {
    * the CV has no readable text. Outside blind mode it is always null.
    */
   cv: { fileName: string; mimeType: string; sizeBytes: number; maskedText: string | null } | null;
+  /** Extracted or candidate-corrected CV details (blind-masked until Onboard). */
+  cvDetails?: CandidateCvDetailsResponse | null;
+  /** Warning when fallback extraction still found no readable text. */
+  cvWarning?: CvWarningResponse | null;
 }
 
 /* --- CV matches ------------------------------------------------------------ *
@@ -1317,6 +1400,8 @@ export interface BoardCard {
   stageEnteredAt?: string | null;
   /** When they were hired; null unless `reviewStatus` is HIRED. */
   hiredAt?: string | null;
+  /** Warning when fallback extraction still found no readable text. */
+  warning?: CvWarningResponse | null;
 }
 
 export interface PipelineBoard {

@@ -3,12 +3,16 @@ import type { ApplicantCounts, ApplicantReview } from '../api/types';
 import {
   DEFAULT_QUERY,
   EMPTY_COUNTS,
+  HISTORY_LABEL,
+  REVIEW_STATUS,
   applicantPath,
   awaitsRecruiter,
+  isAutomatedDecision,
   isDemoScore,
   matchBand,
   needReview,
   orderSentence,
+  overrideTargetsFor,
   pipelineSteps,
   verdictSentence,
   newArrivals,
@@ -238,5 +242,23 @@ describe('the panel helpers', () => {
 
   it('keeps the list’s filters in an applicant’s address', () => {
     expect(applicantPath('v 1', 'a-2', '?band=manual')).toBe('/dashboard/applicants/v%201/a-2?band=manual');
+  });
+
+  it('handles UNSUPPORTED_CV, AUTO_REJECTED, DECISION_OVERRIDDEN, and override targets', () => {
+    expect(scorePlaceholder({ scoreStatus: 'UNSUPPORTED_CV', reviewStatus: 'MANUAL_REVIEW' })).toBe('Unsupported CV');
+    expect(REVIEW_STATUS.AUTO_REJECTED.label).toBe('Auto-rejected');
+    expect(HISTORY_LABEL.DECISION_OVERRIDDEN.label).toBe('Decision overridden');
+    expect(isAutomatedDecision('AUTO_REJECTED')).toBe(true);
+    expect(isAutomatedDecision('AUTO_ADVANCED')).toBe(true);
+    expect(isAutomatedDecision('MANUAL_REVIEW')).toBe(false);
+    expect(isAutomatedDecision('REJECTED')).toBe(false);
+    expect(overrideTargetsFor('AUTO_REJECTED')).toEqual([
+      { value: 'ADVANCED_BY_RECRUITER', label: 'Move to Interview' },
+    ]);
+    expect(overrideTargetsFor('AUTO_ADVANCED')).toEqual([
+      { value: 'MANUAL_REVIEW', label: 'Send to Manual Review' },
+      { value: 'REJECTED', label: 'Reject application' },
+    ]);
+    expect(overrideTargetsFor('REJECTED')).toEqual([]);
   });
 });

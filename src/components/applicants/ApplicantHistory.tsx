@@ -1,6 +1,12 @@
 import { Timeline } from 'antd';
 import type { ApplicantHistoryEntry } from '../../api/types';
-import { HISTORY_ORIGIN_LABEL, historyLabel, historyOriginOf, TONE_CLASS } from '../../dashboard/applicants';
+import {
+  HISTORY_ORIGIN_LABEL,
+  historyLabel,
+  historyOriginOf,
+  REVIEW_STATUS,
+  TONE_CLASS,
+} from '../../dashboard/applicants';
 import { formatDate, formatRelativeTime } from '../../utils/format';
 
 /** The details a history line adds after its label, in plain words. */
@@ -17,6 +23,12 @@ function details(entry: ApplicantHistoryEntry): string | null {
       return entry.toStage ? `Stopped at ${entry.toStage}` : null;
     case 'SUBMITTED':
       return entry.toStage ? `Entered ${entry.toStage}` : null;
+    case 'DECISION_OVERRIDDEN': {
+      const fromLabel = entry.fromReviewStatus ? REVIEW_STATUS[entry.fromReviewStatus].label : null;
+      const toLabel = entry.toReviewStatus ? REVIEW_STATUS[entry.toReviewStatus].label : null;
+      if (fromLabel && toLabel) return `${fromLabel} → ${toLabel}`;
+      return entry.toStage ? `Now in ${entry.toStage}` : null;
+    }
     default:
       return null;
   }

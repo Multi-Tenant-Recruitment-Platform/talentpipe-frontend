@@ -101,6 +101,7 @@ export function activityText(
     REJECTED: 'was rejected',
     HIRED: 'was hired',
     WITHDRAWN: 'withdrew their application',
+    DECISION_OVERRIDDEN: 'had their decision overridden',
     INTERVIEW_RESULT:
       event.toStatus === 'REJECTED'
         ? 'was rejected after their interview'
